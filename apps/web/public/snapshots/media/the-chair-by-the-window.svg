@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1600 1000" width="1600" height="1000">
+  <title>A room with an empty chair by a window, in morning light</title>
+  <defs>
+    <linearGradient id="wall" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0" stop-color="#d9c3a0"/>
+      <stop offset="1" stop-color="#b99a72"/>
+    </linearGradient>
+    <linearGradient id="light" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0" stop-color="#fff3c4" stop-opacity="0.75"/>
+      <stop offset="1" stop-color="#fff3c4" stop-opacity="0"/>
+    </linearGradient>
+  </defs>
+  <rect width="1600" height="1000" fill="url(#wall)"/>
+  <rect y="820" width="1600" height="180" fill="#7a5a3c"/>
+  <rect y="810" width="1600" height="14" fill="#5e432b"/>
+  <rect x="120" y="140" width="420" height="520" fill="#5e432b"/>
+  <rect x="140" y="160" width="380" height="480" fill="#f7e7a8"/>
+  <rect x="326" y="160" width="8" height="480" fill="#5e432b"/>
+  <rect x="140" y="396" width="380" height="8" fill="#5e432b"/>
+  <polygon points="140,640 520,640 1000,820 620,820" fill="url(#light)"/>
+  <polygon points="140,160 520,160 1100,820 620,820" fill="url(#light)" opacity="0.45"/>
+  <rect x="1180" y="560" width="300" height="20" fill="#4a3320"/>
+  <rect x="1200" y="580" width="16" height="240" fill="#4a3320"/>
+  <rect x="1444" y="580" width="16" height="240" fill="#4a3320"/>
+  <rect x="1240" y="520" width="140" height="40" fill="#8c3b2f"/>
+  <rect x="1250" y="500" width="120" height="20" fill="#e8dcc0"/>
+  <g>
+    <rect x="640" y="440" width="36" height="380" fill="#3b2817"/>
+    <rect x="660" y="440" width="370" height="40" fill="#4a3320"/>
+    <rect x="640" y="460" width="60" height="28" rx="10" fill="#6b4a2f"/>
+    <rect x="1000" y="600" width="36" height="220" fill="#3b2817"/>
+    <rect x="680" y="620" width="340" height="50" rx="8" fill="#a8483a"/>
+    <rect x="680" y="660" width="340" height="30" fill="#7f3328"/>
+    <rect x="700" y="490" width="300" height="130" rx="10" fill="#b9564a"/>
+    <rect x="700" y="500" width="300" height="12" fill="#cf7a6b" opacity="0.6"/>
+    <rect x="690" y="690" width="26" height="130" fill="#3b2817"/>
+    <rect x="984" y="690" width="26" height="130" fill="#3b2817"/>
+    <ellipse cx="850" cy="830" rx="230" ry="14" fill="#3b2817" opacity="0.35"/>
+  </g>
+  <rect x="640" y="440" width="36" height="380" fill="#3b2817"/>
+  <rect x="760" y="900" width="320" height="60" fill="#fff3c4" opacity="0.12"/>
+</svg>

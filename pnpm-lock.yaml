@@ -39,6 +39,20 @@ importers:
         specifier: ^5.0.5
         version: 5.0.5(@vitest/coverage-v8@5.0.5)(vite@8.3.5)
 
+  apps/web:
+    dependencies:
+      '@musespace/contracts':
+        specifier: workspace:*
+        version: link:../../packages/contracts
+      '@musespace/story-schema':
+        specifier: workspace:*
+        version: link:../../packages/story-schema
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+
+  packages/contracts: {}
+
   packages/story-runtime:
     dependencies:
       '@musespace/story-schema':

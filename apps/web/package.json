@@ -1,0 +1,10 @@
+{
+  "name": "@musespace/web",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "@musespace/contracts": "workspace:*",
+    "@musespace/story-schema": "workspace:*",
+    "zod": "^4.6.7"
+  }
+}

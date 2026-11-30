@@ -46,14 +46,17 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
 
 ## US1 — Watch a story: the exhibition and its page
 
-- [ ] **T003** `logic` Snapshot: the type in the new package `contracts`; in the new package `apps/web` the slug from the address, the snapshot's address and `readSnapshot`; the sample exhibition.
+- [x] **T003** `logic` Snapshot: the type in the new package `contracts`; in the new package `apps/web` the slug from the address, the snapshot's address and `readSnapshot`; the sample exhibition.
   Tests (`tests/web/route.test.ts`, `tests/web/snapshot.test.ts`):
-  - `slugFromPath`: `/e/sample-exhibition` and the same with a trailing slash → the slug; `/`, `/e`, `/e/`, `/x/abc`, `/e/abc/def` → not an exhibition address; a slug of 2 and of 61 characters, upper case, `a--b`, `-ab`, `ab-`, `..`, `%2e%2e`, `a%2Fb`, `a/../b`, a slug with a dot, a space or a query-like `?` → not found. A slug of 3 and of 60 characters → accepted.
+  - `slugFromPath`: `/e/sample-exhibition` and the same with a trailing slash → the slug; `/`, `/e`, `/e/`, `/x/abc`, `/e/abc/def`, `/e/a/../b` → not an exhibition address (the rule: exactly `/e/`, one segment without a slash, and an optional trailing slash; the segment is never decoded); a slug of 2 and of 61 characters, upper case, `a--b`, `-ab`, `ab-`, `..`, `%2e%2e`, `a%2Fb`, a slug with a dot, a space or a query-like `?` → not found. A slug of 3 and of 60 characters → accepted.
   - `snapshotUrl("sample-exhibition")` → `/snapshots/exhibitions/sample-exhibition.json`.
   - `isSnapshotAnswer`: OK with `application/json` and with `application/json; charset=utf-8` (any letter case) → yes; OK with `text/html`, with no content type, with `text/json-like`; not OK (404, 500) with `application/json` → no.
   - `readSnapshot`, valid: the sample file is accepted and returned with its story parsed; an artwork without a story is accepted; an `https:` and a same-site address are accepted.
+  - `readSnapshot`, rejected for a field that is missing or of the wrong type, one row each: `exhibition`, `exhibition.title`, `exhibition.lang`, `artworks` (missing, not a list), an artwork's `id`, `title` (missing, a number), `image`, `image.url` (missing, not a string), `assets`, an asset's `url`.
+  - `readSnapshot` checks every artwork, not only the first: a second artwork with a `javascript:` image address, with an invalid story, and with a story naming an asset that `assets` does not hold, are each rejected. An asset keyed `__proto__` in parsed JSON, named by a story, is rejected.
   - `readSnapshot`, rejected, one test per reason, each naming the reason in its result: not an object; `snapshotVersion` 2, missing, `"1"`; an unknown field at the top, in `exhibition`, in an artwork, in an image, in an asset; a missing title; an image width of 0, of 1.5 and as a string; an invalid story (an unknown effect) with the story format's error passed on; a Memory Reveal asset that `assets` does not hold; an address with `javascript:`, with `data:`, and one on another scheme hidden by upper case or leading spaces.
-  - The sample: its story's scenes equal the scenes of `tests/fixtures/stories/the-chair-by-the-window.json`; it has no narration; each media address it names is a file under `apps/web/public/`.
+  - The sample: its story's scenes equal the scenes of `tests/fixtures/stories/the-chair-by-the-window.json`; it has no narration; each media address it names starts with `/snapshots/media/`. (That the files exist and load is checked in the browser: T004 for the artwork image, T005 for the archival image; owner's answer of 2026-11-30, `notes.md`.)
+  - `readSnapshot`: an address the page cannot parse at all (`http://`) is rejected as a bad address; a story with narration whose asset `assets` does not hold is rejected, and one whose asset it holds is accepted.
   Files: `packages/contracts/package.json`, `packages/contracts/src/snapshot.ts`, `apps/web/package.json`, `apps/web/src/visitor-experience/route.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/media/the-chair-by-the-window.svg`, `apps/web/public/snapshots/media/her-reading-letters.svg`, `pnpm-lock.yaml`, `tests/web/route.test.ts`, `tests/web/snapshot.test.ts`
   FR-003, FR-004, FR-005 (slug) · AC-11, AC-13
 
@@ -75,6 +78,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
 
 - [ ] **T005** `logic` Player, part 1: `StoryPlayer` opens from "Start Story", loads the story's images, runs the frame loop and draws the canvas and captions; play/pause; close.
   Tests (`tests/e2e/story-player.spec.ts`, on the sample at 1920 × 1080 unless said):
+  - Once the story plays, the artwork image and the archival image in the player have loaded (natural width above 0): the sample's media files exist.
   - Start Story opens a dialog; the first caption is shown; within 2 s the progress bar's value is above 0 and the artwork's transform has changed from its first value.
   - The artwork image element is the same one after a seek into each scene (one canvas).
   - Pause (mouse): the control's name becomes "Play"; progress, transform and caption are equal in two readings 500 ms apart. Play again: progress grows from the paused value (the first reading after resume is less than 500 ms of story time beyond it).
