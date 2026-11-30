@@ -99,9 +99,12 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `apps/web/package.json`, `pnpm-lock.yaml`, `.dependency-cruiser.mjs`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/apps/web/src/ui/imports-page.ts`, `tests/e2e/story-player.spec.ts`
   FR-006, FR-007, FR-014, FR-015, FR-017, FR-018 (play/pause, close), FR-019, FR-023, FR-024, FR-025, FR-026 · SC-001 · AC-06 (part), AC-07 (part), AC-09 (setup)
 
-- [ ] **T006** `logic` Player, part 2: seek on the progress bar, skip, the end and "Replay", the keys; the full scenario.
+- [x] **T006** `logic` Player, part 2: seek on the progress bar, skip, the end and "Replay", the keys; the full scenario.
   Tests (`tests/e2e/story-player.spec.ts`):
   - A click in the middle of the progress bar while playing: the second scene's caption, the archival image visible (opacity 1) in the right part of the window and not overlapping the artwork's stage; still playing.
+  - In that state the artwork is not drawn in the right part: the element at a point of the right part outside the archival image is not the artwork, and at a point inside it is the archival image (FR-010: the stage is the left part; T005's player clipped the artwork to the window, not to the stage, found by the tests review of T006 and fixed in this task).
+  - The story reaches its end by playing (from 63 500 ms, untouched): within 3.5 s "Replay" shows, "Pause" is gone, the last caption stays, and progress and picture do not move.
+  - A Right arrow while playing keeps the story playing.
   - A seek while paused stays paused; the picture changes to the target's.
   - Seek equals playback: paused at 14 000 ms reached by seeking forward from 0 and by seeking back from 30 000 ms, the transform, caption and overlay opacity are equal.
   - Right and Left arrow on the focused progress bar move 5 s forward and back; Home goes to 0; End ends the story.
@@ -109,5 +112,5 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - With the keyboard alone: Tab to Skip and Enter → 15 s and the second caption; Tab to the close control and Enter → the dialog is gone.
   - At the end: the control's name is "Replay", the last caption stays, the progress is at its maximum and does not move; Replay plays from 0. A seek back from the end leaves the story paused at the target.
   - The scenario of FR-027 in one test: open the link, start, see it play, pause, seek into the second scene, skip to the third, close, the page is back, no frame requested after close, and every request was a GET to the page's own site.
-  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/strings.ts`, `tests/e2e/story-player.spec.ts`
-  FR-016, FR-018, FR-020, FR-021, FR-022, FR-027 · SC-004 · AC-07 (part), AC-14
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `tests/e2e/story-player.spec.ts`
+  FR-010 (the stage beside the archival image), FR-016, FR-018, FR-020, FR-021, FR-022, FR-027 · SC-004 · AC-07 (part), AC-14

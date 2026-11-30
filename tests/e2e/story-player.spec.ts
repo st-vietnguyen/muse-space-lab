@@ -485,3 +485,267 @@ test.describe("story player", () => {
     await expect(archival).toHaveAttribute("src", "/snapshots/media/the-chair-by-the-window.svg");
   });
 });
+
+test.describe("story player seek, skip and end", () => {
+  const CAPTION_2 = "She read her letters here every morning.";
+  const CAPTION_3 = "The whole room, and the empty chair.";
+  const LENGTH = 65000;
+  const opacityOf = async (page: Page) => Number(await archivalOf(page).evaluate((el) => getComputedStyle(el).opacity));
+  const skipOf = (page: Page) => dialogOf(page).getByRole("button", { name: "Skip", exact: true });
+  const toolOf = (page: Page, name: string) => dialogOf(page).getByRole("button", { name, exact: true });
+  async function tabTo(page: Page, control: Locator): Promise<void> {
+    for (let i = 0; i < 10 && !(await control.evaluate((el) => el === document.activeElement)); i += 1) {
+      await page.keyboard.press("Tab");
+    }
+    await expect(control).toBeFocused();
+  }
+  async function expectFrozenAt(page: Page, value: number): Promise<void> {
+    await expect.poll(() => progress(page)).toBe(value);
+    await page.waitForTimeout(500);
+    expect(await progress(page)).toBe(value);
+  }
+
+  test("should seek to the middle on a mouse click, show scene 2 with the archival image beside, and keep playing", async ({
+    page,
+  }) => {
+    await startStory(page);
+    const box = await sliderOf(page).boundingBox();
+    if (!box) throw new Error("slider has no box");
+
+    await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+
+    await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
+    const first = await progress(page);
+    expect(first).toBeGreaterThan(30500);
+    expect(first).toBeLessThan(35000);
+    await expect.poll(() => progress(page)).toBeGreaterThan(first);
+    await expect(toolOf(page, "Pause")).toBeVisible();
+    await expect.poll(() => opacityOf(page)).toBe(1);
+    const view = page.viewportSize()!;
+    const archival = await archivalOf(page).boundingBox();
+    expect(archival!.x).toBeGreaterThanOrEqual(0.6 * view.width - 1);
+    expect(archival!.x + archival!.width).toBeLessThanOrEqual(view.width + 1);
+  });
+
+  test("should draw the archival image, not the artwork, in the right part of the window at full fade", async ({
+    page,
+  }) => {
+    await startStory(page);
+    await pauseAt(page, 30000);
+    await expect.poll(() => opacityOf(page)).toBe(1);
+    const view = page.viewportSize()!;
+    const box = (await archivalOf(page).boundingBox())!;
+    const outside = [
+      { x: 0.6 * view.width + 5, y: 10 },
+      { x: view.width - 5, y: 10 },
+    ];
+    for (const point of outside) {
+      expect(point.y < box.y || point.x < box.x || point.x > box.x + box.width).toBe(true);
+    }
+
+    const hits = await artworkOf(page).evaluate(
+      (artwork, args) => {
+        const hit = (x: number, y: number) => document.elementFromPoint(x, y);
+        return {
+          outside: args.outside.map((p) => hit(p.x, p.y) === artwork),
+          centre: hit(args.centre.x, args.centre.y)?.getAttribute("src") ?? null,
+        };
+      },
+      { outside, centre: { x: box.x + box.width / 2, y: box.y + box.height / 2 } },
+    );
+
+    expect(hits.outside).toEqual([false, false]);
+    expect(hits.centre).toMatch(/her-reading-letters\.svg$/);
+  });
+
+  test("should stay paused after a seek while paused and show the picture of the target", async ({ page }) => {
+    await startStory(page);
+    await pauseAt(page, 5000);
+    const before = await transformOf(artworkOf(page));
+
+    await sliderOf(page).fill("50000");
+
+    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(toolOf(page, "Play")).toBeVisible();
+    expect(await transformOf(artworkOf(page))).not.toBe(before);
+    await expectFrozenAt(page, 50000);
+    await expect(toolOf(page, "Pause")).toHaveCount(0);
+  });
+
+  test("should show the same picture at 14 000 ms reached by seeking forward and by seeking back", async ({ page }) => {
+    await startStory(page);
+    await pauseAt(page, 0);
+    const read = async () => ({
+      transform: await transformOf(artworkOf(page)),
+      caption: await dialogOf(page).getByText(CAPTION_1).count(),
+      opacity: await opacityOf(page),
+    });
+
+    await sliderOf(page).fill("14000");
+    await expect.poll(() => progress(page)).toBe(14000);
+    const forward = await read();
+
+    await sliderOf(page).fill("30000");
+    await expect.poll(() => transformOf(artworkOf(page))).not.toBe(forward.transform);
+    await sliderOf(page).fill("14000");
+    await expect.poll(() => progress(page)).toBe(14000);
+    await expect.poll(async () => (await read()).transform).toBe(forward.transform);
+    const back = await read();
+
+    expect(back).toEqual(forward);
+    expect(forward.caption).toBe(1);
+    expect(forward.transform).not.toBe("none");
+  });
+
+  test("should seek 5 s with the arrow keys, to 0 with Home, to the end with End, within the range", async ({
+    page,
+  }) => {
+    await startStory(page);
+    await pauseAt(page, 20000);
+    await sliderOf(page).focus();
+
+    await page.keyboard.press("ArrowRight");
+    await expectFrozenAt(page, 25000);
+    await page.keyboard.press("ArrowLeft");
+    await expectFrozenAt(page, 20000);
+    await page.keyboard.press("Home");
+    await expectFrozenAt(page, 0);
+    await page.keyboard.press("ArrowLeft");
+    await expectFrozenAt(page, 0);
+    await page.keyboard.press("ArrowRight");
+    await expectFrozenAt(page, 5000);
+    await page.keyboard.press("End");
+    await expectFrozenAt(page, LENGTH);
+    await expect(toolOf(page, "Replay")).toBeVisible();
+    await page.keyboard.press("ArrowRight");
+    await expectFrozenAt(page, LENGTH);
+  });
+
+  test("should keep playing after one ArrowRight on the focused progress bar while playing", async ({ page }) => {
+    await startStory(page);
+    await sliderOf(page).focus();
+    const before = await progress(page);
+
+    await page.keyboard.press("ArrowRight");
+
+    await expect(toolOf(page, "Pause")).toBeVisible();
+    const after = await progress(page);
+    expect(after).toBeGreaterThan(before + 4000);
+    expect(after).toBeLessThan(before + 7000);
+    await expect.poll(() => progress(page)).toBeGreaterThan(after);
+  });
+
+  test("should reach the end by itself, then show Replay, the last caption and a still picture", async ({ page }) => {
+    await startStory(page);
+
+    await sliderOf(page).fill("63500");
+
+    await expect(toolOf(page, "Replay")).toBeVisible({ timeout: 3500 });
+    await expect(toolOf(page, "Pause")).toHaveCount(0);
+    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    const first = await transformOf(artworkOf(page));
+    await expectFrozenAt(page, LENGTH);
+    expect(first).not.toBe("none");
+    expect(await transformOf(artworkOf(page))).toBe(first);
+  });
+
+  test("should skip to the start of the next scene, and to the end in the last scene", async ({ page }) => {
+    await startStory(page);
+
+    await skipOf(page).click();
+    await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
+    const second = await progress(page);
+    expect(second).toBeGreaterThanOrEqual(15000);
+    expect(second).toBeLessThan(16500);
+
+    await skipOf(page).click();
+    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    const third = await progress(page);
+    expect(third).toBeGreaterThanOrEqual(40000);
+    expect(third).toBeLessThan(41500);
+
+    await skipOf(page).click();
+    await expect(toolOf(page, "Replay")).toBeVisible();
+    await expectFrozenAt(page, LENGTH);
+  });
+
+  test("should skip with Enter after Tab to Skip, and close with Enter after Tab to Close", async ({ page }) => {
+    await startStory(page);
+
+    await tabTo(page, skipOf(page));
+    await page.keyboard.press("Enter");
+    await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
+    expect(await progress(page)).toBeGreaterThanOrEqual(15000);
+    expect(await progress(page)).toBeLessThan(16500);
+
+    await tabTo(page, toolOf(page, "Close"));
+    await page.keyboard.press("Enter");
+    await expect(dialogOf(page)).toHaveCount(0);
+  });
+
+  test("should end on the last picture with Replay, not move, replay from 0 and stay paused after a seek back", async ({
+    page,
+  }) => {
+    await startStory(page);
+
+    await sliderOf(page).fill(String(LENGTH));
+
+    await expect(toolOf(page, "Replay")).toBeVisible();
+    await expect(toolOf(page, "Pause")).toHaveCount(0);
+    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    const endTransform = await transformOf(artworkOf(page));
+    await expectFrozenAt(page, LENGTH);
+    expect(await transformOf(artworkOf(page))).toBe(endTransform);
+    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+
+    await toolOf(page, "Replay").click();
+    await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+    await expect(toolOf(page, "Pause")).toBeVisible();
+    expect(await progress(page)).toBeLessThan(1500);
+    await expect.poll(() => progress(page)).toBeGreaterThan(0);
+
+    await sliderOf(page).fill(String(LENGTH));
+    await expect(toolOf(page, "Replay")).toBeVisible();
+    await sliderOf(page).fill("30000");
+    await expect(toolOf(page, "Play")).toBeVisible();
+    await expect(toolOf(page, "Replay")).toHaveCount(0);
+    await expectFrozenAt(page, 30000);
+    await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
+  });
+
+  test("should run the whole scenario with static reads only and no frame after close", async ({ page }) => {
+    const requests: Array<{ method: string; url: string }> = [];
+    page.on("request", (request) => requests.push({ method: request.method(), url: request.url() }));
+
+    await startStory(page);
+    const first = await progress(page);
+    await expect.poll(() => progress(page)).toBeGreaterThan(first);
+    const moving = await transformOf(artworkOf(page));
+    await expect.poll(() => transformOf(artworkOf(page))).not.toBe(moving);
+
+    await toolOf(page, "Pause").click();
+    await expect(toolOf(page, "Play")).toBeVisible();
+    const frozen = { progress: await progress(page), transform: await transformOf(artworkOf(page)) };
+    await page.waitForTimeout(500);
+    expect({ progress: await progress(page), transform: await transformOf(artworkOf(page)) }).toEqual(frozen);
+
+    await sliderOf(page).fill("30000");
+    await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
+    await expect.poll(() => opacityOf(page)).toBe(1);
+
+    await skipOf(page).click();
+    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    expect(await progress(page)).toBeGreaterThanOrEqual(40000);
+
+    await toolOf(page, "Close").click();
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
+    const calls = await rafCalls(page);
+    await page.waitForTimeout(500);
+    expect(await rafCalls(page)).toBe(calls);
+
+    const origin = new URL(page.url()).origin;
+    expect(requests.length).toBeGreaterThan(2);
+    expect(requests.filter((r) => r.method !== "GET" || new URL(r.url).origin !== origin)).toEqual([]);
+  });
+});

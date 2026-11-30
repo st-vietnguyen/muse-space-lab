@@ -9,6 +9,8 @@ export const strings = {
   storyCannotBePlayed: "This story cannot be played",
   pause: "Pause",
   play: "Play",
+  replay: "Replay",
+  skip: "Skip",
   close: "Close",
   progress: "Progress",
 } as const;

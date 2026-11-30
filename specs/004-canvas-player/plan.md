@@ -119,7 +119,7 @@ Counted per test case, about 10 lines each (the lesson of 003, `specs/003-story-
 | T003 snapshot: type, check, slug, sample | 135 | 240 | 375 | 9 |
 | T004 app shell and exhibition page | 165 | 100 | 265 | 11 |
 | T005 player: canvas, play/pause, close | 230 | 170 | 400 | 8 |
-| T006 player: seek, skip, end, keyboard | 80 | 100 | 180 | 3 |
-| **Total** | **760** | **1 090** | **about 1 850** | **about 31** |
+| T006 player: seek, skip, end, keyboard | 80 | 100 | 180 | 4 |
+| **Total** | **760** | **1 090** | **about 1 850** | **about 32** |
 
 No size limit applies: the owner decided on 2026-11-30 to keep this one feature and one pull request, and the size rule was removed by PR #46 (`notes.md`, "Owner's answers").

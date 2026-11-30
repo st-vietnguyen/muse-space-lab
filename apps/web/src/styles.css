@@ -47,6 +47,14 @@ button {
   overflow: hidden;
 }
 
+.story-clip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
 .story-artwork {
   position: absolute;
   left: 0;

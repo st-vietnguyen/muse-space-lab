@@ -1,7 +1,7 @@
 import { createStoryCanvas, createStoryClock, fitView, overlayBox, stageSize } from "@musespace/story-runtime";
-import type { Size, StoryClock } from "@musespace/story-runtime";
-import { totalDurationMs, type Story } from "@musespace/story-schema";
-import { useEffect, useRef, useState, type ChangeEvent } from "react";
+import type { ClockStatus, Size, StoryClock } from "@musespace/story-runtime";
+import { sceneStartsMs, totalDurationMs, type Story } from "@musespace/story-schema";
+import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { strings } from "../strings.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };
@@ -12,6 +12,8 @@ export type StoryPlayerProps = {
   assets: Record<string, string>;
   onClose: () => void;
 };
+
+const KEY_SEEK_MS = 5000;
 
 type Status = "loading" | "ready" | "failed";
 
@@ -34,6 +36,7 @@ function loadImage(url: string): Promise<Size> {
 // its images and what to do on close, and nothing about the page that opens it.
 export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProps) {
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const clipRef = useRef<HTMLDivElement>(null);
   const artworkRef = useRef<HTMLImageElement>(null);
   const archivalRef = useRef<HTMLImageElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
@@ -41,7 +44,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   const renderRef = useRef<(() => void) | null>(null);
   const archivalSizes = useRef(new Map<string, Size>());
   const [status, setStatus] = useState<Status>("loading");
-  const [playing, setPlaying] = useState(true);
+  const [clockStatus, setClockStatus] = useState<ClockStatus>("playing");
   const [caption, setCaption] = useState<string | null>(null);
   const ids = archivalIds(story);
   const [archivalId, setArchivalId] = useState<string | null>(ids[0] ?? null);
@@ -77,6 +80,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     clockRef.current = clock;
     clock.play();
     let shownCaption: string | null = null;
+    let shownClockStatus: ClockStatus = "playing";
     let shownArchival: string | null = archivalIds(story)[0] ?? null;
     let frameRequest = 0;
 
@@ -84,11 +88,10 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
       const reading = clock.read();
       const frame = canvas.frameAt(reading.timeMs);
       const windowSize = { width: window.innerWidth, height: window.innerHeight };
-      const placement = fitView(
-        frame.view,
-        { width: artwork.width, height: artwork.height },
-        stageSize(windowSize, frame.overlay),
-      );
+      const stage = stageSize(windowSize, frame.overlay);
+      const placement = fitView(frame.view, { width: artwork.width, height: artwork.height }, stage);
+      // The artwork is drawn only in the stage: beside an archival image nothing of it shows in the right part.
+      if (clipRef.current) clipRef.current.style.width = `${stage.width}px`;
       const artworkImage = artworkRef.current;
       if (artworkImage) {
         artworkImage.style.transform = `translate(${placement.left}px, ${placement.top}px) scale(${placement.scale})`;
@@ -108,6 +111,10 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
         }
       }
       if (sliderRef.current) sliderRef.current.value = String(reading.timeMs);
+      if (reading.status !== shownClockStatus) {
+        shownClockStatus = reading.status;
+        setClockStatus(reading.status);
+      }
       if (frame.caption !== shownCaption) {
         shownCaption = frame.caption;
         setCaption(frame.caption);
@@ -134,10 +141,34 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   }, [status, story, artwork.width, artwork.height]);
 
   function togglePlaying(): void {
-    if (playing) clockRef.current?.pause();
+    if (clockStatus === "playing") clockRef.current?.pause();
+    else if (clockStatus === "finished") clockRef.current?.restart();
     else clockRef.current?.play();
     renderRef.current?.();
-    setPlaying(!playing);
+  }
+
+  function skip(): void {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const next = sceneStartsMs(story)[clock.read().sceneIndex + 1];
+    clock.seek(next ?? totalDurationMs(story));
+    renderRef.current?.();
+  }
+
+  function seekWithKey(event: KeyboardEvent<HTMLInputElement>): void {
+    const clock = clockRef.current;
+    if (!clock) return;
+    const target: Record<string, () => number> = {
+      ArrowLeft: () => clock.read().timeMs - KEY_SEEK_MS,
+      ArrowRight: () => clock.read().timeMs + KEY_SEEK_MS,
+      Home: () => 0,
+      End: () => totalDurationMs(story),
+    };
+    const timeFor = target[event.key];
+    if (!timeFor) return;
+    event.preventDefault();
+    clock.seek(timeFor());
+    renderRef.current?.();
   }
 
   function seekTo(event: ChangeEvent<HTMLInputElement>): void {
@@ -151,14 +182,16 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     <dialog ref={dialogRef} className="story-player" aria-label={artwork.title} onClose={onClose}>
       {status === "ready" ? (
         <div className="story-stage">
-          <img
-            ref={artworkRef}
-            className="story-artwork"
-            src={artwork.url}
-            alt={artwork.title}
-            width={artwork.width}
-            height={artwork.height}
-          />
+          <div ref={clipRef} className="story-clip">
+            <img
+              ref={artworkRef}
+              className="story-artwork"
+              src={artwork.url}
+              alt={artwork.title}
+              width={artwork.width}
+              height={artwork.height}
+            />
+          </div>
           {archivalUrl ? <img ref={archivalRef} className="story-archival" src={archivalUrl} alt="" /> : null}
         </div>
       ) : null}
@@ -168,7 +201,12 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
       <div className="story-controls">
         {status === "ready" ? (
           <button type="button" onClick={togglePlaying}>
-            {playing ? strings.pause : strings.play}
+            {clockStatus === "playing" ? strings.pause : clockStatus === "finished" ? strings.replay : strings.play}
+          </button>
+        ) : null}
+        {status === "ready" ? (
+          <button type="button" onClick={skip}>
+            {strings.skip}
           </button>
         ) : null}
         <button type="button" onClick={() => dialogRef.current?.close()}>
@@ -184,6 +222,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
           defaultValue={0}
           disabled={status !== "ready"}
           onChange={seekTo}
+          onKeyDown={seekWithKey}
         />
       </div>
     </dialog>
