@@ -1,0 +1,105 @@
+# Tasks 004 — `canvas-player`
+
+Plan: [plan.md](./plan.md). One commit per task (`T00X: ...`). Each task follows CLAUDE.md §2 Implement in the feature lane: tests first (reviewed), then code (reviewed), then commit. Tasks run in order.
+
+By the owner's decision of 2026-11-30 (`notes.md`) the six tasks are one feature and one pull request.
+
+The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this file and `notes.md`.
+
+## US1 — Watch a story: what a story shows at a time
+
+- [ ] **T001** `logic` Focus fit and the archival image's place: `fitView`, `stageSize` and `overlayBox` in `story-runtime`; HLD §6.6 reworded (owner's answer of 2026-11-30).
+  Tests (`tests/story-runtime/fit.test.ts`; each row gives view, artwork size, stage size and the expected scale, left and top):
+  - Whole artwork, 1600 × 1000 in a 1920 × 1080 stage: scale 0.972 (height decides: 1080 × 0.9 / 1000), artwork centred, background left and right.
+  - A region in the middle of the artwork at 16:9, 4:3, 21:9, 9:16 and 1 000 × 300: the region's four edges are at least 5% from the stage's edges and touch the margin in the deciding direction; the scale is the same in both directions.
+  - A wide region in a tall stage and a tall region in a wide stage: the other direction decides.
+  - A region at the artwork's left edge, and one in a corner, in a stage the scaled artwork overflows: the region keeps its 5% margin, background shows on that side only as far as the margin needs.
+  - A region off-centre where the centred position would show background but a shift hides it: the artwork is shifted exactly to the stage's edge, the region stays inside the margin.
+  - The scaled artwork is narrower than the stage: it is centred; with a region that would then enter the margin, it is shifted only until the margin holds.
+  - A region as large as the artwork with the artwork's own proportions: same result as the whole artwork.
+  - A stage of width 0, of height 0 and of negative size: scale 0, left 0, top 0.
+  - The same inputs twice give equal results; frozen inputs are accepted.
+  - `stageSize`: no overlay → the window; `over` at any opacity → the window; `beside` at opacity 0, 0.5 and 1 → width × 1, × 0.8, × 0.6, height unchanged.
+  - `overlayBox`, `over`, window 1920 × 1080: a 1000 × 500 image → 1344 × 672 (width decides, 70% of 1920), centred; a 500 × 1000 image → 378 × 756 (height decides), centred; a small 100 × 100 image is enlarged to 756 × 756; the same box at opacity 0.3 and 1.
+  - `overlayBox`, `beside`, window 1920 × 1080: at opacity 1 the right part is x 1152–1920; a 600 × 800 image → 691.2 wide (90% of 768), 921.6 high, centred in the part; a 1600 × 400 image → width decides; at opacity 0.5 the part is x 1536–1920 and the box lies inside it; at opacity 0 the box has width and height 0. In every `beside` row the box's left edge is at or right of the stage's width from `stageSize`, and width / height equals the image's proportions.
+  - `overlayBox` with a window or an image without area: width 0, height 0.
+  Files: `packages/story-runtime/src/fit.ts`, `packages/story-runtime/src/index.ts`, `tests/story-runtime/fit.test.ts`, `docs/HLD.md`
+  FR-010 (stage, place of the archival image), FR-013 · SC-002 · AC-13
+
+- [ ] **T002** `logic` Story canvas: `createStoryCanvas` with the paused GSAP timeline; adds `gsap`.
+  Tests (`tests/story-runtime/canvas.test.ts`, with the reference timing of `tests/story-runtime/stories.ts` and small stories written in the test, each read through `parseStory`):
+  - Time 0: the view is the whole artwork, no overlay, the first scene's caption.
+  - Cinematic Focus: at the scene's end the view equals the region exactly; at the middle each of x, y, width and height is exactly halfway (the ease is symmetric); at a quarter each is between the start and the halfway value and closer to the start (slow start); over 20 steps each value moves in one direction only.
+  - Memory Reveal (25 s): the view equals the view at the scene's start at five times in the scene; opacity 0 at the start, 0.5 at 750 ms, 1 at 1 500 ms, 1 in the middle, 0.5 at 750 ms before the end, 0 at the end; the overlay names the scene's asset and placement.
+  - Memory Reveal of 4 000 ms: opacity 1 at 1 000 ms and at 3 000 ms, 0.5 at 500 ms.
+  - Final Reveal: at the scene's end the view is exactly the whole artwork; halfway each value is halfway.
+  - Boundaries: at 15 000 and 40 000 ms the view equals the view 0.001 ms before, to 1e-6; the caption and the overlay are those of the scene that starts.
+  - Outside Memory Reveal the overlay is `null`; in a story with two Memory Reveals each scene shows its own asset.
+  - Memory Reveal as the first scene: the view is the whole artwork throughout. Two Cinematic Focus scenes in a row: the second starts at the first region and ends at its own.
+  - A scene without a caption: `caption` is `null` during it.
+  - Seek equals playback: the frames at 12 times taken in rising order equal, value for value, the frames at the same times taken in a shuffled order and in falling order, on one canvas and on a new one.
+  - Times below 0 and beyond the end give the frames at 0 and at the end.
+  - The returned frame is a copy: changing it does not change the next frame, and it has no field besides `view`, `overlay` and `caption`.
+  - No timers: with Vitest fake timers, after creating a canvas, after seeks and after `dispose()`, `vi.getTimerCount()` is 0.
+  Files: `packages/story-runtime/src/canvas.ts`, `packages/story-runtime/src/index.ts`, `packages/story-runtime/package.json`, `pnpm-lock.yaml`, `tests/story-runtime/canvas.test.ts`
+  FR-007–FR-012, FR-015, FR-016, FR-017 (no timers) · SC-003 · AC-06 (part), AC-13
+
+## US1 — Watch a story: the exhibition and its page
+
+- [ ] **T003** `logic` Snapshot: the type in the new package `contracts`; in the new package `apps/web` the slug from the address, the snapshot's address and `readSnapshot`; the sample exhibition.
+  Tests (`tests/web/route.test.ts`, `tests/web/snapshot.test.ts`):
+  - `slugFromPath`: `/e/sample-exhibition` and the same with a trailing slash → the slug; `/`, `/e`, `/e/`, `/x/abc`, `/e/abc/def` → not an exhibition address; a slug of 2 and of 61 characters, upper case, `a--b`, `-ab`, `ab-`, `..`, `%2e%2e`, `a%2Fb`, `a/../b`, a slug with a dot, a space or a query-like `?` → not found. A slug of 3 and of 60 characters → accepted.
+  - `snapshotUrl("sample-exhibition")` → `/snapshots/exhibitions/sample-exhibition.json`.
+  - `isSnapshotAnswer`: OK with `application/json` and with `application/json; charset=utf-8` (any letter case) → yes; OK with `text/html`, with no content type, with `text/json-like`; not OK (404, 500) with `application/json` → no.
+  - `readSnapshot`, valid: the sample file is accepted and returned with its story parsed; an artwork without a story is accepted; an `https:` and a same-site address are accepted.
+  - `readSnapshot`, rejected, one test per reason, each naming the reason in its result: not an object; `snapshotVersion` 2, missing, `"1"`; an unknown field at the top, in `exhibition`, in an artwork, in an image, in an asset; a missing title; an image width of 0, of 1.5 and as a string; an invalid story (an unknown effect) with the story format's error passed on; a Memory Reveal asset that `assets` does not hold; an address with `javascript:`, with `data:`, and one on another scheme hidden by upper case or leading spaces.
+  - The sample: its story's scenes equal the scenes of `tests/fixtures/stories/the-chair-by-the-window.json`; it has no narration; each media address it names is a file under `apps/web/public/`.
+  Files: `packages/contracts/package.json`, `packages/contracts/src/snapshot.ts`, `apps/web/package.json`, `apps/web/src/visitor-experience/route.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/media/the-chair-by-the-window.svg`, `apps/web/public/snapshots/media/her-reading-letters.svg`, `pnpm-lock.yaml`, `tests/web/route.test.ts`, `tests/web/snapshot.test.ts`
+  FR-003, FR-004, FR-005 (slug) · AC-11, AC-13
+
+- [ ] **T004** `logic` App shell and exhibition page: Vite and React in `apps/web`, the UI text file, the page at `/e/{slug}` with its states, the web server for the browser tests; adds React and Vite.
+  Tests (`tests/e2e/exhibition-page.spec.ts`):
+  - `/e/sample-exhibition` shows the exhibition's title as the page heading and the artwork with its title, its image (loaded: natural width above 0) and a button "Start Story".
+  - Every request from opening the link is a GET to the page's own site; none goes anywhere else.
+  - `/e/no-such-exhibition` shows "Exhibition not found" and no artwork.
+  - `/e/..%2Fsecret` shows "Exhibition not found", and no request other than the page and its own files was made.
+  - `/` shows "Page not found".
+  - A snapshot answered (by the test, through request interception) with invalid JSON content shows "This exhibition cannot be shown"; so does a snapshot request the test aborts (network failure).
+  - While the test holds the snapshot's answer back, the page shows "Loading…"; when it lets it through, the exhibition appears.
+  - A snapshot (served by the test) with a second artwork that has no story: that artwork is shown with its title and without a "Start Story" button.
+  - A snapshot (served by the test) whose exhibition title and artwork title contain `<img src=x onerror="window.__hit=1">`: the text is shown literally, the page has no such `img` element and `window.__hit` is not set.
+  Files: `apps/web/package.json`, `apps/web/index.html`, `apps/web/vite.config.ts`, `apps/web/src/main.tsx`, `apps/web/src/vite-env.d.ts`, `apps/web/src/styles.css`, `apps/web/src/strings.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `tsconfig.json`, `playwright.config.ts`, `README.md`, `pnpm-lock.yaml`, `tests/e2e/exhibition-page.spec.ts`
+  FR-001, FR-002, FR-005, FR-025 · SC-004 · AC-11, AC-14
+
+## US1, US2 — The player
+
+- [ ] **T005** `logic` Player, part 1: `StoryPlayer` opens from "Start Story", loads the story's images, runs the frame loop and draws the canvas and captions; play/pause; close.
+  Tests (`tests/e2e/story-player.spec.ts`, on the sample at 1920 × 1080 unless said):
+  - Start Story opens a dialog; the first caption is shown; within 2 s the progress bar's value is above 0 and the artwork's transform has changed from its first value.
+  - The artwork image element is the same one after a seek into each scene (one canvas).
+  - Pause (mouse): the control's name becomes "Play"; progress, transform and caption are equal in two readings 500 ms apart. Play again: progress grows from the paused value (the first reading after resume is less than 500 ms of story time beyond it).
+  - Pause and resume with the keyboard alone (Tab to the control, Space).
+  - With the window at 1000 × 1200 and at 2400 × 800, paused at the end of the first scene (set through the progress bar): the focus region's rectangle on screen, calculated from the artwork's bounding box, is inside the stage with 5% margin (1 px tolerance). Resizing while paused moves the picture without resuming.
+  - Close with the close control and with Escape: the dialog is gone, the page's heading is visible, the focus is on "Start Story"; in the 500 ms after close no call to `requestAnimationFrame` is made. Start Story again: the progress starts near 0.
+  - While open, Tab never reaches "Start Story" behind the dialog.
+  - An archival image that fails to load (request aborted by the test): "This story cannot be played", the close control works, the progress stays 0. The same when the artwork image fails to load inside the player.
+  - While the test holds an image's answer back: "Loading story…" is shown and the progress stays 0; closing then works and the page is back; when the image is let through instead, the story starts near 0.
+  - "Start Story" double-clicked: exactly one dialog and one artwork image exist, and the progress after 1 s is about 1 s, not 2.
+  - Each control, focused with Tab, shows a focus outline (a computed outline width above 0).
+  - A snapshot (served by the test) whose caption contains `<img src=x onerror="window.__hit=1">`: the caption shows that text literally, the player has no such `img` element and `window.__hit` is not set.
+  - Boundary (`tests/boundaries/dependency-cruiser.test.ts`): a fixture file in `apps/web/src/ui/` that imports from `visitor-experience/` is reported by the rule `ui-no-pages`; the existing fixture `ui/button.ts` is not.
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `.dependency-cruiser.mjs`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/apps/web/src/ui/imports-page.ts`, `tests/e2e/story-player.spec.ts`
+  FR-006, FR-007, FR-014, FR-015, FR-017, FR-018 (play/pause, close), FR-019, FR-023, FR-024, FR-025, FR-026 · SC-001 · AC-06 (part), AC-07 (part), AC-09 (setup)
+
+- [ ] **T006** `logic` Player, part 2: seek on the progress bar, skip, the end and "Replay", the keys; the full scenario.
+  Tests (`tests/e2e/story-player.spec.ts`):
+  - A click in the middle of the progress bar while playing: the second scene's caption, the archival image visible (opacity 1) in the right part of the window and not overlapping the artwork's stage; still playing.
+  - A seek while paused stays paused; the picture changes to the target's.
+  - Seek equals playback: paused at 14 000 ms reached by seeking forward from 0 and by seeking back from 30 000 ms, the transform, caption and overlay opacity are equal.
+  - Right and Left arrow on the focused progress bar move 5 s forward and back; Home goes to 0; End ends the story.
+  - Skip from the first scene: the progress is the second scene's start (15 s) and its caption shows; skip in the last scene ends the story.
+  - With the keyboard alone: Tab to Skip and Enter → 15 s and the second caption; Tab to the close control and Enter → the dialog is gone.
+  - At the end: the control's name is "Replay", the last caption stays, the progress is at its maximum and does not move; Replay plays from 0. A seek back from the end leaves the story paused at the target.
+  - The scenario of FR-027 in one test: open the link, start, see it play, pause, seek into the second scene, skip to the third, close, the page is back, no frame requested after close, and every request was a GET to the page's own site.
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/strings.ts`, `tests/e2e/story-player.spec.ts`
+  FR-016, FR-018, FR-020, FR-021, FR-022, FR-027 · SC-004 · AC-07 (part), AC-14
