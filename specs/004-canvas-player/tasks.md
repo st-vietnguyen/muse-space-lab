@@ -23,7 +23,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - `overlayBox`, `over`, window 1920 × 1080: a 1000 × 500 image → 1344 × 672 (width decides, 70% of 1920), centred; a 500 × 1000 image → 378 × 756 (height decides), centred; a small 100 × 100 image is enlarged to 756 × 756; the same box at opacity 0.3 and 1.
   - `overlayBox`, `beside`, window 1920 × 1080: at opacity 1 the right part is x 1152–1920; a 600 × 800 image → 691.2 wide (90% of 768), 921.6 high, centred in the part; a 1600 × 400 image → width decides; at opacity 0.5 the part is x 1536–1920 and the box lies inside it; at opacity 0 the box has width and height 0. In every `beside` row the box's left edge is at or right of the stage's width from `stageSize`, and width / height equals the image's proportions.
   - `overlayBox` with a window or an image without area: width 0, height 0.
-  Files: `packages/story-runtime/src/fit.ts`, `packages/story-runtime/src/index.ts`, `tests/story-runtime/fit.test.ts`, `docs/HLD.md`
+  Files: `packages/story-runtime/src/fit.ts`, `packages/story-runtime/src/index.ts`, `tests/story-runtime/fit.test.ts`, `docs/HLD.md`, `packages/story-schema/src/story.ts`, `packages/story-schema/src/enums/` (effect type, placement, story rule)
   FR-010 (stage, place of the archival image), FR-013 · SC-002 · AC-13
 
 - [x] **T002** `logic` Story canvas: `createStoryCanvas` with the paused GSAP timeline; adds `gsap`.
@@ -41,7 +41,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - Times below 0 and beyond the end give the frames at 0 and at the end.
   - The returned frame is a copy: changing it does not change the next frame, and it has no field besides `view`, `overlay` and `caption`.
   - No timers (`tests/story-runtime/canvas-timers.test.ts`, a file of its own: GSAP starts its ticker at its first use in a file, so fake timers must be on before any canvas exists there): with Vitest fake timers, after creating a canvas, after seeks and after `dispose()`, `vi.getTimerCount()` is 0.
-  Files: `packages/story-runtime/src/canvas.ts`, `packages/story-runtime/src/index.ts`, `packages/story-runtime/package.json`, `pnpm-lock.yaml`, `tests/story-runtime/canvas.test.ts`, `tests/story-runtime/canvas-timers.test.ts`
+  Files: `packages/story-runtime/src/canvas.ts`, `packages/story-runtime/src/index.ts`, `packages/story-runtime/package.json`, `pnpm-lock.yaml`, `tests/story-runtime/canvas.test.ts`, `tests/story-runtime/canvas-timers.test.ts`, `packages/story-runtime/src/clock.ts`, `packages/story-runtime/src/enums/`
   FR-007–FR-012, FR-015, FR-016, FR-017 (no timers) · SC-003 · AC-06 (part), AC-13
 
 ## US1 — Watch a story: the exhibition and its page
@@ -57,7 +57,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - `readSnapshot`, rejected, one test per reason, each naming the reason in its result: not an object; `snapshotVersion` 2, missing, `"1"`; an unknown field at the top, in `exhibition`, in an artwork, in an image, in an asset; a missing title; an image width of 0, of 1.5 and as a string; an invalid story (an unknown effect) with the story format's error passed on; a Memory Reveal asset that `assets` does not hold; an address with `javascript:`, with `data:`, and one on another scheme hidden by upper case or leading spaces.
   - The sample: its story's scenes equal the scenes of `tests/fixtures/stories/the-chair-by-the-window.json`; it has no narration; each media address it names starts with `/snapshots/media/`. (That the files exist and load is checked in the browser: T004 for the artwork image, T005 for the archival image; owner's answer of 2026-11-30, `notes.md`.)
   - `readSnapshot`: an address the page cannot parse at all (`http://`) is rejected as a bad address; a story with narration whose asset `assets` does not hold is rejected, and one whose asset it holds is accepted.
-  Files: `packages/contracts/package.json`, `packages/contracts/src/snapshot.ts`, `apps/web/package.json`, `apps/web/src/visitor-experience/route.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/media/the-chair-by-the-window.svg`, `apps/web/public/snapshots/media/her-reading-letters.svg`, `pnpm-lock.yaml`, `tests/web/route.test.ts`, `tests/web/snapshot.test.ts`
+  Files: `packages/contracts/package.json`, `packages/contracts/src/snapshot.ts`, `apps/web/package.json`, `apps/web/src/visitor-experience/route.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/media/the-chair-by-the-window.svg`, `apps/web/public/snapshots/media/her-reading-letters.svg`, `pnpm-lock.yaml`, `tests/web/route.test.ts`, `tests/web/snapshot.test.ts`, `apps/web/src/enums/`
   FR-003, FR-004, FR-005 (slug) · AC-11, AC-13
 
 - [x] **T004** `logic` App shell and exhibition page: Vite and React in `apps/web`, the UI text file, the page at `/e/{slug}` with its states, the web server for the browser tests; adds React and Vite.

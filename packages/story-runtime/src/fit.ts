@@ -1,8 +1,10 @@
+import { placement, type PlacementKind } from "@musespace/story-schema";
+
 // Pure layout of the artwork and the archival image in a window (spec 004 FR-010, FR-013).
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Size = { width: number; height: number };
 export type Placement = { scale: number; left: number; top: number };
-export type Overlay = { assetId: string; placement: "over" | "beside"; opacity: number };
+export type Overlay = { assetId: string; placement: PlacementKind; opacity: number };
 export type Box = { left: number; top: number; width: number; height: number };
 
 const MARGIN = 0.05;
@@ -49,7 +51,7 @@ export function fitView(view: Rect, artwork: Size, stage: Size): Placement {
 }
 
 export function stageSize(window: Size, overlay: Overlay | null): Size {
-  if (overlay === null || overlay.placement === "over") return window;
+  if (overlay === null || overlay.placement === placement.over) return window;
   return {
     width: window.width * (1 - BESIDE_SHARE * overlay.opacity),
     height: window.height,
@@ -59,7 +61,7 @@ export function stageSize(window: Size, overlay: Overlay | null): Size {
 export function overlayBox(window: Size, overlay: Overlay, image: Size): Box {
   const empty: Box = { left: 0, top: 0, width: 0, height: 0 };
   if (!hasArea(window) || !hasArea(image)) return empty;
-  const beside = overlay.placement === "beside";
+  const beside = overlay.placement === placement.beside;
   const partWidth = beside ? window.width * BESIDE_SHARE * overlay.opacity : window.width;
   const partLeft = window.width - partWidth;
   const fill = beside ? BESIDE_FILL : OVER_FILL;

@@ -1,7 +1,15 @@
-import { createStoryCanvas, createStoryClock, fitView, overlayBox, stageSize } from "@musespace/story-runtime";
+import {
+  clockStatus,
+  createStoryCanvas,
+  createStoryClock,
+  fitView,
+  overlayBox,
+  stageSize,
+} from "@musespace/story-runtime";
 import type { ClockStatus, Size, StoryClock } from "@musespace/story-runtime";
-import { sceneStartsMs, totalDurationMs, type Story } from "@musespace/story-schema";
+import { effectType, sceneStartsMs, totalDurationMs, type Story } from "@musespace/story-schema";
 import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { playerStatus, type PlayerStatus } from "../enums/index.js";
 import { strings } from "../strings.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };
@@ -17,11 +25,22 @@ export type StoryPlayerProps = {
 
 const KEY_SEEK_MS = 5000;
 
-type Status = "loading" | "ready" | "failed";
+const TOGGLE_ACTIONS: Record<ClockStatus, (clock: StoryClock) => void> = {
+  [clockStatus.playing]: (clock) => clock.pause(),
+  [clockStatus.finished]: (clock) => clock.restart(),
+  [clockStatus.paused]: (clock) => clock.play(),
+};
+
+const PLAY_PAUSE_NAMES: Record<ClockStatus, string> = {
+  [clockStatus.playing]: strings.pause,
+  [clockStatus.finished]: strings.replay,
+  [clockStatus.paused]: strings.play,
+};
 
 function archivalIds(story: Story): string[] {
   const ids = new Set<string>();
-  for (const scene of story.scenes) if (scene.effect.type === "memory-reveal") ids.add(scene.effect.params.assetId);
+  for (const scene of story.scenes)
+    if (scene.effect.type === effectType.memoryReveal) ids.add(scene.effect.params.assetId);
   return [...ids];
 }
 
@@ -47,8 +66,8 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   const clockRef = useRef<StoryClock | null>(null);
   const renderRef = useRef<(() => void) | null>(null);
   const archivalSizes = useRef(new Map<string, Size>());
-  const [status, setStatus] = useState<Status>("loading");
-  const [clockStatus, setClockStatus] = useState<ClockStatus>("playing");
+  const [status, setStatus] = useState<PlayerStatus>(playerStatus.loading);
+  const [playback, setPlayback] = useState<ClockStatus>(clockStatus.playing);
   const [caption, setCaption] = useState<string | null>(null);
   const ids = useMemo(() => archivalIds(story), [story]);
 
@@ -64,10 +83,10 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
         if (cancelled) return;
         // `sizes[0]` is the artwork; the archival images follow in the order of `ids`.
         ids.forEach((id, index) => archivalSizes.current.set(id, sizes[index + 1]!));
-        setStatus("ready");
+        setStatus(playerStatus.ready);
       },
       () => {
-        if (!cancelled) setStatus("failed");
+        if (!cancelled) setStatus(playerStatus.failed);
       },
     );
     return () => {
@@ -76,7 +95,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   }, [ids, artwork.url, assets]);
 
   useEffect(() => {
-    if (status !== "ready") return;
+    if (status !== playerStatus.ready) return;
     const clock = createStoryClock(story, () => performance.now());
     const canvas = createStoryCanvas(story);
     clockRef.current = clock;
@@ -84,7 +103,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     // Only a focus still on Close moves: it started there while the images loaded (FR-024).
     if (document.activeElement === closeRef.current) playPauseRef.current?.focus();
     let shownCaption: string | null = null;
-    let shownClockStatus: ClockStatus = "playing";
+    let shownPlayback: ClockStatus = clockStatus.playing;
     let frameRequest = 0;
 
     const render = (): void => {
@@ -114,9 +133,9 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
         }
       }
       if (sliderRef.current) sliderRef.current.value = String(reading.timeMs);
-      if (reading.status !== shownClockStatus) {
-        shownClockStatus = reading.status;
-        setClockStatus(reading.status);
+      if (reading.status !== shownPlayback) {
+        shownPlayback = reading.status;
+        setPlayback(reading.status);
       }
       if (frame.caption !== shownCaption) {
         shownCaption = frame.caption;
@@ -139,9 +158,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   }, [status, story, artwork.width, artwork.height]);
 
   function togglePlaying(): void {
-    if (clockStatus === "playing") clockRef.current?.pause();
-    else if (clockStatus === "finished") clockRef.current?.restart();
-    else clockRef.current?.play();
+    if (clockRef.current) TOGGLE_ACTIONS[playback](clockRef.current);
     renderRef.current?.();
   }
 
@@ -176,7 +193,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
 
   return (
     <dialog ref={dialogRef} className="story-player" aria-label={artwork.title} onClose={onClose}>
-      {status === "ready" ? (
+      {status === playerStatus.ready ? (
         <div className="story-stage">
           <div ref={clipRef} className="story-clip">
             <img
@@ -202,16 +219,16 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
           ))}
         </div>
       ) : null}
-      {status === "loading" ? <p role="status">{strings.loadingStory}</p> : null}
-      {status === "failed" ? <p role="alert">{strings.storyCannotBePlayed}</p> : null}
+      {status === playerStatus.loading ? <p role="status">{strings.loadingStory}</p> : null}
+      {status === playerStatus.failed ? <p role="alert">{strings.storyCannotBePlayed}</p> : null}
       {caption ? <p className="story-caption">{caption}</p> : null}
       <div className="story-controls">
-        {status === "ready" ? (
+        {status === playerStatus.ready ? (
           <button ref={playPauseRef} type="button" onClick={togglePlaying}>
-            {clockStatus === "playing" ? strings.pause : clockStatus === "finished" ? strings.replay : strings.play}
+            {PLAY_PAUSE_NAMES[playback]}
           </button>
         ) : null}
-        {status === "ready" ? (
+        {status === playerStatus.ready ? (
           <button type="button" onClick={skip}>
             {strings.skip}
           </button>
@@ -227,7 +244,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
           max={totalDurationMs(story)}
           step="any"
           defaultValue={0}
-          disabled={status !== "ready"}
+          disabled={status !== playerStatus.ready}
           onChange={seekTo}
           onKeyDown={seekWithKey}
         />

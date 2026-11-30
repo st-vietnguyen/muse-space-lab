@@ -1,13 +1,18 @@
+import { routeKind } from "../enums/index.js";
+
 // Spec 004 FR-005: the exhibition address is /e/{slug}; the slug follows HLD §9.4 and is never decoded.
-export type Route = { kind: "exhibition"; slug: string } | { kind: "not-exhibition" } | { kind: "not-found" };
+export type Route =
+  | { kind: typeof routeKind.exhibition; slug: string }
+  | { kind: typeof routeKind.notExhibition }
+  | { kind: typeof routeKind.notFound };
 
 const SLUG = /^(?=.{3,60}$)[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const EXHIBITION_PATH = /^\/e\/([^/]+)\/?$/;
 
 export function slugFromPath(pathname: string): Route {
   const segment = EXHIBITION_PATH.exec(pathname)?.[1];
-  if (segment === undefined) return { kind: "not-exhibition" };
-  return SLUG.test(segment) ? { kind: "exhibition", slug: segment } : { kind: "not-found" };
+  if (segment === undefined) return { kind: routeKind.notExhibition };
+  return SLUG.test(segment) ? { kind: routeKind.exhibition, slug: segment } : { kind: routeKind.notFound };
 }
 
 // Only called with a slug that slugFromPath accepted.

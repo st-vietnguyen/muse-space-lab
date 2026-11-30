@@ -1,5 +1,8 @@
 import { z } from "zod";
+import { effectType, placement, storyRule, type StoryRule } from "./enums/index.js";
 import { migrate } from "./migrate.js";
+
+export * from "./enums/index.js";
 
 // Story format, version 1 (spec 002, plan "Format"). Every object is strict: unknown fields are rejected (FR-010).
 
@@ -19,12 +22,12 @@ const region = z
   });
 
 const effect = z.discriminatedUnion("type", [
-  z.strictObject({ type: z.literal("cinematic-focus"), params: z.strictObject({ region }) }),
+  z.strictObject({ type: z.literal(effectType.cinematicFocus), params: z.strictObject({ region }) }),
   z.strictObject({
-    type: z.literal("memory-reveal"),
-    params: z.strictObject({ assetId: z.string().min(1), placement: z.enum(["over", "beside"]) }),
+    type: z.literal(effectType.memoryReveal),
+    params: z.strictObject({ assetId: z.string().min(1), placement: z.enum(placement) }),
   }),
-  z.strictObject({ type: z.literal("final-reveal"), params: z.strictObject({}) }),
+  z.strictObject({ type: z.literal(effectType.finalReveal), params: z.strictObject({}) }),
 ]);
 
 const scene = z.strictObject({
@@ -48,19 +51,6 @@ export type Scene = Story["scenes"][number];
 export type Effect = Scene["effect"];
 
 const MAX_STORY_MS = 5 * 60_000;
-
-export type StoryRule =
-  | "schema-version"
-  | "scene-count"
-  | "story-length"
-  | "scene-id"
-  | "scene-duration"
-  | "effect-unknown"
-  | "effect-params"
-  | "focus-region"
-  | "narration"
-  | "transcript"
-  | "format";
 
 export type StoryError = { rule: StoryRule; path: string; scene?: { index: number; id?: string }; message: string };
 
@@ -86,21 +76,26 @@ function crossFieldErrors(story: Story): RawError[] {
   const errors: RawError[] = [];
   const seen = new Set<string>();
   story.scenes.forEach(({ id }, index) => {
-    if (seen.has(id)) errors.push({ rule: "scene-id", path: ["scenes", index, "id"], message: "Scene id is repeated" });
+    if (seen.has(id))
+      errors.push({ rule: storyRule.sceneId, path: ["scenes", index, "id"], message: "Scene id is repeated" });
     seen.add(id);
   });
   const total = totalDurationMs(story);
   if (total > MAX_STORY_MS)
     errors.push({
-      rule: "story-length",
+      rule: storyRule.storyLength,
       path: ["scenes"],
       message: `Story lasts ${total} ms, more than ${MAX_STORY_MS} ms`,
     });
   const { narration } = story;
   if (narration && narration.startAtMs + narration.durationMs > total)
-    errors.push({ rule: "narration", path: ["narration"], message: "Narration ends after the story" });
+    errors.push({ rule: storyRule.narration, path: ["narration"], message: "Narration ends after the story" });
   if (narration && story.transcript === undefined)
-    errors.push({ rule: "transcript", path: ["transcript"], message: "A story with narration needs a transcript" });
+    errors.push({
+      rule: storyRule.transcript,
+      path: ["transcript"],
+      message: "A story with narration needs a transcript",
+    });
   return errors;
 }
 
@@ -108,16 +103,18 @@ function crossFieldErrors(story: Story): RawError[] {
 function ruleOf(issue: z.core.$ZodIssue): StoryRule {
   const [top, , field, sub, param] = issue.path;
   // migrate checks the version first; this catches a new step added without updating the schema's version.
-  if (top === "schemaVersion") return "schema-version";
-  if (top === "narration") return "narration";
-  if (top === "transcript") return "transcript";
-  if (top !== "scenes") return "format";
-  if (issue.path.length === 1) return issue.code === "too_small" || issue.code === "too_big" ? "scene-count" : "format";
-  if (field === "id") return "scene-id";
-  if (field === "durationMs") return "scene-duration";
-  if (field !== "effect") return "format";
-  if (sub === undefined || sub === "type") return issue.code === "unrecognized_keys" ? "format" : "effect-unknown";
-  return param === "region" ? "focus-region" : "effect-params";
+  if (top === "schemaVersion") return storyRule.schemaVersion;
+  if (top === "narration") return storyRule.narration;
+  if (top === "transcript") return storyRule.transcript;
+  if (top !== "scenes") return storyRule.format;
+  if (issue.path.length === 1)
+    return issue.code === "too_small" || issue.code === "too_big" ? storyRule.sceneCount : storyRule.format;
+  if (field === "id") return storyRule.sceneId;
+  if (field === "durationMs") return storyRule.sceneDuration;
+  if (field !== "effect") return storyRule.format;
+  if (sub === undefined || sub === "type")
+    return issue.code === "unrecognized_keys" ? storyRule.format : storyRule.effectUnknown;
+  return param === "region" ? storyRule.focusRegion : storyRule.effectParams;
 }
 
 function toStoryError({ rule, path, message }: RawError, input: unknown): StoryError {
