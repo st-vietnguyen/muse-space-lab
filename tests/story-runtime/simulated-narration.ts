@@ -5,11 +5,8 @@ import type { NarrationReport } from "../../packages/story-runtime/src/index.js"
 export type SimulatedNarration = {
   /** The narration's own position, 0 to `durationMs`. */
   position(): number;
-  isPlaying(): boolean;
   /** Starts (or resumes) playing and reports "started playing" at its position. */
   start(): void;
-  /** Stops playing; sends no report. */
-  pause(): void;
   /** Stops for lack of data and reports "waiting for data". */
   wait(): void;
   /** Sends a position update when playing; the end of the narration is reported once, at `durationMs`. */
@@ -38,16 +35,10 @@ export function createSimulatedNarration(
 
   return {
     position,
-    isPlaying: () => playing,
     start() {
       freeze();
       playing = true;
-      anchorSource = now();
       clock.report({ type: "playing", positionMs: base });
-    },
-    pause() {
-      freeze();
-      playing = false;
     },
     wait() {
       freeze();
@@ -64,10 +55,8 @@ export function createSimulatedNarration(
       clock.report({ type: "timeupdate", positionMs: p });
     },
     seekTo(positionMs, offByMs = 0) {
-      const wasPlaying = playing;
       base = Math.min(Math.max(positionMs + offByMs, 0), durationMs);
       anchorSource = now();
-      playing = wasPlaying;
       clock.report({ type: "seeked", positionMs: base });
     },
   };

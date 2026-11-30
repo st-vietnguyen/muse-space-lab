@@ -11,7 +11,9 @@
 | T002 tests | 1 | CHANGES | 0 / 2 / 0 / 0 / 1 | Both should-fix fixed: the read-count test of `report` sent its report in the lead-in (ignored by FR-002), so it expected a wrong value; the seek-to-lead-in and restart tests during buffering did not go back into the span. Nit taken up: 4 tests pass before the code, reason under "Tests that pass before the code" | implementer 48 939 · reviewer 51 450 |
 | T002 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. Staged blobs: `narration.test.ts` dca6536, `simulated-narration.ts` 40f5948 | implementer 53 051 · reviewer 56 119 (both continued; the counts include round 1) |
 | T002 code | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Both nits taken up in round 2, comments only: a header comment line over 120 characters reflowed; three guards that the other rules already imply (`inSpan` in `currentMs` and in the status, `finished` in `report`, shown by the reviewer's mutation trials) kept for readability, with a comment saying why | implementer 64 267 (continued; includes the tests phase) · reviewer 43 056 |
-| T002 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected; only comments changed since round 1 | implementer 67 024 · reviewer (continued) |
+| T002 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected; only comments changed since round 1 | implementer 67 024 · reviewer 46 907 (both continued) |
+| branch fix, tests | 1 | PASS | 0 / 0 / 0 / 0 / 1 | The tests changed after the review of the whole branch (PR description, line `branch`). Nit not taken up: the ignored `waiting` report is asserted to read the source exactly once; meant, since every other call is pinned the same way | implementer 73 185 (continued) · reviewer (continued) |
+| branch fix, code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | Comment move only; none open, none rejected | reviewer 49 270 (continued) |
 
 ## Decisions of the lead
 
@@ -39,6 +41,7 @@ Four tests of `narration.test.ts` pass before `report` exists, because they guar
 ## Known limits
 
 - **T001:** `narrationMsAt(story, NaN)` gives `NaN`, not `undefined` (both comparisons are false). No FR asks for "not a number" handling there; the clock of T002 never passes one on (a position report whose position is not a number is ignored, FR-003; a seek to one is ignored, spec 003 FR-007). Same kind of limit as `positionAt` in 003.
+- **Branch review, listeners:** a report that arrives first after the end passed is ignored (spec edge case), unless an end listener sends a command back into the clock during that report (for example a seek back): the listener runs inside `report`, which then applies the report to the moved clock. `seek` and `restart` of 003 behave the same way (003 `notes.md`, "Known limits"); the player of 004 registers no listener that drives the clock. Not fixed in `report` alone, so the commands stay consistent.
 
 ## Outside this feature
 

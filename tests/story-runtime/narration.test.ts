@@ -26,7 +26,7 @@ function setup(story = referenceTiming) {
   };
 }
 
-// A clock playing in the span, in step with a narration at the matching position.
+// A clock played and moved on to `timeMs`; no report has been sent yet.
 function playingAt(timeMs: number, story = referenceTiming) {
   const t = setup(story);
   t.clock.play();
@@ -476,18 +476,30 @@ describe("the time source", () => {
     });
     clock.play(); // source 7
     clock.seek(20_000); // source 14, anchor 20 000
+    const before = reads;
     clock.report({ type: "waiting" }); // source 21: the clock is at 20 007 and stops there
+    expect(reads - before).toBe(1);
     expect(clock.read()).toMatchObject({ timeMs: 20_007, status: "buffering" });
   });
 
-  test("should not be read more than once by a report that is ignored", () => {
+  test("should read the time source exactly once for a waiting report that is ignored", () => {
     let reads = 0;
     const clock = createStoryClock(withoutNarration, () => {
       reads += 1;
       return reads * 7;
     });
     clock.report({ type: "waiting" });
-    expect(reads).toBeLessThanOrEqual(1);
+    expect(reads).toBe(1);
+  });
+
+  test("should not read the time source for a position report whose position is not a number", () => {
+    let reads = 0;
+    const clock = createStoryClock(referenceTiming, () => {
+      reads += 1;
+      return reads * 7;
+    });
+    clock.report({ type: "timeupdate", positionMs: Number.NaN });
+    expect(reads).toBe(0);
   });
 });
 

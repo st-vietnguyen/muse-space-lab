@@ -33,11 +33,11 @@ export function createStoryClock(story: Story, now: () => number): StoryClock {
   let anchorMs = 0;
   let anchorSource = 0;
 
-  // `at` is the one reading of the time source that a public call takes.
   // The span guards (`inSpan` in `currentMs` and in the status, `finished` in `report`) mirror FR-002 and plan.md; the
   // other rules already imply them: `stalled` is set only inside the span and cleared when the time leaves it, and a
   // finished clock sits at the length, which is never inside the span.
   const inSpan = (timeMs: number): boolean => narrationMsAt(story, timeMs) !== undefined;
+  // `at` is the one reading of the time source that a public call takes.
   const currentMs = (at: number): number =>
     playing && !finished && !(stalled && inSpan(anchorMs)) ? anchorMs + (at - anchorSource) : anchorMs;
 
