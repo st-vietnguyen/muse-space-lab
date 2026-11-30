@@ -26,7 +26,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   Files: `packages/story-runtime/src/fit.ts`, `packages/story-runtime/src/index.ts`, `tests/story-runtime/fit.test.ts`, `docs/HLD.md`
   FR-010 (stage, place of the archival image), FR-013 · SC-002 · AC-13
 
-- [ ] **T002** `logic` Story canvas: `createStoryCanvas` with the paused GSAP timeline; adds `gsap`.
+- [x] **T002** `logic` Story canvas: `createStoryCanvas` with the paused GSAP timeline; adds `gsap`.
   Tests (`tests/story-runtime/canvas.test.ts`, with the reference timing of `tests/story-runtime/stories.ts` and small stories written in the test, each read through `parseStory`):
   - Time 0: the view is the whole artwork, no overlay, the first scene's caption.
   - Cinematic Focus: at the scene's end the view equals the region exactly; at the middle each of x, y, width and height is exactly halfway (the ease is symmetric); at a quarter each is between the start and the halfway value and closer to the start (slow start); over 20 steps each value moves in one direction only.
@@ -40,8 +40,8 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - Seek equals playback: the frames at 12 times taken in rising order equal, value for value, the frames at the same times taken in a shuffled order and in falling order, on one canvas and on a new one.
   - Times below 0 and beyond the end give the frames at 0 and at the end.
   - The returned frame is a copy: changing it does not change the next frame, and it has no field besides `view`, `overlay` and `caption`.
-  - No timers: with Vitest fake timers, after creating a canvas, after seeks and after `dispose()`, `vi.getTimerCount()` is 0.
-  Files: `packages/story-runtime/src/canvas.ts`, `packages/story-runtime/src/index.ts`, `packages/story-runtime/package.json`, `pnpm-lock.yaml`, `tests/story-runtime/canvas.test.ts`
+  - No timers (`tests/story-runtime/canvas-timers.test.ts`, a file of its own: GSAP starts its ticker at its first use in a file, so fake timers must be on before any canvas exists there): with Vitest fake timers, after creating a canvas, after seeks and after `dispose()`, `vi.getTimerCount()` is 0.
+  Files: `packages/story-runtime/src/canvas.ts`, `packages/story-runtime/src/index.ts`, `packages/story-runtime/package.json`, `pnpm-lock.yaml`, `tests/story-runtime/canvas.test.ts`, `tests/story-runtime/canvas-timers.test.ts`
   FR-007–FR-012, FR-015, FR-016, FR-017 (no timers) · SC-003 · AC-06 (part), AC-13
 
 ## US1 — Watch a story: the exhibition and its page

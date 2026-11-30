@@ -9,7 +9,10 @@
 | T001 tests | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | Fixed: FR-013 point 3 for an artwork smaller than the stage with an off-centre region (two tests; a variant that centres the view passed all 43 before). Nit fixed: a concrete value in the determinism test. Nit not taken up: an artwork or view without area (see "Known limits") | implementer 34 737 · reviewer 51 101 |
 | T001 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blob: `fit.test.ts` 7daa0cc | implementer 38 169 (continued) · reviewer (continued) |
 | T001 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | Both fixed: a guard in `fitView` for an artwork or view without area that no test ran and the spec does not ask for; a clamp of the opacity to 0–1, the same | implementer 42 462 (continued) · reviewer 35 840 |
-| T001 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | implementer 43 853 (continued) · reviewer (continued) |
+| T001 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | implementer 43 853 (continued) · reviewer 38 617 (continued) |
+| T002 tests | 1 | CHANGES | 0 / 1 / 1 / 0 / 0 | Fixed: the "no timers" test could not fail, because other tests of the file had started GSAP on a real timer before fake timers were on (shown by the reviewer with an implementation without the sleeps); it moved to `canvas-timers.test.ts`. Needs-owner dropped in round 2: the reviewer had not been given the owner's answer on HLD §6.6 (T001) | implementer 37 574 · reviewer 67 793 |
+| T002 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. The reviewer ran both files against a trial implementation: without a sleep after build or after a seek, a timers test fails. Staged blobs: `canvas-timers.test.ts` 912597f, `canvas.test.ts` 412c8d0 | implementer 43 389 (continued) · reviewer 73 134 (continued) |
+| T002 code | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Nits not fixed (see "Known limits"): no test can tell whether the `sleep()` in `dispose()` is there; the ease of the view tween in a Memory Reveal has no effect | implementer 54 128 (continued) · reviewer (see the PR description) |
 
 ## State (2026-11-30)
 
@@ -56,6 +59,7 @@ None yet.
 
 ## Known limits
 
+- **T002, nits of the code review, not taken up** (optional; also for the PR description): the `gsap.ticker.sleep()` in `dispose()` is asked for by the plan but no test fails without it, because `kill()` does not wake GSAP's ticker and the last seek has already put it to sleep; it stays as a safeguard. In a Memory Reveal the view tween runs from a view to the same view, so its `ease: "none"` branch changes nothing and one ease for all scenes would do.
 - **T001:** `fitView` does not guard against an artwork or a view without area (it would divide by zero). Neither can reach it: the story format rejects a region with a width or height of 0 (002), and the snapshot check rejects an image size of 0 (FR-004).
 
 ## For the reviewer
