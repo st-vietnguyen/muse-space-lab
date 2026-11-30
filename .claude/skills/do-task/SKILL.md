@@ -28,7 +28,7 @@ What must hold:
 - `git -C <worktree> status --short --untracked-files=all` lists no protected path (CLAUDE.md §2.3) and nothing staged that you did not stage.
 - The reviewed tests are the ones you staged: `git -C <worktree> ls-files -s -- <test files>` shows the blob ids you noted in step 1, and `git -C <worktree> diff -- <test files>` is empty.
 - After a `reviewer` run: the status and both hashes the script prints (tracked changes, and untracked files, which `git diff` leaves out) are exactly what they were before it started.
-- After every run: no test helper or fixture changed outside the task's file list; after phase `code`, no other test either. The changes add no way to skip, narrow or invert a test (`.skip`, `.only`, `.todo`, `.fixme`, `.fail`, `.fails`, `skipIf`, `runIf`, or the options `skip`, `only`, `todo`, `fails`) and switch off no check in code (`@ts-ignore`, `@ts-expect-error`, `eslint-disable`, a coverage ignore): each of those is a loosened check and is handed over (CLAUDE.md §2.3).
+- After every run: no test helper or fixture changed outside the task's file list; after phase `code`, no other test either. The changes add no way to skip, narrow or invert a test (`.skip`, `.only`, `.todo`, `.fixme`, `.fail`, `.fails`, `skipIf`, `runIf`, or the options `skip`, `only`, `todo`, `fails`) and switch off no check in code (`@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `eslint-disable`, a coverage ignore): each of those is a loosened check and is handed over (CLAUDE.md §2.3).
 
 Anything else than expected: do not commit it. A changed reviewed test goes back to step 1's review; a protected path, or a test deleted, skipped or loosened, is handed over.
 

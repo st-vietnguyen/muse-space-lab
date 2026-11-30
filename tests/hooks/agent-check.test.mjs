@@ -486,6 +486,40 @@ describe("agent-check.sh ways to skip a test", () => {
     expect(section(result.stdout, "ways to skip a test").join("\n")).toContain('test.skip("should hide", () => {});');
   });
 
+  // git ends the `+++ b/<path>` line of a diff with a tab when the name has a space, and puts a name with a quote
+  // in quotes, escaped, with that tab after the closing quote. The script prints a quoted name as git escapes it.
+  test.each([
+    ["under tests/", "tests/web/a b.test.ts", "tests/web/a b.test.ts"],
+    ["next to the source", "apps/web/src/a b.test.ts", "apps/web/src/a b.test.ts"],
+    ["with a quote too", 'apps/web/src/a "b.test.ts', 'apps/web/src/a \\"b.test.ts'],
+  ])(
+    "should print a call of skip() added to a tracked test file with a space in its name, %s",
+    (_where, path, printed) => {
+      const { repo, worktree } = checkouts();
+      write(worktree, path, 'test("should work", () => {});\n');
+      git(worktree, "add", path);
+      git(worktree, "commit", "--quiet", "-m", "a test with a space in its name");
+      const line = 'test("should work", ({ skip }) => { skip(); });';
+      write(worktree, path, `${line}\n`);
+
+      const result = check(repo, worktree);
+
+      expect(section(result.stdout, "ways to skip a test")).toEqual([`${printed}: ${line}`]);
+    },
+  );
+
+  test("should print the name of a tracked file with a space without a tab after it", () => {
+    const { repo, worktree } = checkouts();
+    write(worktree, "apps/web/src/a b.ts", "export const value = 1;\n");
+    git(worktree, "add", "apps/web/src/a b.ts");
+    git(worktree, "commit", "--quiet", "-m", "a file with a space in its name");
+    write(worktree, "apps/web/src/a b.ts", "// @ts-nocheck\nexport const value = 1;\n");
+
+    const result = check(repo, worktree);
+
+    expect(section(result.stdout, "checks switched off")).toEqual(["apps/web/src/a b.ts: // @ts-nocheck"]);
+  });
+
   test("should not print a line that was already there, or a new line without a marker", () => {
     const { repo, worktree } = checkouts();
     write(worktree, "tests/web/page.test.ts", 'test.skip("should show the page", () => {});\n');

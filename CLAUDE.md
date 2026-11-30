@@ -95,7 +95,7 @@ The lead decides everything else itself and records it in `notes.md`. It hands o
 - a design choice concerns sign-in, permissions, a database migration, immutable data (§3 rule 9) or secrets, and the HLD does not settle it;
 - the work needs a change to a protected path;
 - the work needs another package, version, task order or scope than the reviewed plan;
-- a check would be loosened: a lint, boundary or type rule turned off or narrowed, a path excluded from the checks, a reviewed test deleted, skipped or loosened;
+- a check would be loosened: a lint, boundary or type rule turned off or narrowed (also for one line, by a comment in code: `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `eslint-disable`, a coverage ignore), a path excluded from the checks, a reviewed test deleted, skipped or loosened;
 - a `[blocker]` or `[should-fix]` is still open after 2 review rounds at a breakpoint, or the `reviewer` keeps a finding the lead rejected (a rejected finding always goes back to the reviewer with the reason; the lead never drops one alone);
 - the lead rejects a `[blocker]` or `[should-fix]` of the Claude review on CI;
 - the checks still fail after 3 attempts at the same problem, or a tool's own version, integrity or install check fails (§6);

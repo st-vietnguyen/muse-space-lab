@@ -12,7 +12,8 @@
 #
 # What it does not see (the status lines and the review are the net for these): files git ignores (also through a
 # .gitignore the run added, which shows in the status); files hidden with `git update-index --assume-unchanged` or
-# `--skip-worktree`; a change of mode only in an untracked file; a skip written as the shorthand option `{ skip }`.
+# `--skip-worktree`; a change of mode only in an untracked file; a skip written as the shorthand option `{ skip }`; a call of skip() in a
+# test file outside tests/ whose name has a colon.
 set -u -o pipefail
 # Bytes, not characters: a name or a line that is not valid UTF-8 is still matched and printed.
 export LC_ALL=C
@@ -29,7 +30,8 @@ fail() {
   echo "CHECK FAILED: $1" >&2
   exit 1
 }
-# --no-optional-locks: `git status` does not refresh the index file. quotePath off: names print as they are.
+# --no-optional-locks: `git status` does not refresh the index file. quotePath off: a name with non-ASCII letters
+# prints as it is (in a diff header git still escapes a name with a quote, a backslash or a control character).
 in_repo() { git --no-optional-locks -c core.quotePath=false -C "$repo" "$@"; }
 in_worktree() { git --no-optional-locks -c core.quotePath=false -C "$worktree" "$@"; }
 print_or_none() { if [ -n "$1" ]; then printf '%s\n' "$1"; else echo "(none)"; fi; }
@@ -110,7 +112,8 @@ added_lines_of() {
   in_worktree diff "$@" --no-color --no-ext-diff --no-renames --text --unified=0 | awk '
     /^diff --git / { in_header = 1; next }
     /^@@/ { in_header = 0; next }
-    in_header && /^\+\+\+ / { path = substr($0, 5); sub(/^"?b\//, "", path); sub(/"$/, "", path); next }
+    # git ends this line with a tab when the name has a space, and quotes a name with special characters.
+    in_header && /^\+\+\+ / { path = substr($0, 5); sub(/\t$/, "", path); sub(/^"?b\//, "", path); sub(/"$/, "", path); next }
     !in_header && /^\+/ { print path ": " substr($0, 2) }
   '
 }
