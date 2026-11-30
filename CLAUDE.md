@@ -50,7 +50,7 @@ Two lanes:
 
 ### 2.1. GitHub flow
 
-Each feature in `docs/ROADMAP.md` is one GitHub issue and one PR, within the size rule there. The step-by-step procedures are skills in `.claude/skills/`; this section holds the rules they follow.
+Each feature in `docs/ROADMAP.md` is one GitHub issue and one PR. The step-by-step procedures are skills in `.claude/skills/`; this section holds the rules they follow.
 
 1. **Issue.** The agent drafts it from `.github/ISSUE_TEMPLATE/feature.md` with label `needs-review`; the owner reviews it and relabels it `ready` on GitHub. The issue is for people: plain language, no internal doc names, sections, libraries or tables. `ready` is the owner's only approval before the PR, hand-overs (§2.3) aside: it decides what is built, the lane decides how.
 2. **Spec, plan, tasks** (skill `start-feature`). From the `ready` issue (owner-approved, so it counts as a direct request) the lead writes `specs/00X-<name>/spec.md`, `plan.md` and `tasks.md` in the feature's worktree, on branch `00X-<name>`. `spec.md` follows `specs/_template/spec.md` and is for developers and agents: it does not copy the issue but turns it into user scenarios, numbered functional requirements, edge cases, success criteria, constraints and assumptions, with references (ROADMAP, HLD/vision sections, `AC-xx`, `OQ-xx`) and a mapping back to the issue's criteria. The `reviewer` checks the three files against the issue, the roadmap, the HLD and the vision. The first commit of the branch is spec + plan + tasks + `notes.md`.
@@ -92,7 +92,6 @@ The lead decides everything else itself and records it in `notes.md`. It hands o
 
 - the issue leaves behaviour undecided, or a `[NEEDS CLARIFICATION]` or open OQ touches the feature;
 - the feature needs a new dependency or a technology that HLD §11 does not list (§2 Plan), or a change to the HLD, the vision, an `AC-xx` or the MVP scope;
-- the feature exceeds the size rule and must be split;
 - a design choice concerns sign-in, permissions, a database migration, immutable data (§3 rule 9) or secrets, and the HLD does not settle it;
 - the work needs a change to a protected path;
 - the work needs another package, version, task order or scope than the reviewed plan;

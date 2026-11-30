@@ -9,8 +9,7 @@ labels: needs-review
 Write for a reader who knows the product but not the code or the internal docs.
 Plain language. No file names, document sections, libraries or database tables;
 those belong in specs/00X-<name>/spec.md.
-One issue = one roadmap feature = one pull request. If it is too big to review in
-one sitting, split it before asking for approval.
+One issue = one roadmap feature = one pull request.
 Keep the headings below unchanged; they are read by people and by agents.
 -->
 
