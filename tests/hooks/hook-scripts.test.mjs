@@ -67,18 +67,42 @@ test("format hook reports a readable error when Prettier is not installed (fresh
   expect(result.stderr).toMatch(/prettier/);
 });
 
-// Fake prettier/eslint binaries in `dir` that log their calls and working directory; eslint fails when the file says
-// LINT_ERROR. Returns a reader for the log.
+// Fake prettier/eslint binaries in `dir` that log their calls and working directory, and rewrite a file in `dir` the way
+// the real ones do:
+// - `eslint --fix` turns UNSORTED into SORTED_BUT_UNFORMATTED (sorted imports lose their spacing); without `--fix`
+//   eslint writes nothing. It fails when the file says LINT_ERROR.
+// - prettier turns SORTED_BUT_UNFORMATTED into SORTED_AND_FORMATTED, and HIDDEN_UNTIL_FORMATTED into LINT_ERROR (a
+//   reflowed line can move out from under an `eslint-disable-next-line`). It fails when the file says FORMAT_ERROR.
+// Returns a reader for the log.
 const fakeTools = (dir) => {
   const bin = join(dir, "node_modules", ".bin");
   mkdirSync(bin, { recursive: true });
   const log = join(dir, "calls.log");
-  writeFileSync(join(bin, "prettier"), `#!/bin/sh\necho "prettier $* cwd=$(pwd)" >> "${log}"\n`, { mode: 0o755 });
-  writeFileSync(
-    join(bin, "eslint"),
-    `#!/bin/sh\necho "eslint $* cwd=$(pwd)" >> "${log}"\nfor f; do :; done\nif grep -q LINT_ERROR "$f"; then echo "1:1 error fake-rule"; exit 1; fi\n`,
-    { mode: 0o755 },
-  );
+  const replace = (from, to) => `sed 's/${from}/${to}/' "$f" > "$f.tmp" && mv "$f.tmp" "$f"`;
+  // Every tool logs its call, takes the file from its last argument ($f) and leaves a file outside `dir` alone, so a
+  // hook that wrongly passed such a path could not make the fake write there.
+  const writeTool = (name, steps) =>
+    writeFileSync(
+      join(bin, name),
+      [
+        "#!/bin/sh",
+        `echo "${name} $* cwd=$(pwd)" >> "${log}"`,
+        "for f; do :; done",
+        `case "$f" in "${dir}"/*) ;; *) exit 0 ;; esac`,
+        ...steps,
+        "",
+      ].join("\n"),
+      { mode: 0o755 },
+    );
+  writeTool("prettier", [
+    `if grep -q FORMAT_ERROR "$f"; then echo "fake-syntax-error" >&2; exit 2; fi`,
+    replace("SORTED_BUT_UNFORMATTED", "SORTED_AND_FORMATTED"),
+    replace("HIDDEN_UNTIL_FORMATTED", "LINT_ERROR"),
+  ]);
+  writeTool("eslint", [
+    `case " $* " in *" --fix "*) ${replace("UNSORTED", "SORTED_BUT_UNFORMATTED")} ;; esac`,
+    `if grep -q LINT_ERROR "$f"; then echo "1:1 error fake-rule"; exit 1; fi`,
+  ]);
   return () => (existsSync(log) ? readFileSync(log, "utf8") : "");
 };
 
@@ -107,6 +131,86 @@ test("format hook sends remaining lint errors back to the agent", () => {
   const result = format(file);
   expect(result.status).toBe(2);
   expect(result.stderr).toMatch(/fake-rule/);
+});
+
+test("should leave a file formatted when ESLint's autofix rewrites it", () => {
+  const { root, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "// UNSORTED\n");
+  expect(format(file).status).toBe(0);
+  expect(readFileSync(file, "utf8")).toBe("// SORTED_AND_FORMATTED\n");
+});
+
+test("should format the file and send the lint errors back when ESLint's autofix leaves errors", () => {
+  const { root, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "// UNSORTED LINT_ERROR\n");
+  const result = format(file);
+  expect(result.status).toBe(2);
+  expect(result.stderr).toMatch(/fake-rule/);
+  expect(readFileSync(file, "utf8")).toBe("// SORTED_AND_FORMATTED LINT_ERROR\n");
+});
+
+test("should run ESLint's autofix, then Prettier, then ESLint without the autofix", () => {
+  const { root, calls, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "export const a = 1;\n");
+  expect(format(file).status).toBe(0);
+  expect(calls()).toBe(
+    [
+      `eslint --fix --no-warn-ignored --max-warnings 0 ${file} cwd=${root}`,
+      `prettier --write --ignore-unknown --log-level warn ${file} cwd=${root}`,
+      `eslint --no-warn-ignored --max-warnings 0 ${file} cwd=${root}`,
+      "",
+    ].join("\n"),
+  );
+});
+
+test("should send back a lint error that only shows once Prettier has rewritten the file", () => {
+  const { root, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "// HIDDEN_UNTIL_FORMATTED\n");
+  const result = format(file);
+  expect(result.status).toBe(2);
+  expect(result.stderr).toMatch(/fake-rule/);
+  expect(readFileSync(file, "utf8")).toBe("// LINT_ERROR\n");
+});
+
+test("should send a lint error back once, not once per ESLint run", () => {
+  const { root, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "// LINT_ERROR\n");
+  const result = format(file);
+  expect(result.status).toBe(2);
+  expect(result.stderr.match(/fake-rule/g)).toHaveLength(1);
+});
+
+test("should send both tools' errors back when ESLint leaves errors and Prettier fails", () => {
+  const { root, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "// LINT_ERROR FORMAT_ERROR\n");
+  const result = format(file);
+  expect(result.status).toBe(2);
+  expect(result.stderr).toMatch(/fake-rule/);
+  expect(result.stderr).toMatch(/fake-syntax-error/);
+});
+
+test("should send Prettier's error back when ESLint finds nothing", () => {
+  const { root, format } = fakeProject();
+  const file = join(root, "a.ts");
+  writeFileSync(file, "// FORMAT_ERROR\n");
+  const result = format(file);
+  expect(result.status).toBe(2);
+  expect(result.stderr).toMatch(/fake-syntax-error/);
+});
+
+test("should run only Prettier on a file ESLint does not check", () => {
+  const { root, calls, format } = fakeProject();
+  const file = join(root, "a.json");
+  writeFileSync(file, "{}\n");
+  expect(format(file).status).toBe(0);
+  expect(calls()).toMatch(/prettier --write .*a\.json/);
+  expect(calls()).not.toMatch(/eslint/);
 });
 
 test.each([
