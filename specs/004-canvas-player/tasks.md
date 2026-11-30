@@ -60,7 +60,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   Files: `packages/contracts/package.json`, `packages/contracts/src/snapshot.ts`, `apps/web/package.json`, `apps/web/src/visitor-experience/route.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/media/the-chair-by-the-window.svg`, `apps/web/public/snapshots/media/her-reading-letters.svg`, `pnpm-lock.yaml`, `tests/web/route.test.ts`, `tests/web/snapshot.test.ts`, `apps/web/src/enums/`
   FR-003, FR-004, FR-005 (slug) · AC-11, AC-13
 
-- [x] **T004** `logic` App shell and exhibition page: Vite and React in `apps/web`, the UI text file, the page at `/e/{slug}` with its states, the web server for the browser tests; adds React and Vite.
+- [x] **T004** `logic` App shell and exhibition page: Vite and React in `apps/web`, the UI text file (`locales/en.json`, read through i18next), the page at `/e/{slug}` with its states, the web server for the browser tests; adds React and Vite.
   Tests (`tests/e2e/exhibition-page.spec.ts`):
   - `/e/sample-exhibition` shows the exhibition's title as the page heading and the artwork with its title, its image (loaded: natural width above 0) and a button "Start Story".
   - Every request from opening the link is a GET to the page's own site; none goes anywhere else.
@@ -73,7 +73,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - While the test holds the snapshot's answer back, the page shows "Loading…"; when it lets it through, the exhibition appears.
   - A snapshot (served by the test) with a second artwork that has no story: that artwork is shown with its title and without a "Start Story" button.
   - A snapshot (served by the test) whose exhibition title and artwork title contain `<img src=x onerror="window.__hit=1">`: the text is shown literally, the page has no such `img` element and `window.__hit` is not set.
-  Files: `apps/web/package.json`, `apps/web/index.html`, `apps/web/vite.config.ts`, `apps/web/src/main.tsx`, `apps/web/src/vite-env.d.ts`, `apps/web/src/styles.css`, `apps/web/src/strings.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `tsconfig.json`, `playwright.config.ts`, `README.md`, `pnpm-lock.yaml`, `tests/e2e/exhibition-page.spec.ts`, `tests/e2e/support.ts` (the helpers both browser test files use; added by the branch review)
+  Files: `apps/web/package.json`, `apps/web/index.html`, `apps/web/vite.config.ts`, `apps/web/src/main.tsx`, `apps/web/src/vite-env.d.ts`, `apps/web/src/styles.css`, `apps/web/src/locales/en.json`, `apps/web/src/i18n.ts`, `apps/web/src/i18next.d.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `tsconfig.json`, `playwright.config.ts`, `README.md`, `pnpm-lock.yaml`, `tests/e2e/exhibition-page.spec.ts`, `tests/e2e/support.ts` (the helpers both browser test files use; added by the branch review)
   FR-001, FR-002, FR-005, FR-025 · SC-004 · AC-11, AC-14
 
 ## US1, US2 — The player
@@ -100,7 +100,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - Added by the branch review (FR-024): in an 800 × 300 window with the page scrolled, the page behind keeps its scroll position for the mouse wheel and the scrolling keys while the player is open, and scrolls again after close.
   - Added by the branch review (FR-024): once the story plays the focus is on "Pause", and Space pauses with the dialog still open; a focus the Visitor moved off the close control while the images loaded is not moved.
   - Boundary (`tests/boundaries/dependency-cruiser.test.ts`): a fixture file in `apps/web/src/ui/` that imports from `visitor-experience/` is reported by the rule `ui-no-pages`; the existing fixture `ui/button.ts` (it imports from `creator-studio/`, which the rule leaves out, see `plan.md`) is not.
-  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `apps/web/package.json`, `pnpm-lock.yaml`, `.dependency-cruiser.mjs`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/apps/web/src/ui/imports-page.ts`, `tests/e2e/story-player.spec.ts`, `tests/e2e/support.ts`
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/i18n.ts`, `apps/web/src/styles.css`, `apps/web/package.json`, `pnpm-lock.yaml`, `.dependency-cruiser.mjs`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/apps/web/src/ui/imports-page.ts`, `tests/e2e/story-player.spec.ts`, `tests/e2e/support.ts`
   FR-006, FR-007, FR-014, FR-015, FR-017, FR-018 (play/pause, close), FR-019, FR-023, FR-024, FR-025, FR-026 · SC-001 · AC-06 (part), AC-07 (part), AC-09 (setup)
 
 - [x] **T006** `logic` Player, part 2: seek on the progress bar, skip, the end and "Replay", the keys; the full scenario.
@@ -118,5 +118,5 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   - Added by the branch review (FR-013 with FR-010): at 30 000 ms, beside the archival image, the focus region lies inside the narrowed stage (the left 60% of the window) with its 5% margin, and its width is 90% of that stage.
   - Added by the branch review (FR-020): a drag on the progress bar while playing (press at 25%, move to 50%, then to 75%, release) seeks to the position under the pointer during the drag and at the release, and the story keeps playing.
   - The scenario of FR-027 in one test: open the link, start, see it play, pause, seek into the second scene, skip to the third, close, the page is back, no frame requested after close, and every request was a GET to the page's own site.
-  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `tests/e2e/story-player.spec.ts`
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/story-player.spec.ts`
   FR-010 (the stage beside the archival image), FR-016, FR-018, FR-020, FR-021, FR-022, FR-027 · SC-004 · AC-07 (part), AC-14

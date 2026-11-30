@@ -1,5 +1,5 @@
 import { gsap } from "gsap";
-import { effectType, sceneStartsMs, type Story } from "@musespace/story-schema";
+import { EffectType, sceneStartsMs, type Story } from "@musespace/story-schema";
 import type { Overlay, Rect } from "./fit.js";
 import { positionAt } from "./timeline.js";
 
@@ -25,19 +25,19 @@ export function createStoryCanvas(story: Story): StoryCanvas {
     const duration = scene.durationMs / 1000;
     const effect = scene.effect;
     const end: Rect =
-      effect.type === effectType.cinematicFocus
+      effect.type === EffectType.CinematicFocus
         ? effect.params.region
-        : effect.type === effectType.finalReveal
+        : effect.type === EffectType.FinalReveal
           ? WHOLE
           : view;
     const viewTween = {
       ...end,
       duration,
-      ease: effect.type === effectType.memoryReveal ? "none" : VIEW_EASE,
+      ease: effect.type === EffectType.MemoryReveal ? "none" : VIEW_EASE,
       immediateRender: false,
     };
     timeline.fromTo(state, { ...view }, viewTween, at);
-    if (effect.type === effectType.memoryReveal) {
+    if (effect.type === EffectType.MemoryReveal) {
       const fade = (scene.durationMs < SHORT_SCENE_MS ? scene.durationMs / 4 : LONG_FADE_MS) / 1000;
       const fadeOptions = { duration: fade, ease: "none", immediateRender: false };
       timeline.fromTo(state, { opacity: 0 }, { opacity: 1, ...fadeOptions }, at);
@@ -59,7 +59,7 @@ export function createStoryCanvas(story: Story): StoryCanvas {
       return {
         view: { x: state.x, y: state.y, width: state.width, height: state.height },
         overlay:
-          effect.type === effectType.memoryReveal
+          effect.type === EffectType.MemoryReveal
             ? { assetId: effect.params.assetId, placement: effect.params.placement, opacity: state.opacity }
             : null,
         caption: scene.caption ?? null,

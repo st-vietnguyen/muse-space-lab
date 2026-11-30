@@ -1,5 +1,5 @@
 import { totalDurationMs, type Story } from "@musespace/story-schema";
-import { clockStatus, type ClockStatus } from "./enums/index.js";
+import { ClockStatus } from "./enums/index.js";
 import { positionAt, type Position } from "./timeline.js";
 
 export type Reading = Position & { status: ClockStatus };
@@ -53,7 +53,7 @@ export function createStoryClock(story: Story, now: () => number): StoryClock {
       sync(at);
       return {
         ...positionAt(story, currentMs(at)),
-        status: finished ? clockStatus.finished : playing ? clockStatus.playing : clockStatus.paused,
+        status: finished ? ClockStatus.Finished : playing ? ClockStatus.Playing : ClockStatus.Paused,
       };
     },
     play() {

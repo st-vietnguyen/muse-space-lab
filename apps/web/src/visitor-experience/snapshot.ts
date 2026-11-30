@@ -1,13 +1,13 @@
 import type { Snapshot } from "@musespace/contracts";
-import { effectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
+import { EffectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
 import { z } from "zod";
-import { snapshotReason, type SnapshotReason } from "../enums/index.js";
+import { SnapshotReason } from "../enums/index.js";
 
 // Spec 004 FR-004, FR-005: nothing from a snapshot is used before it passes this check.
 export type SnapshotResult =
   | { ok: true; snapshot: Snapshot<Story> }
-  | { ok: false; reason: Exclude<SnapshotReason, typeof snapshotReason.invalidStory> }
-  | { ok: false; reason: typeof snapshotReason.invalidStory; storyErrors: StoryError[] };
+  | { ok: false; reason: Exclude<SnapshotReason, SnapshotReason.InvalidStory> }
+  | { ok: false; reason: SnapshotReason.InvalidStory; storyErrors: StoryError[] };
 
 // A snapshot file exists only when the answer is OK and declared as JSON (a static host answers a missing file with its page).
 export function isSnapshotAnswer(ok: boolean, contentType: string | null): boolean {
@@ -41,28 +41,28 @@ function isAllowedAddress(url: string, pageUrl: string): boolean {
 function assetIds(story: Story): string[] {
   const ids: string[] = [];
   if (story.narration) ids.push(story.narration.assetId);
-  for (const { effect } of story.scenes) if (effect.type === effectType.memoryReveal) ids.push(effect.params.assetId);
+  for (const { effect } of story.scenes) if (effect.type === EffectType.MemoryReveal) ids.push(effect.params.assetId);
   return ids;
 }
 
 export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
   if (typeof input !== "object" || input === null || Array.isArray(input))
-    return { ok: false, reason: snapshotReason.notObject };
+    return { ok: false, reason: SnapshotReason.NotObject };
   if ((input as { snapshotVersion?: unknown }).snapshotVersion !== 1) {
-    return { ok: false, reason: snapshotReason.version };
+    return { ok: false, reason: SnapshotReason.Version };
   }
   const shape = snapshotSchema.safeParse(input);
   if (!shape.success) {
     return {
       ok: false,
       reason:
-        shape.error.issues[0]?.code === "unrecognized_keys" ? snapshotReason.unknownField : snapshotReason.invalidField,
+        shape.error.issues[0]?.code === "unrecognized_keys" ? SnapshotReason.UnknownField : SnapshotReason.InvalidField,
     };
   }
   const raw = shape.data;
   // The page finds the artwork to play by its id, so two artworks with one id would play the first one's story.
   if (new Set(raw.artworks.map((art) => art.id)).size !== raw.artworks.length) {
-    return { ok: false, reason: snapshotReason.invalidField };
+    return { ok: false, reason: SnapshotReason.InvalidField };
   }
   const artworks: Snapshot<Story>["artworks"] = [];
   for (const art of raw.artworks) {
@@ -73,17 +73,17 @@ export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
     }
     const parsed = parseStory(rawStory);
     if (!parsed.ok) {
-      return { ok: false, reason: snapshotReason.invalidStory, storyErrors: parsed.errors };
+      return { ok: false, reason: SnapshotReason.InvalidStory, storyErrors: parsed.errors };
     }
     for (const id of assetIds(parsed.story)) {
       // "__proto__" is never an asset: it would reach the object's prototype instead of a stored entry.
       if (id === "__proto__" || !Object.hasOwn(raw.assets, id)) {
-        return { ok: false, reason: snapshotReason.missingAsset };
+        return { ok: false, reason: SnapshotReason.MissingAsset };
       }
     }
     artworks.push({ ...rest, story: parsed.story });
   }
   const urls = [...raw.artworks.map((a) => a.image.url), ...Object.values(raw.assets).map((a) => a.url)];
-  if (!urls.every((url) => isAllowedAddress(url, pageUrl))) return { ok: false, reason: snapshotReason.badAddress };
+  if (!urls.every((url) => isAllowedAddress(url, pageUrl))) return { ok: false, reason: SnapshotReason.BadAddress };
   return { ok: true, snapshot: { snapshotVersion: 1, exhibition: raw.exhibition, artworks, assets: raw.assets } };
 }

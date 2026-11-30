@@ -1,45 +1,46 @@
 import type { Snapshot } from "@musespace/contracts";
 import type { Story } from "@musespace/story-schema";
-import { useEffect, useMemo, useState, type ReactElement } from "react";
-import { loadKind, routeKind, type LoadKind, type RouteKind } from "../enums/index.js";
-import { strings } from "../strings.js";
+import { useTranslation } from "react-i18next";
+import { useEffect, useMemo, useState } from "react";
+import { LoadKind, RouteKind } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
 import { slugFromPath, snapshotUrl } from "./route.js";
 import { isSnapshotAnswer, readSnapshot } from "./snapshot.js";
 
 type State =
-  | { kind: typeof loadKind.loading }
-  | { kind: typeof loadKind.notFound }
-  | { kind: typeof loadKind.error }
-  | { kind: typeof loadKind.ready; snapshot: Snapshot<Story> };
+  | { kind: LoadKind.Loading }
+  | { kind: LoadKind.NotFound }
+  | { kind: LoadKind.Error }
+  | { kind: LoadKind.Ready; snapshot: Snapshot<Story> };
 
-// What the page shows for each state that is not the exhibition itself.
-const STATE_VIEWS: Record<Exclude<LoadKind, typeof loadKind.ready>, ReactElement> = {
-  [loadKind.loading]: <p role="status">{strings.loading}</p>,
-  [loadKind.notFound]: <p>{strings.exhibitionNotFound}</p>,
-  [loadKind.error]: <p>{strings.exhibitionCannotBeShown}</p>,
-};
+// The text shown for each state that is not the exhibition itself, and for each address that is not one.
+const STATE_KEYS = {
+  [LoadKind.Loading]: "exhibition.loading",
+  [LoadKind.NotFound]: "exhibition.notFound",
+  [LoadKind.Error]: "exhibition.cannotBeShown",
+} as const satisfies Record<Exclude<LoadKind, LoadKind.Ready>, string>;
 
-const ROUTE_VIEWS: Record<Exclude<RouteKind, typeof routeKind.exhibition>, ReactElement> = {
-  [routeKind.notFound]: <p>{strings.exhibitionNotFound}</p>,
-  [routeKind.notExhibition]: <p>{strings.pageNotFound}</p>,
-};
+const ROUTE_KEYS = {
+  [RouteKind.NotFound]: "exhibition.notFound",
+  [RouteKind.NotExhibition]: "exhibition.pageNotFound",
+} as const satisfies Record<Exclude<RouteKind, RouteKind.Exhibition>, string>;
 
 async function loadSnapshot(slug: string, signal: AbortSignal): Promise<State> {
   try {
     const response = await fetch(snapshotUrl(slug), { signal });
-    if (!isSnapshotAnswer(response.ok, response.headers.get("content-type"))) return { kind: loadKind.notFound };
+    if (!isSnapshotAnswer(response.ok, response.headers.get("content-type"))) return { kind: LoadKind.NotFound };
     const result = readSnapshot(await response.json(), location.href);
-    return result.ok ? { kind: loadKind.ready, snapshot: result.snapshot } : { kind: loadKind.error };
+    return result.ok ? { kind: LoadKind.Ready, snapshot: result.snapshot } : { kind: LoadKind.Error };
   } catch {
-    return { kind: loadKind.error };
+    return { kind: LoadKind.Error };
   }
 }
 
 function ExhibitionView({ slug }: { slug: string }) {
-  const [state, setState] = useState<State>({ kind: loadKind.loading });
+  const { t } = useTranslation();
+  const [state, setState] = useState<State>({ kind: LoadKind.Loading });
   const [playing, setPlaying] = useState<string | null>(null);
-  const snapshot = state.kind === loadKind.ready ? state.snapshot : null;
+  const snapshot = state.kind === LoadKind.Ready ? state.snapshot : null;
   const assetUrls = useMemo(
     () => Object.fromEntries(Object.entries(snapshot?.assets ?? {}).map(([id, asset]) => [id, asset.url])),
     [snapshot],
@@ -53,7 +54,9 @@ function ExhibitionView({ slug }: { slug: string }) {
     return () => controller.abort();
   }, [slug]);
 
-  if (state.kind !== loadKind.ready) return STATE_VIEWS[state.kind];
+  if (state.kind !== LoadKind.Ready) {
+    return <p role={state.kind === LoadKind.Loading ? "status" : undefined}>{t(STATE_KEYS[state.kind])}</p>;
+  }
   const { exhibition, artworks } = state.snapshot;
   const playingArtwork = artworks.find((artwork) => artwork.id === playing);
   return (
@@ -65,7 +68,7 @@ function ExhibitionView({ slug }: { slug: string }) {
           <img src={artwork.image.url} alt={artwork.title} width={artwork.image.width} height={artwork.image.height} />
           {artwork.story ? (
             <button type="button" onClick={() => setPlaying((current) => current ?? artwork.id)}>
-              {strings.startStory}
+              {t("exhibition.startStory")}
             </button>
           ) : null}
         </section>
@@ -83,8 +86,11 @@ function ExhibitionView({ slug }: { slug: string }) {
 }
 
 export function ExhibitionPage() {
+  const { t } = useTranslation();
   const route = slugFromPath(location.pathname);
   return (
-    <main>{route.kind === routeKind.exhibition ? <ExhibitionView slug={route.slug} /> : ROUTE_VIEWS[route.kind]}</main>
+    <main>
+      {route.kind === RouteKind.Exhibition ? <ExhibitionView slug={route.slug} /> : <p>{t(ROUTE_KEYS[route.kind])}</p>}
+    </main>
   );
 }

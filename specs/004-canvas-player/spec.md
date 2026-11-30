@@ -117,7 +117,7 @@ As the owner, I see on every push that the player still works, so that later fea
 - **FR-022** At the end of the story playback MUST stop on the last picture with its caption, and the play/pause control MUST become "Replay", which plays from time 0. After a seek back from the end the story is paused at the target (003 FR-009).
 - **FR-023** Close (the close control, or the Escape key) MUST remove the player, show the exhibition page again and put the keyboard focus on the control that opened the story. After close nothing of the story runs: no frame is requested and no animation is active (AC-07, HLD §12.4). Starting the story again plays from time 0.
 - **FR-024** While the player is open the keyboard focus MUST start inside it and MUST NOT reach any element of the page behind it, and the page behind it MUST NOT be operable and MUST NOT scroll. When the story starts playing, the focus MUST be on the play/pause control unless the Visitor has already moved it off the close control, so that Space or Enter pauses instead of closing. (After the last control, Tab may leave to the browser's own controls and come back, as with any modal dialog of the browser.)
-- **FR-025** Every text of the app itself (control names, messages; not exhibition content) MUST be English and come from one place in the app (OQ-22).
+- **FR-025** Every text of the app itself (control names, messages; not exhibition content) MUST be English and come from one place in the app: the app's English translation file, read through the i18n library (OQ-22).
 
 ### One player, tested on every push
 
@@ -145,7 +145,7 @@ As the owner, I see on every push that the player still works, so that later fea
 - The Visitor page reads only the static snapshot (rule 5, ADR-009).
 - `story-runtime` never calls an API and only reports events (rule 7); everything reads one master clock, no timer chains (rule 8, HLD §6.5).
 - MVP-0 effects are Cinematic Focus, Memory Reveal and Final Reveal; an overlay exists only as a Memory Reveal parameter (OQ-09).
-- UI text is English, in one file per app (OQ-22, HLD §4.1).
+- UI text is English, in one translation file per app (OQ-22, HLD §4.1).
 - Desktop browsers only (vision §2.2); Chromium is the browser of the automated tests until the spike of feature 005 (HLD §11).
 - Time and progress changes do not re-render the whole page (HLD §12.1).
 

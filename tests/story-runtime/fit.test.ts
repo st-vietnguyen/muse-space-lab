@@ -1,5 +1,6 @@
 import { describe, expect, test } from "vitest";
 import { fitView, overlayBox, stageSize } from "../../packages/story-runtime/src/index.js";
+import { RevealPlacement } from "../../packages/story-schema/src/story.js";
 
 // Spec 004 FR-010 (stage and place of the archival image), FR-013 (focus fit), SC-002, AC-13.
 const whole = { x: 0, y: 0, width: 1, height: 1 };
@@ -173,7 +174,7 @@ describe("stageSize", () => {
   });
 
   test.each([0, 0.5, 1])("should return the window for an over overlay at opacity %s", (opacity) => {
-    expect(stageSize(stage, { assetId: "a", placement: "over", opacity })).toEqual(stage);
+    expect(stageSize(stage, { assetId: "a", placement: RevealPlacement.Over, opacity })).toEqual(stage);
   });
 
   test.each([
@@ -181,14 +182,14 @@ describe("stageSize", () => {
     { opacity: 0.5, width: 1536 },
     { opacity: 1, width: 1152 },
   ])("should give width $width for a beside overlay at opacity $opacity", ({ opacity, width }) => {
-    const r = stageSize(stage, { assetId: "a", placement: "beside", opacity });
+    const r = stageSize(stage, { assetId: "a", placement: RevealPlacement.Beside, opacity });
     expect(r.width).toBeCloseTo(width, 9);
     expect(r.height).toBe(1080);
   });
 });
 
 describe("overlayBox over the stage", () => {
-  const over = (opacity: number) => ({ assetId: "a", placement: "over" as const, opacity });
+  const over = (opacity: number) => ({ assetId: "a", placement: RevealPlacement.Over, opacity });
 
   test("should size a 1000 x 500 image by the width (70% of 1920) and centre it", () => {
     const b = overlayBox(stage, over(1), { width: 1000, height: 500 });
@@ -222,7 +223,7 @@ describe("overlayBox over the stage", () => {
 });
 
 describe("overlayBox beside the stage", () => {
-  const beside = (opacity: number) => ({ assetId: "a", placement: "beside" as const, opacity });
+  const beside = (opacity: number) => ({ assetId: "a", placement: RevealPlacement.Beside, opacity });
 
   test("should centre a 600 x 800 image in the right part at full opacity", () => {
     const b = overlayBox(stage, beside(1), { width: 600, height: 800 });
@@ -265,7 +266,7 @@ describe("overlayBox beside the stage", () => {
 });
 
 describe("overlayBox without area", () => {
-  const over = { assetId: "a", placement: "over" as const, opacity: 1 };
+  const over = { assetId: "a", placement: RevealPlacement.Over, opacity: 1 };
 
   test.each([
     { name: "a window of width 0", w: { width: 0, height: 1080 }, i: { width: 100, height: 100 } },

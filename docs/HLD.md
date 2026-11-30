@@ -31,7 +31,7 @@ flowchart LR
 
 ### 4.1. Frontend (`apps/web`)
 
-Public pages, 3D Gallery Viewer, Living Canvas Player, Creator Dashboard, Gallery Customization Studio, Artwork Management, Story Director, Exhibition Preview. UI text is English (OQ-22); all UI strings live in one file per app so they can be translated later.
+Public pages, 3D Gallery Viewer, Living Canvas Player, Creator Dashboard, Gallery Customization Studio, Artwork Management, Story Director, Exhibition Preview. UI text is English (OQ-22); every UI string is read through the i18n library (i18next) from one translation file per language in each app (`locales/en.json`), so a language is added as a file.
 
 ### 4.2. Backend (`apps/api`)
 
@@ -427,6 +427,7 @@ Only `apps/api` and the sign-in part of `apps/web` (`apps/web/src/auth/`) may im
 |---|---|
 | Frontend | React, TypeScript, Vite |
 | UI | Tailwind CSS, shadcn/ui |
+| UI text | i18next with react-i18next (owner decision 2026-11-30, PR #47; OQ-22) |
 | 3D Gallery | Three.js, React Three Fiber |
 | Animation | GSAP (only in `story-runtime`; the schema and timeline algorithms do not depend on GSAP) |
 | State / Server state | Zustand / TanStack Query |
