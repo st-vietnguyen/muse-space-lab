@@ -5,6 +5,7 @@ import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, realpathSync,
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
+
 import { afterEach, expect, test } from "vitest";
 
 const hooks = fileURLToPath(new URL("../../.claude/hooks/", import.meta.url));

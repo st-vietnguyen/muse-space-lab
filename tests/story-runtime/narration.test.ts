@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
-import { parseStory } from "../../packages/story-schema/src/story.js";
+
 import { createStoryClock, type NarrationReport } from "../../packages/story-runtime/src/index.js";
+import { parseStory } from "../../packages/story-schema/src/story.js";
 import reference from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
 import { createSimulatedNarration } from "./simulated-narration.js";
 import { narrationFromZero, narrationToEnd, referenceTiming, withoutNarration } from "./stories.js";

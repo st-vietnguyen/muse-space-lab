@@ -1,4 +1,5 @@
 import { expect, type Page, type Request } from "@playwright/test";
+
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
 // Shared by the browser tests of the exhibition page and of the story player (spec 004).

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { migrate, type Step } from "../../packages/story-schema/src/migrate.js";
 import { parseStory } from "../../packages/story-schema/src/story.js";
 import { story } from "./sample-story.js";

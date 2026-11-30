@@ -1,5 +1,6 @@
 import i18n from "i18next";
 import { initReactI18next } from "react-i18next";
+
 import en from "./locales/en.json" with { type: "json" };
 
 // Every text of the app itself (spec 004 FR-025, OQ-22): one language today, read from locales/. Initialised at once

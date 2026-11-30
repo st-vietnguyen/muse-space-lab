@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { parseStory, sceneStartsMs, totalDurationMs } from "../../packages/story-schema/src/story.js";
 import { narration, story, transcript } from "./sample-story.js";
 

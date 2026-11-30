@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { positionAt } from "../../packages/story-runtime/src/index.js";
 import { referenceTiming, singleScene } from "./stories.js";
 

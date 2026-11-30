@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { check } from "../../.claude/hooks/rules.mjs";
 
 const bash = (command: string) => check("Bash", { command });
