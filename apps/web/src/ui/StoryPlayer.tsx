@@ -25,14 +25,17 @@ export type StoryPlayerProps = {
 
 const KEY_SEEK_MS = 5000;
 
+// Buffering (spec 003b) is playing while the narration catches up: the control pauses, as while playing.
 const TOGGLE_ACTIONS: Record<ClockStatus, (clock: StoryClock) => void> = {
   [ClockStatus.Playing]: (clock) => clock.pause(),
+  [ClockStatus.Buffering]: (clock) => clock.pause(),
   [ClockStatus.Finished]: (clock) => clock.restart(),
   [ClockStatus.Paused]: (clock) => clock.play(),
 };
 
 const PLAY_PAUSE_KEYS = {
   [ClockStatus.Playing]: "player.pause",
+  [ClockStatus.Buffering]: "player.pause",
   [ClockStatus.Finished]: "player.replay",
   [ClockStatus.Paused]: "player.play",
 } as const satisfies Record<ClockStatus, string>;

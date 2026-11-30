@@ -2,5 +2,6 @@
 export enum ClockStatus {
   Paused = "paused",
   Playing = "playing",
+  Buffering = "buffering",
   Finished = "finished",
 }
