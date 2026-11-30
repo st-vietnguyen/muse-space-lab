@@ -25,3 +25,12 @@ export function positionAt(story: Story, timeMs: number): Position {
     storyProgress: timeInStory / length,
   };
 }
+
+// Spec 003b FR-002, FR-008: where the narration should be at a story time, or undefined outside its span
+// (and for a story without narration). Pure.
+export function narrationMsAt(story: Story, timeMs: number): number | undefined {
+  const { narration } = story;
+  if (!narration) return undefined;
+  if (timeMs < narration.startAtMs || timeMs >= narration.startAtMs + narration.durationMs) return undefined;
+  return timeMs - narration.startAtMs;
+}

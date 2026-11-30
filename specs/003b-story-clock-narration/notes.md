@@ -5,7 +5,9 @@
 | Breakpoint | Round | Result | Findings (blocker / should-fix / needs-owner / question / nit) | Still open or rejected | Tokens |
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 2 / 0 / 0 / 2 | All four fixed in `tasks.md` (T002): a seek past the span (62 000, 65 000) while buffering; each kind of position report on a paused clock, and "started playing" while paused and stalled; a report at `D` on a playing clock (nit); the US2 heading (nit) | reviewer 47 525 |
-| spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer (continued; no token count reported) |
+| spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer 51 579 (same agent continued; the count includes round 1) |
+| T001 tests | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None. Staged blob: `narration-position.test.ts` 7addc00 | implementer 25 229 · reviewer 28 698 |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | Nit not fixed, kept as a known limit: `narrationMsAt(story, NaN)` gives `NaN` | implementer 27 592 (continued; includes the tests phase) · reviewer (no count reported) |
 
 ## Decisions of the lead
 
@@ -28,7 +30,7 @@ None yet.
 
 ## Known limits
 
-None yet.
+- **T001:** `narrationMsAt(story, NaN)` gives `NaN`, not `undefined` (both comparisons are false). No FR asks for "not a number" handling there; the clock of T002 never passes one on (a position report whose position is not a number is ignored, FR-003; a seek to one is ignored, spec 003 FR-007). Same kind of limit as `positionAt` in 003.
 
 ## Outside this feature
 

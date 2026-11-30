@@ -8,7 +8,7 @@ The first commit on branch `003b-story-clock-narration` holds `spec.md`, `plan.m
 
 T002 also holds the run of the reference story (US2 scenario 2); the tests of both tasks are the proof of US2 scenario 1.
 
-- [ ] **T001** `logic` `narrationMsAt`: the expected narration position and the span.
+- [x] **T001** `logic` `narrationMsAt`: the expected narration position and the span.
   Tests (`tests/story-runtime/narration-position.test.ts`, one table row per story and time): the reference timing: 0 and 4 999 → none; 5 000 → 0; 30 000 → 25 000; 59 999 → 54 999; 60 000, 65 000 and +∞ → none; −1 and −∞ → none; the story without narration → none at 0, 30 000 and 65 000; narration from 0: 0 → 0, 29 999 → 29 999, 30 000 → none; narration ending at the story's end: 64 999 → 59 999, 65 000 → none. The same story and time asked twice give the same answer.
   Files: `packages/story-runtime/src/timeline.ts`, `tests/story-runtime/narration-position.test.ts`
   FR-002, FR-008 (the expected position) · AC-13
