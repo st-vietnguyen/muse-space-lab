@@ -7,7 +7,11 @@
 | spec | 1 | CHANGES | 0 / 2 / 0 / 0 / 2 | All four fixed in `tasks.md` (T002): a seek past the span (62 000, 65 000) while buffering; each kind of position report on a paused clock, and "started playing" while paused and stalled; a report at `D` on a playing clock (nit); the US2 heading (nit) | reviewer 47 525 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer 51 579 (same agent continued; the count includes round 1) |
 | T001 tests | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None. Staged blob: `narration-position.test.ts` 7addc00 | implementer 25 229 · reviewer 28 698 |
-| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | Nit not fixed, kept as a known limit: `narrationMsAt(story, NaN)` gives `NaN` | implementer 27 592 (continued; includes the tests phase) · reviewer (no count reported) |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | Nit not fixed, kept as a known limit: `narrationMsAt(story, NaN)` gives `NaN` | implementer 27 592 (continued; includes the tests phase) · reviewer 26 143 |
+| T002 tests | 1 | CHANGES | 0 / 2 / 0 / 0 / 1 | Both should-fix fixed: the read-count test of `report` sent its report in the lead-in (ignored by FR-002), so it expected a wrong value; the seek-to-lead-in and restart tests during buffering did not go back into the span. Nit taken up: 4 tests pass before the code, reason under "Tests that pass before the code" | implementer 48 939 · reviewer 51 450 |
+| T002 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. Staged blobs: `narration.test.ts` dca6536, `simulated-narration.ts` 40f5948 | implementer 53 051 · reviewer 56 119 (both continued; the counts include round 1) |
+| T002 code | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Both nits taken up in round 2, comments only: a header comment line over 120 characters reflowed; three guards that the other rules already imply (`inSpan` in `currentMs` and in the status, `finished` in `report`, shown by the reviewer's mutation trials) kept for readability, with a comment saying why | implementer 64 267 (continued; includes the tests phase) · reviewer 43 056 |
+| T002 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected; only comments changed since round 1 | implementer 67 024 · reviewer (continued) |
 
 ## Decisions of the lead
 
@@ -27,6 +31,10 @@ None yet.
 ## Deviations
 
 None yet.
+
+## Tests that pass before the code (T002)
+
+Four tests of `narration.test.ts` pass before `report` exists, because they guard behaviour the clock of 003 already has: the lead-in runs on the time source alone (4 999 ms after play); a story without narration has no expected narration position; its readings have exactly the fields of 003 (SC-005); a narration that never reports leaves the clock running to the end (FR-007). They must keep passing once the code is written.
 
 ## Known limits
 

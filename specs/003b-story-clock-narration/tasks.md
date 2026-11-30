@@ -13,7 +13,7 @@ T002 also holds the run of the reference story (US2 scenario 2); the tests of bo
   Files: `packages/story-runtime/src/timeline.ts`, `tests/story-runtime/narration-position.test.ts`
   FR-002, FR-008 (the expected position) · AC-13
 
-- [ ] **T002** `logic` The clock follows the narration: `report`, buffering, the expected position in the reading; the run of the reference story.
+- [x] **T002** `logic` The clock follows the narration: `report`, buffering, the expected position in the reading; the run of the reference story.
   Tests (`tests/story-runtime/narration.test.ts` with `tests/story-runtime/simulated-narration.ts`; time is a variable the test sets):
   - Lead-in: played from 0, source +4 999 → 4 999; each kind of report received before 5 000 (started playing, finished seeking at 0, position update, waiting) changes nothing, and the clock keeps advancing.
   - Re-anchoring: clock at 5 080, "started playing" at 0 → 5 000; +250 ms → 5 250; position update 250 → 5 250; the reading shows status playing and expected position 250.
