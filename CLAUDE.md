@@ -39,7 +39,7 @@ Two lanes:
   1. Tests. Write only the task's tests and run them: each new test fails because the behaviour is missing, or the reason it passes already is stated. For security-sensitive logic (guards, validation, permissions) they cover ways around the rule, not only the normal case. Review: every FR, edge case and error path of the task has a test that checks a concrete value.
   2. Code. Write the code until `pnpm lint`, `pnpm typecheck` and `pnpm test` pass. A reviewed test is not changed while writing the code; a wrong one goes back to the review of step 1. Feature lane: `pnpm test:coverage`; in the files the task changed, a line or branch no test runs is a missing test or code nobody asked for. Review: correctness, code quality, frontend for React code, and security for security-relevant changes (the lenses of the skill `self-review`). Process lane: `self-review` on the uncommitted diff, then the owner. Feature lane: the `reviewer` per task, and `self-review` once on the whole branch before the PR. Fix what holds up.
   3. Mark the task `[x]` and commit it together with its tests and code; push.
-  A task with nothing to test (config, docs) starts at step 2; in the feature lane it gets a reviewer only when it is security-relevant. Fixes from a review round follow steps 2–3.
+  A task with nothing to test (config, docs) starts at step 2; in the feature lane it gets a reviewer only when it is security-relevant. Fixes from a review round follow steps 2–3. One exception, at the tests and code breakpoints of the feature lane (skill `do-task`): when no finding was rejected and the fixes changed nothing but the wording of `tasks.md`, `plan.md` or `notes.md`, the lead checks them instead of a second review round.
   Deviations from the approved plan come in two kinds:
   - Other library, version, task order or scope: stop and ask before doing it (feature lane: hand over).
   - Implementation detail (file format, config shape, an extra file the task needs): go ahead, update `plan.md`/`tasks.md` in the same commit so they match what was built, and record it in `notes.md`.
@@ -95,10 +95,10 @@ The lead decides everything else itself and records it in `notes.md`. It hands o
 - a design choice concerns sign-in, permissions, a database migration, immutable data (§3 rule 9) or secrets, and the HLD does not settle it;
 - the work needs a change to a protected path;
 - the work needs another package, version, task order or scope than the reviewed plan;
-- a check would be loosened: a lint, boundary or type rule turned off or narrowed, a path excluded from the checks, a reviewed test deleted, skipped or loosened;
+- a check would be loosened: a lint, boundary or type rule turned off or narrowed (also for one line, by a comment in code: `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `eslint-disable`, a coverage ignore), a path excluded from the checks, a reviewed test deleted, skipped or loosened;
 - a `[blocker]` or `[should-fix]` is still open after 2 review rounds at a breakpoint, or the `reviewer` keeps a finding the lead rejected (a rejected finding always goes back to the reviewer with the reason; the lead never drops one alone);
 - the lead rejects a `[blocker]` or `[should-fix]` of the Claude review on CI;
-- the checks still fail after 3 attempts at the same problem;
+- the checks still fail after 3 attempts at the same problem, or a tool's own version, integrity or install check fails (§6);
 - §2.1 step 5 says so for a Claude review round.
 
 How: commit and push what is reviewed; add the label `needs-owner` to the PR (to the issue when there is no PR yet); post one comment whose first line is `**Hand-over from the agent**`, with the problem, the options with their trade-offs, a recommendation and what is already done; go on with other work.
@@ -124,6 +124,7 @@ Rules 3–7 are checked automatically in CI; if CI reports a violation, fix the 
 
 ## 4. Quality
 
+- Code conventions live in `.claude/rules/`: `code-conventions.md` for all TypeScript (named values as enums, lookup objects, names, no helper written twice), `react.md` and `i18n.md` for `apps/web`. Read them before writing code; they win over older code that differs. A review treats a breach in the lines a change adds or edits as `[should-fix]`.
 - Test-first for all logic in `domain`, `story-schema`, `gallery-layout` and the pure timeline part of `story-runtime`.
 - Test names start with `should` and state the expected result, e.g. `test("should reject a stored start time on a scene")`; `describe` names the unit or situation under test. Applies to tests written from 2026-11-23; older tests are not renamed.
 - Never delete, skip or loosen tests to make them pass. If a test is wrong, explain why and wait for approval: a corrected test is reviewed again (§2 Implement step 1); deleting, skipping or loosening one needs the owner's approval in both lanes.
@@ -147,7 +148,7 @@ Rules 3–7 are checked automatically in CI; if CI reports a violation, fix the 
 - Never print, log or commit values from `.env` or from the container's sign-ins (`gh auth token`, `~/.config/gh/`, `~/.claude/`).
 - **Sandbox**: agents work in the dev container (`.devcontainer/`, README "Sandbox"). It holds only the repo-scoped GitHub token and the Claude login; never put a production key in it. Agents never change git config; the owner sets it. At the start of a session in the container, `ssh-add -l` must list no key; otherwise stop and tell the owner.
 - **MCP**: no servers today, and claude.ai connectors are off for this project (`disableClaudeAiConnectors` in `.claude/settings.json`). A feature's plan adds a server only when a task needs outside data, in `.mcp.json` with the least access (read-only; local Supabase, never the cloud). The owner approves it (`.mcp.json` is control plane, §2.3), and approves it in `/mcp` only when an approved plan lists it.
-- Never skip or change git hooks (`--no-verify`, `LEFTHOOK=0`, `core.hooksPath`). The hooks in `.claude/settings.json` block destructive commands, skipping hooks, editing hook files, git config files and the dev container config (the list is `HOOK_FILE` in `.claude/hooks/rules.mjs`; owner only), merging PRs, pushing to `main`, adding the label `ready` and `.env` access; if one blocks a needed action, ask the owner. The guard only matches command text and misses some ways around it; these rules hold even where it does not block.
+- Never skip or change git hooks (`--no-verify`, `LEFTHOOK=0`, `core.hooksPath`). The same holds for a tool's own checks: a tool that reports a wrong version, a failed integrity check or a refused install is reported to the owner in both lanes (feature lane: hand over, §2.3), never passed a flag or variable that skips the check (`--pm-on-fail=ignore`, `COREPACK_ENABLE_STRICT=0`, `--force` and the like). Run `pnpm` with the shell's directory inside the repo, also for a trial in the scratchpad (`pnpm -C <scratchpad>`): Corepack takes pnpm's version from the current directory, not from `-C`. The hooks in `.claude/settings.json` block destructive commands, skipping hooks, editing hook files, git config files and the dev container config (the list is `HOOK_FILE` in `.claude/hooks/rules.mjs`; owner only), merging PRs, pushing to `main`, adding the label `ready` and `.env` access; if one blocks a needed action, ask the owner. The guard only matches command text and misses some ways around it; these rules hold even where it does not block.
 
 ## 7. Git
 
