@@ -60,13 +60,15 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
   Files: `packages/contracts/package.json`, `packages/contracts/src/snapshot.ts`, `apps/web/package.json`, `apps/web/src/visitor-experience/route.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/media/the-chair-by-the-window.svg`, `apps/web/public/snapshots/media/her-reading-letters.svg`, `pnpm-lock.yaml`, `tests/web/route.test.ts`, `tests/web/snapshot.test.ts`
   FR-003, FR-004, FR-005 (slug) · AC-11, AC-13
 
-- [ ] **T004** `logic` App shell and exhibition page: Vite and React in `apps/web`, the UI text file, the page at `/e/{slug}` with its states, the web server for the browser tests; adds React and Vite.
+- [x] **T004** `logic` App shell and exhibition page: Vite and React in `apps/web`, the UI text file, the page at `/e/{slug}` with its states, the web server for the browser tests; adds React and Vite.
   Tests (`tests/e2e/exhibition-page.spec.ts`):
   - `/e/sample-exhibition` shows the exhibition's title as the page heading and the artwork with its title, its image (loaded: natural width above 0) and a button "Start Story".
   - Every request from opening the link is a GET to the page's own site; none goes anywhere else.
   - `/e/no-such-exhibition` shows "Exhibition not found" and no artwork.
   - `/e/..%2Fsecret` shows "Exhibition not found", and no request other than the page and its own files was made.
-  - `/` shows "Page not found".
+  - `/` and `/e/sample-exhibition/extra` show "Page not found".
+  - A snapshot request answered with status 404 and content type JSON shows "Exhibition not found".
+  - A snapshot (served by the test) that is valid JSON but fails the check (`snapshotVersion` 2; an image address `javascript:alert(1)`) shows "This exhibition cannot be shown", no "Start Story" button and no `img` with a `javascript:` address: the page uses nothing from a snapshot before the check.
   - A snapshot answered (by the test, through request interception) with invalid JSON content shows "This exhibition cannot be shown"; so does a snapshot request the test aborts (network failure).
   - While the test holds the snapshot's answer back, the page shows "Loading…"; when it lets it through, the exhibition appears.
   - A snapshot (served by the test) with a second artwork that has no story: that artwork is shown with its title and without a "Start Story" button.

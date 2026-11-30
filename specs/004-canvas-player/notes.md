@@ -16,7 +16,11 @@
 | T003 tests | 1 | CHANGES | 1 / 2 / 0 / 0 / 3 | All fixed. Blocker: the test file failed lint (8 uses of `any`). Should-fix: no test for most required fields of the snapshot; every rejection changed only the first artwork. Nits: an unused table parameter; an asset keyed `__proto__` (zod drops it silently, shown by the reviewer); the rule that tells "not an exhibition address" from "not found" was unwritten (now in `tasks.md`) | implementer 34 000 · reviewer 59 662 |
 | T003 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blobs: `route.test.ts` 9f3ab47, `snapshot.test.ts` 585547b | implementer 43 255 (continued) · reviewer (continued) |
 | T003 tests corrected after the code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | `snapshot.test.ts` no longer uses `node:fs` (typecheck failed on it); the "file exists" check is dropped by the owner's answer ("Owner's answers") and taken over by the browser tests; two tests added for lines coverage showed as not run (an address that cannot be parsed, a narration asset). The reviewer compared with the staged blob: nothing else loosened. Nit taken up: T005 now names the check that the archival image has loaded. Staged blob: `snapshot.test.ts` 5185a6b | implementer 62 489 (continued) · reviewer 81 985 (continued) |
-| T003 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | Nit not fixed (see "Known limits"): the explicit `__proto__` check in `readSnapshot` cannot be told apart by a test | implementer 56 969 (continued) · reviewer (see the PR description) |
+| T003 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | Nit not fixed (see "Known limits"): the explicit `__proto__` check in `readSnapshot` cannot be told apart by a test | implementer 56 969 (continued) · reviewer 63 500 |
+| T004 tests | 1 | CHANGES | 1 / 1 / 0 / 0 / 4 | All fixed. Blocker: `node:fs` again broke the typecheck (JSON import now). Should-fix: no test showed that the page runs a snapshot through the check before using it (two tests with valid JSON the check rejects). Nits: a 404 answer, a second "Page not found" address, the request list read too early, a needless wrapper | implementer 23 718 · reviewer 41 389 |
+| T004 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blob: `exhibition-page.spec.ts` e5567d8 | implementer 31 568 (continued) · reviewer 47 248 (continued) |
+| T004 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | No change to the code. Should-fix: the cleanup of the loading effect in `ExhibitionPage.tsx` is run by no browser test, against what these notes said; kept and explained under "For the reviewer". Nit: `if (root)` in `main.tsx`, the same | implementer 45 831 (continued) · reviewer 59 754 |
+| T004 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer (continued) |
 
 ## State (2026-11-30)
 
@@ -73,6 +77,7 @@ Taken while drafting (2026-11-30). Each is also an "Assumption" in `spec.md`, so
 ## For the reviewer
 
 - **Coverage of the React files.** `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx` and `apps/web/src/main.tsx` cannot be run by Vitest (no DOM), so `pnpm test:coverage` reports their lines as uncovered. They are covered by the browser tests in `tests/e2e/`; a code review checks each branch of these files against a browser test.
+- **Branches of the React files that no browser test runs** (T004): in `ExhibitionPage.tsx` the cleanup of the loading effect (`controller.abort()`) and the check that skips a result after it. They run when the view is unmounted or the slug changes, and under React's StrictMode in development; the built page the browser tests use has neither, because the slug is read once from the address. The cleanup stays: an effect that starts a request must be able to stop it. In `main.tsx` the `if (root)` has no false side in practice: `index.html` always has the `root` element.
 
 ## Trial (2026-11-30, scratchpad)
 
