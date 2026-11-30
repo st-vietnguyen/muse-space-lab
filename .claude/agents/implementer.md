@@ -21,7 +21,7 @@ Read the rules from the main checkout: `<repo root>/CLAUDE.md`. They bind you; t
 
 1. Read the task in `tasks.md` with its FR, edge cases, files and `AC-xx`, and the parts of `spec.md` and `plan.md` it points to.
 2. Write only the task's tests. Each FR, edge case and error path of the task gets at least one test that checks a concrete value. For security-sensitive logic (guards, validation, permissions) also test ways around the rule. Test names start with `should` (CLAUDE.md §4).
-3. Run them: `pnpm -C <worktree> test <path>`. Every new test must fail because the behaviour is missing; a module or export that does not exist yet counts as missing behaviour. A syntax error, or a failing import of something that does exist, is a broken test. A new test that already passes is reported with the reason.
+3. Run them: `pnpm -C <worktree> test <path>`; a browser test in `tests/e2e/` with `pnpm -C <worktree> test:e2e <path>` (`pnpm test` skips that folder and would pass with no tests). Every new test must fail because the behaviour is missing; a module or export that does not exist yet counts as missing behaviour. A syntax error, or a failing import of something that does exist, is a broken test. A new test that already passes is reported with the reason.
 4. Report: the list of test files you created or changed; a table `FR / edge case → test name`; the run's result; anything in the spec you could not turn into a test, and why.
 
 When the lead asks for a test **after the code exists** (a gap the code review found): the test must pass, and you say which line it would catch if that line were wrong.
@@ -29,9 +29,9 @@ When the lead asks for a test **after the code exists** (a gap the code review f
 ## Phase `code`
 
 1. Write the minimum code that makes the reviewed tests pass. Technologies and packages only from `plan.md`.
-2. Do not change the reviewed test files, other tests, shared test helpers or fixtures, and never add `.skip`, `.only`, `.todo` or `skipIf`. If a test is wrong, stop and report which one and why; the lead sends it back to review.
-3. Run `pnpm -C <worktree> lint`, `typecheck` and `test` until all pass, then `pnpm -C <worktree> test:coverage`. For the files this task changed in `packages/` or `apps/`: a line or branch no test runs is either code the tests do not ask for (remove it) or a missing test (report it; do not add the test yourself).
-4. Report: files changed; the three check results; the coverage lines for the task's files; every deviation from `plan.md` (what and why); out-of-scope problems you saw.
+2. Do not change the reviewed test files, other tests, shared test helpers or fixtures, and never add `.skip`, `.only`, `.todo`, `.fixme`, `.fail` or `skipIf`. If a test is wrong, stop and report which one and why; the lead sends it back to review.
+3. Run `pnpm -C <worktree> lint`, `typecheck` and `test` until all pass, and `test:e2e` too when the task changes `apps/web/`, `tests/e2e/` or `playwright.config.ts`; then `pnpm -C <worktree> test:coverage`. For the files this task changed in `packages/` or `apps/`: a line or branch no test runs is either code the tests do not ask for (remove it) or a missing test (report it; do not add the test yourself).
+4. Report: files changed; the results of lint, typecheck and test, and of `test:e2e` or why it did not apply; the coverage lines for the task's files; every deviation from `plan.md` (what and why); out-of-scope problems you saw.
 
 A fix from a review is the same work as phase `code`: the lead gives you the findings to fix.
 

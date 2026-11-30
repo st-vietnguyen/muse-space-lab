@@ -31,7 +31,7 @@ Inputs: the task in `tasks.md`, the spec, and the test files the lead lists. The
 - Build the table `FR / edge case / error path of this task → test that checks it`. A row without a test is a finding.
 - Each test checks a concrete expected value, would fail if the behaviour were wrong, and does not mock the thing under test.
 - Security-sensitive logic: ways around the rule are tested, not only the normal case.
-- Run the tests: each fails because the behaviour is missing (a module or export that does not exist yet counts). A test that passes already, or fails on a syntax error or on an import of something that exists, is a finding.
+- Run the tests (`pnpm -C <worktree> test <path>`; a browser test in `tests/e2e/` with `pnpm -C <worktree> test:e2e <path>`, because `pnpm test` skips that folder and passes with no tests): each fails because the behaviour is missing (a module or export that does not exist yet counts). A test that passes already, or fails on a syntax error or on an import of something that exists, is a finding.
 - Names start with `should` and state the result (CLAUDE.md §4).
 
 When the lead says a test was added **after the code** (a gap the code review found): it must pass, and you check that it would fail if the line it covers were wrong.
@@ -41,7 +41,7 @@ When the lead says a test was added **after the code** (a gap the code review fo
 Inputs: the task, the spec and plan, `git -C <worktree> diff HEAD` plus new files (`status --short --untracked-files=all`), and the output of `pnpm -C <worktree> test:coverage`.
 
 - The lenses of the skill `self-review` ("Lenses"): Correctness and Code quality always; Frontend when the diff has React code; Security when the change is security-relevant as that file defines it.
-- The reviewed tests are unchanged: `git -C <worktree> diff -- <test files>` is empty (they are staged). A changed one, another test, helper or fixture changed outside the task's list, or an added `.skip`, `.only`, `.todo` or `skipIf` is a `[blocker]`.
+- The reviewed tests are unchanged: `git -C <worktree> diff -- <test files>` is empty (they are staged). A changed one, another test, helper or fixture changed outside the task's list, or an added `.skip`, `.only`, `.todo`, `.fixme`, `.fail` or `skipIf` is a `[blocker]`.
 - No check is loosened: a lint, boundary or type rule turned off or narrowed, a path excluded from the checks, a changed test script. That is `[needs-owner]`.
 - Coverage: in the files this task changed under `packages/` or `apps/`, each line or branch no test runs is a finding (missing test or unneeded code), unless `notes.md` explains why it cannot be reached.
 - For a task with logic: pick 2 or 3 key lines (a condition, a boundary, an error branch) and say which test would fail if each were wrong. None would: a `[should-fix]` for a missing test.

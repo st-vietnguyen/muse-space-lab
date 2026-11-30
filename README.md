@@ -56,14 +56,17 @@ Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard 
 
 ## Checks
 
-Run from the repo root; they cover every package under `packages/` and `apps/`. CI runs the same three on every push.
+Run from the repo root; they cover every package under `packages/` and `apps/`. CI runs the first four on every push.
 
 ```sh
 pnpm lint        # formatting (Prettier), common mistakes (ESLint) and architecture boundaries (.dependency-cruiser.mjs)
 pnpm typecheck   # strict TypeScript
 pnpm test        # unit tests
+pnpm test:e2e    # browser tests in tests/e2e/ (Playwright, Chromium)
 pnpm format      # fix formatting
 ```
+
+`pnpm test:e2e` downloads the Chromium of the installed Playwright version on its first run. The system libraries Chromium needs are part of the dev container image (`.devcontainer/Dockerfile`); on another Linux machine, `pnpm exec playwright install-deps chromium` installs them.
 
 Git hooks run before code leaves your machine: `pre-commit` scans staged files for secrets (gitleaks), formats, lints and checks boundaries; `pre-push` runs the type check. Do not skip them (`--no-verify`): a secret that reaches GitHub must be treated as leaked and rotated. Partial staging (`git add -p`) is safe: Lefthook hides unstaged changes while Prettier fixes and re-stages files (checked with Lefthook 2.2.2).
 
