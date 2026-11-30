@@ -44,6 +44,9 @@ importers:
       '@musespace/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@musespace/story-runtime':
+        specifier: workspace:*
+        version: link:../../packages/story-runtime
       '@musespace/story-schema':
         specifier: workspace:*
         version: link:../../packages/story-schema

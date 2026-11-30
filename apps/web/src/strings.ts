@@ -5,4 +5,10 @@ export const strings = {
   exhibitionCannotBeShown: "This exhibition cannot be shown",
   pageNotFound: "Page not found",
   startStory: "Start Story",
+  loadingStory: "Loading story…",
+  storyCannotBePlayed: "This story cannot be played",
+  pause: "Pause",
+  play: "Play",
+  close: "Close",
+  progress: "Progress",
 } as const;

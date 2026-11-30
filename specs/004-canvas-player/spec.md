@@ -116,7 +116,7 @@ As the owner, I see on every push that the player still works, so that later fea
 - **FR-021** Skip MUST move the story to the start of the next scene; in the last scene, to the end of the story.
 - **FR-022** At the end of the story playback MUST stop on the last picture with its caption, and the play/pause control MUST become "Replay", which plays from time 0. After a seek back from the end the story is paused at the target (003 FR-009).
 - **FR-023** Close (the close control, or the Escape key) MUST remove the player, show the exhibition page again and put the keyboard focus on the control that opened the story. After close nothing of the story runs: no frame is requested and no animation is active (AC-07, HLD §12.4). Starting the story again plays from time 0.
-- **FR-024** While the player is open the keyboard focus MUST be inside it, and the page behind it MUST NOT be operable.
+- **FR-024** While the player is open the keyboard focus MUST start inside it and MUST NOT reach any element of the page behind it, and the page behind it MUST NOT be operable. (After the last control, Tab may leave to the browser's own controls and come back, as with any modal dialog of the browser.)
 - **FR-025** Every text of the app itself (control names, messages; not exhibition content) MUST be English and come from one place in the app (OQ-22).
 
 ### One player, tested on every push

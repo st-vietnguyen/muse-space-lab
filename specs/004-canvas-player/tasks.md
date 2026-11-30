@@ -78,23 +78,25 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
 
 ## US1, US2 — The player
 
-- [ ] **T005** `logic` Player, part 1: `StoryPlayer` opens from "Start Story", loads the story's images, runs the frame loop and draws the canvas and captions; play/pause; close.
+- [x] **T005** `logic` Player, part 1: `StoryPlayer` opens from "Start Story", loads the story's images, runs the frame loop and draws the canvas and captions; play/pause; close.
   Tests (`tests/e2e/story-player.spec.ts`, on the sample at 1920 × 1080 unless said):
   - Once the story plays, the artwork image and the archival image in the player have loaded (natural width above 0): the sample's media files exist.
   - Start Story opens a dialog; the first caption is shown; within 2 s the progress bar's value is above 0 and the artwork's transform has changed from its first value.
   - The artwork image element is the same one after a seek into each scene (one canvas).
-  - Pause (mouse): the control's name becomes "Play"; progress, transform and caption are equal in two readings 500 ms apart. Play again: progress grows from the paused value (the first reading after resume is less than 500 ms of story time beyond it).
-  - Pause and resume with the keyboard alone (Tab to the control, Space).
-  - With the window at 1000 × 1200 and at 2400 × 800, paused at the end of the first scene (set through the progress bar): the focus region's rectangle on screen, calculated from the artwork's bounding box, is inside the stage with 5% margin (1 px tolerance). Resizing while paused moves the picture without resuming.
-  - Close with the close control and with Escape: the dialog is gone, the page's heading is visible, the focus is on "Start Story"; in the 500 ms after close no call to `requestAnimationFrame` is made. Start Story again: the progress starts near 0.
-  - While open, Tab never reaches "Start Story" behind the dialog.
-  - An archival image that fails to load (request aborted by the test): "This story cannot be played", the close control works, the progress stays 0. The same when the artwork image fails to load inside the player.
-  - While the test holds an image's answer back: "Loading story…" is shown and the progress stays 0; closing then works and the page is back; when the image is let through instead, the story starts near 0.
+  - Pause (mouse): the control's name becomes "Play"; progress, transform and caption are equal in two readings 1 500 ms apart. Play again: progress grows from the paused value (the first reading after resume is less than 500 ms of story time beyond it). Paused in the middle of the archival image's fade-in (15 750 ms): its opacity and the progress are equal in two readings 500 ms apart.
+  - After a seek into each scene exactly that scene's caption is shown: the other two are not in the dialog.
+  - Pause and resume with the keyboard alone (Tab to the control; once with Space, once with Enter).
+  - With the window at 1000 × 1200 and at 2400 × 800, paused at the end of the first scene (set through the progress bar): the focus region's rectangle on screen, calculated from the artwork's bounding box, is inside the window with 5% margin (1 px tolerance) and touches the margin in the deciding direction: 900 px wide at 1000 × 1200, 720 px high at 2400 × 800 (the stage is the whole window and the scale the largest possible). Resizing while paused moves the picture without resuming.
+  - Close with the close control and with Escape: the dialog is gone, the page's heading is visible, the focus is on "Start Story"; the count of `requestAnimationFrame` calls grows while the story plays and does not grow in the 500 ms after close. Closed at 30 000 ms and started again: the progress starts near 0.
+  - While open, Tab and Shift+Tab never put the focus on "Start Story" or any other element outside the dialog (the focus may be on no element of the page while it is in the browser's own controls).
+  - An archival image that fails to load (request aborted by the test): "This story cannot be played", the close control works, the progress stays 0. The same when the artwork image fails to load (its request is aborted from the start, because the browser reuses an image the page has already loaded). In both states the progress bar is shown at 0.
+  - While the test holds an image's answer back: "Loading story…" is shown and the progress stays 0; closing then works and the page is back; when the image is let through after 2 s instead, the story starts below 1 s: the clock starts when the images have loaded, not at the click.
   - "Start Story" double-clicked: exactly one dialog and one artwork image exist, and the progress after 1 s is about 1 s, not 2.
-  - Each control, focused with Tab, shows a focus outline (a computed outline width above 0).
+  - Each control (found by role and accessible name), focused with Tab, shows a focus outline (a computed outline width above 0).
   - A snapshot (served by the test) whose caption contains `<img src=x onerror="window.__hit=1">`: the caption shows that text literally, the player has no such `img` element and `window.__hit` is not set.
-  - Boundary (`tests/boundaries/dependency-cruiser.test.ts`): a fixture file in `apps/web/src/ui/` that imports from `visitor-experience/` is reported by the rule `ui-no-pages`; the existing fixture `ui/button.ts` is not.
-  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `.dependency-cruiser.mjs`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/apps/web/src/ui/imports-page.ts`, `tests/e2e/story-player.spec.ts`
+  - Added after the code (the sample always has one archival image and a caption in every scene): a story (served by the test) with only Cinematic Focus and Final Reveal, one scene without a caption, plays with no archival image in the dialog and shows no caption during that scene; a story with two Memory Reveals on different assets shows, in each, the image of its own asset.
+  - Boundary (`tests/boundaries/dependency-cruiser.test.ts`): a fixture file in `apps/web/src/ui/` that imports from `visitor-experience/` is reported by the rule `ui-no-pages`; the existing fixture `ui/button.ts` (it imports from `creator-studio/`, which the rule leaves out, see `plan.md`) is not.
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/strings.ts`, `apps/web/src/styles.css`, `apps/web/package.json`, `pnpm-lock.yaml`, `.dependency-cruiser.mjs`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/apps/web/src/ui/imports-page.ts`, `tests/e2e/story-player.spec.ts`
   FR-006, FR-007, FR-014, FR-015, FR-017, FR-018 (play/pause, close), FR-019, FR-023, FR-024, FR-025, FR-026 · SC-001 · AC-06 (part), AC-07 (part), AC-09 (setup)
 
 - [ ] **T006** `logic` Player, part 2: seek on the progress bar, skip, the end and "Replay", the keys; the full scenario.
