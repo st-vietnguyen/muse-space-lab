@@ -23,7 +23,7 @@ Agents work on text they did not write, so check both checkouts yourself each ti
 - `git -C <worktree> status --short --untracked-files=all` lists no protected path (CLAUDE.md §2.3) and nothing staged that you did not stage.
 - The reviewed tests are the ones you staged: `git -C <worktree> ls-files -s -- <test files>` shows the blob ids you noted in step 1, and `git -C <worktree> diff -- <test files>` is empty.
 - After a `reviewer` run: the status and `git -C <worktree> diff HEAD | sha256sum` are exactly what they were before it started.
-- After phase `code`: no other test, test helper or fixture changed outside the task's file list, and the diff adds no `.skip`, `.only`, `.todo` or `skipIf`.
+- After phase `code`: no other test, test helper or fixture changed outside the task's file list, and the diff adds no `.skip`, `.only`, `.todo`, `.fixme`, `.fail` or `skipIf`.
 
 Anything else than expected: do not commit it. A changed reviewed test goes back to step 1's review; a protected path, or a test deleted, skipped or loosened, is handed over.
 
@@ -36,7 +36,7 @@ For security-sensitive logic (guards, validation, permissions) the tests cover w
   2. Start `reviewer` (mode `tests`) with the same, plus the list of test files from the implementer's report, and nothing of the implementer's reasoning.
   3. Verify the findings; a `[question]` you confirm is a `[should-fix]`. Fixes go back to the same implementer (continue it, in Claude Code with `SendMessage`, so it keeps its context; if it is gone, start a new one). A `[blocker]`, `[should-fix]` or `[needs-owner]` you reject goes back to the reviewer with your reason; so does every fix. That second round is the last: a finding the reviewer keeps against your reason, a `[needs-owner]` that holds up, or a `[blocker]`/`[should-fix]` still open is handed over.
   4. When the review passes, stage the reviewed test files by name (`git -C <worktree> add <files>`) and note their blob ids (`git -C <worktree> ls-files -s -- <files>`) in the task's "Review log" line. The staged copy is the reviewed one: later checks compare against it, and a new session reads it as "tests reviewed".
-- **Process lane.** Write only the task's tests and run them (`pnpm test <path>`). **Stop:** show the owner the test files and what each test checks. Do not commit.
+- **Process lane.** Write only the task's tests and run them (`pnpm test <path>`; a browser test in `tests/e2e/` with `pnpm test:e2e <path>`, because `pnpm test` skips that folder and passes with no tests). **Stop:** show the owner the test files and what each test checks. Do not commit.
 
 ## 2. Code
 
@@ -44,7 +44,7 @@ The minimum code that makes the reviewed tests pass. A different package, versio
 
 - **Feature lane.**
   1. Continue the same `implementer` (phase `code`). It also writes a `config/docs` task.
-  2. Run `pnpm -C <worktree> lint`, `typecheck`, `test` and `test:coverage` yourself; read the diff.
+  2. Run `pnpm -C <worktree> lint`, `typecheck`, `test` and `test:coverage` yourself, and `test:e2e` when the task changes `apps/web/`, `tests/e2e/` or `playwright.config.ts`; read the diff.
   3. Start `reviewer` (mode `code`) with the repo root, the worktree path, the task ID and the list of reviewed test files. A `config/docs` task gets no reviewer, unless it is security-relevant as the skill `self-review` defines it; a fix from a review round always gets one, and a test it changes goes through step 1's review.
   4. Verify the findings; fixes go to the implementer. A missing test is written by the implementer, checked by the `reviewer` in mode `tests` (told that the test was added after the code), then staged like the others. Questions, rejected findings, the second round and the hand-over work as in step 1.3.
 - **Process lane.** Write the code. Run `pnpm lint`, `pnpm typecheck`, `pnpm test`. Self-review with the skill `self-review`. **Stop:** show the owner the diff, the self-review result (fixed, and not fixed with the reason) and any deviation from the plan. Do not commit.

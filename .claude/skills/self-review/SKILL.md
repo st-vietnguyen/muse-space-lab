@@ -57,7 +57,7 @@ The checklist in `references/frontend.md`: hooks, rendering, state and data, typ
 
 ### Security (when the change is security-relevant)
 
-Security-relevant: hooks and agent rules (`.claude/`, `lefthook.yml`, `CLAUDE.md`), CI (`.github/`), the check configuration (`eslint.config.js`, `vitest.config.ts`, `tsconfig.json`, `.prettierignore`, `package.json` scripts, `tests/hooks/`, `tests/boundaries/`), auth, uploads, publishing, `apps/api` and data access, parsing or displaying untrusted input (story data, creator input, URLs), dependencies (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`), boundary rules (`.dependency-cruiser.mjs`).
+Security-relevant: hooks and agent rules (`.claude/`, `lefthook.yml`, `CLAUDE.md`), CI (`.github/`), the check configuration (`eslint.config.js`, `vitest.config.ts`, `playwright.config.ts`, `tsconfig.json`, `.prettierignore`, `package.json` scripts, `tests/hooks/`, `tests/boundaries/`), auth, uploads, publishing, `apps/api` and data access, parsing or displaying untrusted input (story data, creator input, URLs), dependencies (`package.json`, `pnpm-lock.yaml`, `pnpm-workspace.yaml`, `.npmrc`), boundary rules (`.dependency-cruiser.mjs`).
 
 - Untrusted input (creator input, uploads, story data, URLs); authorization and ownership checks.
 - Secrets in code or logs; new dependencies; CI permissions.
