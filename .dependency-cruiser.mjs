@@ -34,6 +34,14 @@ export default {
       },
     },
     {
+      name: "ui-no-pages",
+      comment:
+        "FR-026 (spec 004): the shared player in apps/web/src/ui/ never imports a page, so the story editor can reuse it.",
+      severity: "error",
+      from: { path: "^apps/web/src/ui/" },
+      to: { path: "^apps/web/src/visitor-experience/" },
+    },
+    {
       name: "pure-no-node-builtins",
       comment: "Rule 6: story-schema, gallery-layout and domain do no I/O, so no Node.js built-in modules.",
       severity: "error",

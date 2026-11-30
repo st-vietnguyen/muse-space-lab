@@ -1,0 +1,114 @@
+:root {
+  color-scheme: dark;
+  font-family: system-ui, sans-serif;
+}
+
+body {
+  margin: 0;
+  background: #111;
+  color: #eee;
+}
+
+main {
+  max-width: 60rem;
+  margin: 0 auto;
+  padding: 1.5rem;
+}
+
+.artwork img {
+  display: block;
+  max-width: 100%;
+  height: auto;
+}
+
+button {
+  font: inherit;
+  padding: 0.5rem 1rem;
+}
+
+/* The page behind does not scroll while the player is open (spec 004 FR-024). */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
+.story-player {
+  position: fixed;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  max-width: none;
+  max-height: none;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  overflow: hidden;
+  background: #000;
+  color: #eee;
+}
+
+.story-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+}
+
+.story-clip {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+}
+
+.story-artwork {
+  position: absolute;
+  left: 0;
+  top: 0;
+  max-width: none;
+  transform-origin: 0 0;
+}
+
+.story-archival {
+  position: absolute;
+  opacity: 0;
+}
+
+.story-player > p[role] {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  place-items: center;
+  margin: 0;
+}
+
+.story-caption {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 4.5rem;
+  margin: 0;
+  padding: 0.5rem 1rem;
+  text-align: center;
+  background: rgb(0 0 0 / 0.6);
+}
+
+.story-controls {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  gap: 1rem;
+  align-items: center;
+  padding: 1rem;
+}
+
+.story-controls input[type="range"] {
+  flex: 1;
+}
+
+button:focus,
+input:focus {
+  outline: 3px solid #ffd54a;
+  outline-offset: 2px;
+}

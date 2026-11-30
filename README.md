@@ -66,6 +66,8 @@ pnpm test:e2e    # browser tests in tests/e2e/ (Playwright, Chromium)
 pnpm format      # fix formatting
 ```
 
+To start the web app, run `pnpm -C apps/web dev`; the sample exhibition is at `/e/sample-exhibition`. `pnpm test:e2e` builds the app and serves it on port 4173 by itself.
+
 `pnpm test:e2e` downloads the Chromium of the installed Playwright version on its first run. The system libraries Chromium needs are part of the dev container image (`.devcontainer/Dockerfile`); on another Linux machine, `pnpm exec playwright install-deps chromium` installs them.
 
 Git hooks run before code leaves your machine: `pre-commit` scans staged files for secrets (gitleaks), formats, lints and checks boundaries; `pre-push` runs the type check. Do not skip them (`--no-verify`): a secret that reaches GitHub must be treated as leaked and rotated. Partial staging (`git add -p`) is safe: Lefthook hides unstaged changes while Prettier fixes and re-stages files (checked with Lefthook 2.2.2).

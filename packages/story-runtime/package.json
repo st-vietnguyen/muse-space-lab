@@ -6,6 +6,7 @@
     ".": "./src/index.ts"
   },
   "dependencies": {
-    "@musespace/story-schema": "workspace:*"
+    "@musespace/story-schema": "workspace:*",
+    "gsap": "^3.15.1"
   }
 }

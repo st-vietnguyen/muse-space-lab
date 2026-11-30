@@ -25,6 +25,7 @@ test("every fixture violation is reported under its own rule, and nothing else",
     "runtime-no-backend: packages/story-runtime/src/backend.ts",
     "runtime-no-engine: packages/story-runtime/src/engine.ts",
     "supabase-only-api-and-sign-in: apps/web/src/creator-studio/supabase-outside-sign-in.ts",
+    "ui-no-pages: apps/web/src/ui/imports-page.ts",
     "visitor-no-backend: apps/web/src/visitor-experience/page.ts",
   ]);
 });

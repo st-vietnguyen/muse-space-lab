@@ -1,0 +1,43 @@
+{
+  "snapshotVersion": 1,
+  "exhibition": { "title": "Sample Exhibition", "lang": "en" },
+  "artworks": [
+    {
+      "id": "the-chair-by-the-window",
+      "title": "The Chair by the Window",
+      "image": { "url": "/snapshots/media/the-chair-by-the-window.svg", "width": 1600, "height": 1000 },
+      "story": {
+        "schemaVersion": 1,
+        "scenes": [
+          {
+            "id": "light-on-the-chair",
+            "durationMs": 15000,
+            "caption": "Morning light on the chair by the window.",
+            "effect": {
+              "type": "cinematic-focus",
+              "params": { "region": { "x": 0.38, "y": 0.42, "width": 0.3, "height": 0.4 } }
+            }
+          },
+          {
+            "id": "her-reading-letters",
+            "durationMs": 25000,
+            "caption": "She read her letters here every morning.",
+            "effect": {
+              "type": "memory-reveal",
+              "params": { "assetId": "reference-archival-photo", "placement": "beside" }
+            }
+          },
+          {
+            "id": "the-whole-room",
+            "durationMs": 25000,
+            "caption": "The whole room, and the empty chair.",
+            "effect": { "type": "final-reveal", "params": {} }
+          }
+        ]
+      }
+    }
+  ],
+  "assets": {
+    "reference-archival-photo": { "url": "/snapshots/media/her-reading-letters.svg" }
+  }
+}

@@ -1,7 +1,7 @@
 import { totalDurationMs, type Story } from "@musespace/story-schema";
+import { ClockStatus } from "./enums/index.js";
 import { narrationMsAt, positionAt, type Position } from "./timeline.js";
 
-export type ClockStatus = "paused" | "playing" | "buffering" | "finished";
 // What the narration tells the clock; the types are the names of the audio events (HLD 6.5). `positionMs` is the
 // narration's own position, from 0 to its duration.
 export type NarrationReport = { type: "playing" | "seeked" | "timeupdate"; positionMs: number } | { type: "waiting" };
@@ -66,12 +66,12 @@ export function createStoryClock(story: Story, now: () => number): StoryClock {
       sync(at);
       const timeMs = currentMs(at);
       const status: ClockStatus = finished
-        ? "finished"
+        ? ClockStatus.Finished
         : !playing
-          ? "paused"
+          ? ClockStatus.Paused
           : stalled && inSpan(timeMs)
-            ? "buffering"
-            : "playing";
+            ? ClockStatus.Buffering
+            : ClockStatus.Playing;
       const narrationMs = narrationMsAt(story, timeMs);
       return { ...positionAt(story, timeMs), status, ...(narrationMs === undefined ? {} : { narrationMs }) };
     },
