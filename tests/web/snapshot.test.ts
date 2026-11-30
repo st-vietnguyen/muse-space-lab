@@ -4,7 +4,7 @@ import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" wit
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
 // Spec 004 FR-003, FR-004, FR-005 (missing snapshot), AC-11, AC-13.
-// Result shape (decided by the tests): { ok: true, snapshot } | { ok: false, reason, path? }, with reason one of
+// Result shape (decided by the tests): { ok: true, snapshot } | { ok: false, reason }, with reason one of
 // "not-object" | "version" | "unknown-field" | "invalid-field" | "invalid-story" | "missing-asset" | "bad-address";
 // for "invalid-story" the story format's errors come as `storyErrors`.
 const pageUrl = "https://muse.example/e/sample-exhibition";
@@ -310,6 +310,29 @@ describe("readSnapshot, rejected", () => {
   });
 
   describe("a second artwork after a valid first one", () => {
+    test("should reject a second artwork with the same id as the first", () => {
+      expect(reason(withSecond(artwork("a1")))).toBe("invalid-field");
+    });
+
+    test("should reject a third artwork that repeats the first, not the one before it", () => {
+      const three = { ...base(), artworks: [artwork("a1"), artwork("a2"), artwork("a1")] };
+      expect(reason(three)).toBe("invalid-field");
+    });
+
+    test("should reject a third artwork that repeats the second", () => {
+      const three = { ...base(), artworks: [artwork("a1"), artwork("a2"), artwork("a2")] };
+      expect(reason(three)).toBe("invalid-field");
+    });
+
+    test("should accept three artworks with different ids", () => {
+      const three = { ...base(), artworks: [artwork("a1"), artwork("a2"), artwork("a3")] };
+      expect(reason(three)).toBe("accepted");
+    });
+
+    test("should accept two artworks with different ids", () => {
+      expect(reason(withSecond(artwork("a2")))).toBe("accepted");
+    });
+
     test("should reject a javascript: image address", () => {
       const second = artwork("a2");
       second.image.url = "javascript:alert(1)";

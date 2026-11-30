@@ -79,7 +79,7 @@ As the owner, I see on every push that the player still works, so that later fea
 - **FR-003** A sample exhibition written by hand MUST ship with the app and be reachable by its link: one artwork with an image, an archival image, and the reference story's three scenes (HLD §8.2: Cinematic Focus 15 s, Memory Reveal 25 s beside the artwork, Final Reveal 25 s, each with its caption), without narration and transcript. Its scenes MUST equal those of the reference story fixture of feature 002.
 - **FR-004** A snapshot MUST be accepted only if all of this holds; otherwise the page shows "This exhibition cannot be shown" and offers no story:
   - it is a JSON object with the `snapshotVersion` the app knows (1) and exactly the fields the snapshot format defines (a field it does not define is rejected, as in the story format);
-  - every artwork has an id, a title, an image address and the image's pixel width and height (whole numbers above 0);
+  - every artwork has an id, a title, an image address and the image's pixel width and height (whole numbers above 0), and no two artworks have the same id;
   - every story passes the story format's validation through its single entry point (002);
   - every asset a story names is resolved by the snapshot to an image address;
   - every media address is an http(s) address or an address on the page's own site.
@@ -116,7 +116,7 @@ As the owner, I see on every push that the player still works, so that later fea
 - **FR-021** Skip MUST move the story to the start of the next scene; in the last scene, to the end of the story.
 - **FR-022** At the end of the story playback MUST stop on the last picture with its caption, and the play/pause control MUST become "Replay", which plays from time 0. After a seek back from the end the story is paused at the target (003 FR-009).
 - **FR-023** Close (the close control, or the Escape key) MUST remove the player, show the exhibition page again and put the keyboard focus on the control that opened the story. After close nothing of the story runs: no frame is requested and no animation is active (AC-07, HLD §12.4). Starting the story again plays from time 0.
-- **FR-024** While the player is open the keyboard focus MUST start inside it and MUST NOT reach any element of the page behind it, and the page behind it MUST NOT be operable. (After the last control, Tab may leave to the browser's own controls and come back, as with any modal dialog of the browser.)
+- **FR-024** While the player is open the keyboard focus MUST start inside it and MUST NOT reach any element of the page behind it, and the page behind it MUST NOT be operable and MUST NOT scroll. When the story starts playing, the focus MUST be on the play/pause control unless the Visitor has already moved it off the close control, so that Space or Enter pauses instead of closing. (After the last control, Tab may leave to the browser's own controls and come back, as with any modal dialog of the browser.)
 - **FR-025** Every text of the app itself (control names, messages; not exhibition content) MUST be English and come from one place in the app (OQ-22).
 
 ### One player, tested on every push

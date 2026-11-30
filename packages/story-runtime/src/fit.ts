@@ -19,7 +19,7 @@ function offsetOn(stage: number, artwork: number, start: number, length: number)
   const covered = artwork >= stage ? clamp(centred, stage - artwork, 0) : (stage - artwork) / 2;
   const low = MARGIN * stage - start;
   const high = (1 - MARGIN) * stage - start - length;
-  return Math.min(Math.max(covered, low), high);
+  return clamp(covered, low, high);
 }
 
 export function fitView(view: Rect, artwork: Size, stage: Size): Placement {

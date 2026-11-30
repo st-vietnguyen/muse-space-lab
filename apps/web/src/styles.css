@@ -26,11 +26,16 @@ button {
   padding: 0.5rem 1rem;
 }
 
+/* The page behind does not scroll while the player is open (spec 004 FR-024). */
+html:has(dialog[open]) {
+  overflow: hidden;
+}
+
 .story-player {
   position: fixed;
   inset: 0;
-  width: 100vw;
-  height: 100vh;
+  width: 100%;
+  height: 100%;
   max-width: none;
   max-height: none;
   margin: 0;

@@ -1,10 +1,12 @@
 import { createStoryCanvas, createStoryClock, fitView, overlayBox, stageSize } from "@musespace/story-runtime";
 import type { ClockStatus, Size, StoryClock } from "@musespace/story-runtime";
 import { sceneStartsMs, totalDurationMs, type Story } from "@musespace/story-schema";
-import { useEffect, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
 import { strings } from "../strings.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };
+// Contract: the player plays the story it was opened with. An opener that changes `story` or `artwork` under an
+// open player gives it a new `key`, and unmounts it in `onClose` (the frame loop stops on unmount).
 export type StoryPlayerProps = {
   story: Story;
   artwork: StoryPlayerArtwork;
@@ -38,7 +40,9 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   const dialogRef = useRef<HTMLDialogElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
   const artworkRef = useRef<HTMLImageElement>(null);
-  const archivalRef = useRef<HTMLImageElement>(null);
+  const archivalRefs = useRef(new Map<string, HTMLImageElement>());
+  const closeRef = useRef<HTMLButtonElement>(null);
+  const playPauseRef = useRef<HTMLButtonElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
   const clockRef = useRef<StoryClock | null>(null);
   const renderRef = useRef<(() => void) | null>(null);
@@ -46,8 +50,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   const [status, setStatus] = useState<Status>("loading");
   const [clockStatus, setClockStatus] = useState<ClockStatus>("playing");
   const [caption, setCaption] = useState<string | null>(null);
-  const ids = archivalIds(story);
-  const [archivalId, setArchivalId] = useState<string | null>(ids[0] ?? null);
+  const ids = useMemo(() => archivalIds(story), [story]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -56,12 +59,11 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
 
   useEffect(() => {
     let cancelled = false;
-    const wanted = archivalIds(story);
-    Promise.all([loadImage(artwork.url), ...wanted.map((id) => loadImage(assets[id] ?? ""))]).then(
+    Promise.all([loadImage(artwork.url), ...ids.map((id) => loadImage(assets[id] ?? ""))]).then(
       (sizes) => {
         if (cancelled) return;
-        // `sizes[0]` is the artwork; the archival images follow in the order of `wanted`.
-        wanted.forEach((id, index) => archivalSizes.current.set(id, sizes[index + 1]!));
+        // `sizes[0]` is the artwork; the archival images follow in the order of `ids`.
+        ids.forEach((id, index) => archivalSizes.current.set(id, sizes[index + 1]!));
         setStatus("ready");
       },
       () => {
@@ -71,7 +73,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     return () => {
       cancelled = true;
     };
-  }, [story, artwork.url, assets]);
+  }, [ids, artwork.url, assets]);
 
   useEffect(() => {
     if (status !== "ready") return;
@@ -79,15 +81,17 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     const canvas = createStoryCanvas(story);
     clockRef.current = clock;
     clock.play();
+    // Only a focus still on Close moves: it started there while the images loaded (FR-024).
+    if (document.activeElement === closeRef.current) playPauseRef.current?.focus();
     let shownCaption: string | null = null;
     let shownClockStatus: ClockStatus = "playing";
-    let shownArchival: string | null = archivalIds(story)[0] ?? null;
     let frameRequest = 0;
 
     const render = (): void => {
       const reading = clock.read();
       const frame = canvas.frameAt(reading.timeMs);
-      const windowSize = { width: window.innerWidth, height: window.innerHeight };
+      // Measured from the dialog: the window's size includes a scrollbar the dialog does not cover.
+      const windowSize = { width: dialogRef.current?.clientWidth ?? 0, height: dialogRef.current?.clientHeight ?? 0 };
       const stage = stageSize(windowSize, frame.overlay);
       const placement = fitView(frame.view, { width: artwork.width, height: artwork.height }, stage);
       // The artwork is drawn only in the stage: beside an archival image nothing of it shows in the right part.
@@ -96,10 +100,9 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
       if (artworkImage) {
         artworkImage.style.transform = `translate(${placement.left}px, ${placement.top}px) scale(${placement.scale})`;
       }
-      const archival = archivalRef.current;
-      if (archival) {
-        const size = frame.overlay ? archivalSizes.current.get(frame.overlay.assetId) : undefined;
-        if (frame.overlay && size) {
+      for (const [id, archival] of archivalRefs.current) {
+        const size = archivalSizes.current.get(id);
+        if (frame.overlay?.assetId === id && size) {
           const box = overlayBox(windowSize, frame.overlay, size);
           archival.style.left = `${box.left}px`;
           archival.style.top = `${box.top}px`;
@@ -118,11 +121,6 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
       if (frame.caption !== shownCaption) {
         shownCaption = frame.caption;
         setCaption(frame.caption);
-      }
-      const nextArchival = frame.overlay?.assetId ?? shownArchival;
-      if (nextArchival !== shownArchival) {
-        shownArchival = nextArchival;
-        setArchivalId(nextArchival);
       }
     };
     renderRef.current = render;
@@ -176,8 +174,6 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     renderRef.current?.();
   }
 
-  const archivalUrl = archivalId === null ? undefined : assets[archivalId];
-
   return (
     <dialog ref={dialogRef} className="story-player" aria-label={artwork.title} onClose={onClose}>
       {status === "ready" ? (
@@ -192,7 +188,18 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
               height={artwork.height}
             />
           </div>
-          {archivalUrl ? <img ref={archivalRef} className="story-archival" src={archivalUrl} alt="" /> : null}
+          {ids.map((id) => (
+            <img
+              key={id}
+              ref={(element) => {
+                if (element) archivalRefs.current.set(id, element);
+                else archivalRefs.current.delete(id);
+              }}
+              className="story-archival"
+              src={assets[id]}
+              alt=""
+            />
+          ))}
         </div>
       ) : null}
       {status === "loading" ? <p role="status">{strings.loadingStory}</p> : null}
@@ -200,7 +207,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
       {caption ? <p className="story-caption">{caption}</p> : null}
       <div className="story-controls">
         {status === "ready" ? (
-          <button type="button" onClick={togglePlaying}>
+          <button ref={playPauseRef} type="button" onClick={togglePlaying}>
             {clockStatus === "playing" ? strings.pause : clockStatus === "finished" ? strings.replay : strings.play}
           </button>
         ) : null}
@@ -209,7 +216,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
             {strings.skip}
           </button>
         ) : null}
-        <button type="button" onClick={() => dialogRef.current?.close()}>
+        <button ref={closeRef} type="button" onClick={() => dialogRef.current?.close()}>
           {strings.close}
         </button>
         <input

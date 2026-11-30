@@ -1,19 +1,15 @@
-import { expect, test, type Page, type Request } from "@playwright/test";
-import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
-
-const SNAPSHOT_PATTERN = "**/snapshots/exhibitions/*.json";
-const sample = sampleJson as {
-  exhibition: { title: string; lang: string };
-  artworks: Array<{ id: string; title: string; image: { url: string }; story?: unknown }>;
-  assets: unknown;
-};
-const START = { name: "Start Story" };
-
-async function serveSnapshot(page: Page, snapshot: unknown): Promise<void> {
-  await page.route(SNAPSHOT_PATTERN, (route) =>
-    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify(snapshot) }),
-  );
-}
+import { expect, test, type Page } from "@playwright/test";
+import {
+  collectRequests,
+  expectNoScriptRan,
+  holdBack,
+  MARKUP,
+  originOf,
+  sample,
+  serveSnapshot,
+  SNAPSHOT_PATTERN,
+  START,
+} from "./support.js";
 
 async function expectImageLoaded(page: Page, name: string): Promise<void> {
   const image = page.getByRole("img", { name });
@@ -32,8 +28,7 @@ test.describe("exhibition page", () => {
   });
 
   test("should make only GET requests to the page's own site when opening the link", async ({ page, baseURL }) => {
-    const requests: Request[] = [];
-    page.on("request", (request) => requests.push(request));
+    const requests = collectRequests(page);
 
     await page.goto("/e/sample-exhibition");
     await expect(page.getByRole("button", START)).toBeVisible();
@@ -41,7 +36,7 @@ test.describe("exhibition page", () => {
     await page.waitForLoadState("networkidle");
 
     expect(requests.length).toBeGreaterThan(0);
-    const origin = new URL(baseURL ?? "http://localhost:4173").origin;
+    const origin = originOf(baseURL);
     for (const request of requests) {
       expect(request.method()).toBe("GET");
       expect(new URL(request.url()).origin).toBe(origin);
@@ -70,13 +65,12 @@ test.describe("exhibition page", () => {
     page,
     baseURL,
   }) => {
-    const requests: Request[] = [];
-    page.on("request", (request) => requests.push(request));
+    const requests = collectRequests(page);
 
     await page.goto("/e/..%2Fsecret");
 
     await expect(page.getByText("Exhibition not found")).toBeVisible();
-    const origin = new URL(baseURL ?? "http://localhost:4173").origin;
+    const origin = originOf(baseURL);
     for (const request of requests) {
       expect(new URL(request.url()).origin).toBe(origin);
       expect(new URL(request.url()).pathname).not.toContain("/snapshots/exhibitions/");
@@ -140,14 +134,7 @@ test.describe("exhibition page", () => {
   });
 
   test("should show Loading… while the snapshot is held back, then the exhibition", async ({ page }) => {
-    let release: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      release = resolve;
-    });
-    await page.route(SNAPSHOT_PATTERN, async (route) => {
-      await gate;
-      await route.continue();
-    });
+    const release = await holdBack(page, SNAPSHOT_PATTERN);
 
     await page.goto("/e/sample-exhibition", { waitUntil: "commit" });
     await expect(page.getByText("Loading…")).toBeVisible();
@@ -174,20 +161,18 @@ test.describe("exhibition page", () => {
   });
 
   test("should show markup in titles as literal text and run no script", async ({ page }) => {
-    const markup = '<img src=x onerror="window.__hit=1">';
     const first = sample.artworks[0]!;
     await serveSnapshot(page, {
       ...sample,
-      exhibition: { ...sample.exhibition, title: `Show ${markup}` },
-      artworks: [{ ...first, title: `Art ${markup}` }],
+      exhibition: { ...sample.exhibition, title: `Show ${MARKUP}` },
+      artworks: [{ ...first, title: `Art ${MARKUP}` }],
     });
 
     await page.goto("/e/sample-exhibition");
 
-    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Show ${markup}`);
-    await expect(page.getByText(`Art ${markup}`)).toBeVisible();
+    await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Show ${MARKUP}`);
+    await expect(page.getByText(`Art ${MARKUP}`)).toBeVisible();
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
-    await page.waitForTimeout(300);
-    expect(await page.evaluate(() => (window as unknown as { __hit?: number }).__hit)).toBeUndefined();
+    await expectNoScriptRan(page);
   });
 });

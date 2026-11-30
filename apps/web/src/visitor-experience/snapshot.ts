@@ -8,8 +8,8 @@ export type SnapshotReason =
 
 export type SnapshotResult =
   | { ok: true; snapshot: Snapshot<Story> }
-  | { ok: false; reason: Exclude<SnapshotReason, "invalid-story">; path?: string }
-  | { ok: false; reason: "invalid-story"; path?: string; storyErrors: StoryError[] };
+  | { ok: false; reason: Exclude<SnapshotReason, "invalid-story"> }
+  | { ok: false; reason: "invalid-story"; storyErrors: StoryError[] };
 
 // A snapshot file exists only when the answer is OK and declared as JSON (a static host answers a missing file with its page).
 export function isSnapshotAnswer(ok: boolean, contentType: string | null): boolean {
@@ -50,20 +50,22 @@ function assetIds(story: Story): string[] {
 export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
   if (typeof input !== "object" || input === null || Array.isArray(input)) return { ok: false, reason: "not-object" };
   if ((input as { snapshotVersion?: unknown }).snapshotVersion !== 1) {
-    return { ok: false, reason: "version", path: "snapshotVersion" };
+    return { ok: false, reason: "version" };
   }
   const shape = snapshotSchema.safeParse(input);
   if (!shape.success) {
-    const issue = shape.error.issues[0];
     return {
       ok: false,
-      reason: issue?.code === "unrecognized_keys" ? "unknown-field" : "invalid-field",
-      path: issue?.path.join("."),
+      reason: shape.error.issues[0]?.code === "unrecognized_keys" ? "unknown-field" : "invalid-field",
     };
   }
   const raw = shape.data;
+  // The page finds the artwork to play by its id, so two artworks with one id would play the first one's story.
+  if (new Set(raw.artworks.map((art) => art.id)).size !== raw.artworks.length) {
+    return { ok: false, reason: "invalid-field" };
+  }
   const artworks: Snapshot<Story>["artworks"] = [];
-  for (const [index, art] of raw.artworks.entries()) {
+  for (const art of raw.artworks) {
     const { story: rawStory, ...rest } = art;
     if (rawStory === undefined) {
       artworks.push(rest);
@@ -71,22 +73,17 @@ export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
     }
     const parsed = parseStory(rawStory);
     if (!parsed.ok) {
-      return { ok: false, reason: "invalid-story", path: `artworks.${index}.story`, storyErrors: parsed.errors };
+      return { ok: false, reason: "invalid-story", storyErrors: parsed.errors };
     }
     for (const id of assetIds(parsed.story)) {
       // "__proto__" is never an asset: it would reach the object's prototype instead of a stored entry.
       if (id === "__proto__" || !Object.hasOwn(raw.assets, id)) {
-        return { ok: false, reason: "missing-asset", path: `artworks.${index}.story` };
+        return { ok: false, reason: "missing-asset" };
       }
     }
     artworks.push({ ...rest, story: parsed.story });
   }
-  const urls = [
-    ...raw.artworks.map((a, i) => [`artworks.${i}.image.url`, a.image.url] as const),
-    ...Object.entries(raw.assets).map(([id, a]) => [`assets.${id}.url`, a.url] as const),
-  ];
-  for (const [path, url] of urls) {
-    if (!isAllowedAddress(url, pageUrl)) return { ok: false, reason: "bad-address", path };
-  }
+  const urls = [...raw.artworks.map((a) => a.image.url), ...Object.values(raw.assets).map((a) => a.url)];
+  if (!urls.every((url) => isAllowedAddress(url, pageUrl))) return { ok: false, reason: "bad-address" };
   return { ok: true, snapshot: { snapshotVersion: 1, exhibition: raw.exhibition, artworks, assets: raw.assets } };
 }
