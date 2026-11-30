@@ -8,7 +8,7 @@ The first commit on branch `004-canvas-player` holds `spec.md`, `plan.md`, this 
 
 ## US1 — Watch a story: what a story shows at a time
 
-- [ ] **T001** `logic` Focus fit and the archival image's place: `fitView`, `stageSize` and `overlayBox` in `story-runtime`; HLD §6.6 reworded (owner's answer of 2026-11-30).
+- [x] **T001** `logic` Focus fit and the archival image's place: `fitView`, `stageSize` and `overlayBox` in `story-runtime`; HLD §6.6 reworded (owner's answer of 2026-11-30).
   Tests (`tests/story-runtime/fit.test.ts`; each row gives view, artwork size, stage size and the expected scale, left and top):
   - Whole artwork, 1600 × 1000 in a 1920 × 1080 stage: scale 0.972 (height decides: 1080 × 0.9 / 1000), artwork centred, background left and right.
   - A region in the middle of the artwork at 16:9, 4:3, 21:9, 9:16 and 1 000 × 300: the region's four edges are at least 5% from the stage's edges and touch the margin in the deciding direction; the scale is the same in both directions.

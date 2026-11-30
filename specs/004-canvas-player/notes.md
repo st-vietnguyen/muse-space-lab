@@ -5,7 +5,11 @@
 | Breakpoint | Round | Result | Findings (blocker / should-fix / needs-owner / question / nit) | Still open or rejected | Tokens |
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 5 / 2 / 1 / 2 | All taken up. Needs-owner: margin against clamping in HLD §6.6 → answered by the owner (below), HLD reworded in T001; `contracts` importing `story-schema` → removed (the story type is a type parameter). Should-fix: missing tests for page states (T004), for loading, a failing artwork image, a double start, the focus outline and the shared player's boundary (T005), for markup in captions and titles (T004, T005), for the archival image's place (`overlayBox`, T001), for skip and close by keyboard (T006). Question confirmed by a trial and fixed: a missing snapshot is answered by `vite preview` with the app page, status 200 (`isSnapshotAnswer`, T003). Nits fixed: a wrong reference to 003, a reference to the removed roadmap section | reviewer 81 161 |
-| spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer (same agent continued) |
+| spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer 101 234 (same agent continued; the count includes round 1) |
+| T001 tests | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | Fixed: FR-013 point 3 for an artwork smaller than the stage with an off-centre region (two tests; a variant that centres the view passed all 43 before). Nit fixed: a concrete value in the determinism test. Nit not taken up: an artwork or view without area (see "Known limits") | implementer 34 737 · reviewer 51 101 |
+| T001 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blob: `fit.test.ts` 7daa0cc | implementer 38 169 (continued) · reviewer (continued) |
+| T001 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | Both fixed: a guard in `fitView` for an artwork or view without area that no test ran and the spec does not ask for; a clamp of the opacity to 0–1, the same | implementer 42 462 (continued) · reviewer 35 840 |
+| T001 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | implementer 43 853 (continued) · reviewer (continued) |
 
 ## State (2026-11-30)
 
@@ -49,6 +53,10 @@ Taken while drafting (2026-11-30). Each is also an "Assumption" in `spec.md`, so
 ## Deviations
 
 None yet.
+
+## Known limits
+
+- **T001:** `fitView` does not guard against an artwork or a view without area (it would divide by zero). Neither can reach it: the story format rejects a region with a width or height of 0 (002), and the snapshot check rejects an image size of 0 (FR-004).
 
 ## For the reviewer
 

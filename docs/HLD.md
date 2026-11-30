@@ -146,7 +146,7 @@ sequenceDiagram
 
 ### 6.6. Focus Region Fit
 
-Focus regions use relative coordinates (0–1). Rule: **contain with a 5% safe margin**: the whole region always fits in the viewport; leftover space shows the surrounding image; the view is clamped to the image bounds, and beyond them the Atmosphere background shows. Story Director previews at 16:9 only (other ratios are out of MVP scope); the contain rule handles other desktop window shapes.
+Focus regions use relative coordinates (0–1). Rule: **contain with a 5% safe margin**: the whole region always fits in the viewport; leftover space shows the surrounding image; the view is moved towards the image so that as little background as possible shows, but never so far that the region loses its margin; beyond the image bounds the Atmosphere background shows. Story Director previews at 16:9 only (other ratios are out of MVP scope); the contain rule handles other desktop window shapes.
 
 ### 6.7. Reduced Motion and Static Mode
 
