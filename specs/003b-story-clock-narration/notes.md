@@ -12,7 +12,7 @@
 | T002 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. Staged blobs: `narration.test.ts` dca6536, `simulated-narration.ts` 40f5948 | implementer 53 051 · reviewer 56 119 (both continued; the counts include round 1) |
 | T002 code | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Both nits taken up in round 2, comments only: a header comment line over 120 characters reflowed; three guards that the other rules already imply (`inSpan` in `currentMs` and in the status, `finished` in `report`, shown by the reviewer's mutation trials) kept for readability, with a comment saying why | implementer 64 267 (continued; includes the tests phase) · reviewer 43 056 |
 | T002 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected; only comments changed since round 1 | implementer 67 024 · reviewer 46 907 (both continued) |
-| branch fix, tests | 1 | PASS | 0 / 0 / 0 / 0 / 1 | The tests changed after the review of the whole branch (PR description, line `branch`). Nit not taken up: the ignored `waiting` report is asserted to read the source exactly once; meant, since every other call is pinned the same way | implementer 73 185 (continued) · reviewer (continued) |
+| branch fix, tests | 1 | PASS | 0 / 0 / 0 / 0 / 1 | The tests changed after the review of the whole branch (PR description, line `branch`). Nit not taken up: the ignored `waiting` report is asserted to read the source exactly once; meant, since every other call is pinned the same way | implementer 73 185 (continued) · reviewer 61 453 (continued) |
 | branch fix, code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | Comment move only; none open, none rejected | reviewer 49 270 (continued) |
 
 ## Decisions of the lead
