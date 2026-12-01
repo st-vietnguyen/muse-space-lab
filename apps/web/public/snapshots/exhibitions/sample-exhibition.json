@@ -1,11 +1,14 @@
 {
   "snapshotVersion": 1,
   "exhibition": { "title": "Sample Exhibition", "lang": "en" },
+  "template": { "id": "minimal", "version": 1 },
   "artworks": [
     {
       "id": "the-chair-by-the-window",
       "title": "The Chair by the Window",
+      "slotId": "back-2",
       "image": { "url": "/snapshots/media/the-chair-by-the-window.svg", "width": 1600, "height": 1000 },
+      "galleryImage": { "url": "/snapshots/media/the-chair-by-the-window-gallery.svg", "width": 800, "height": 500 },
       "story": {
         "schemaVersion": 1,
         "scenes": [
@@ -35,6 +38,20 @@
           }
         ]
       }
+    },
+    {
+      "id": "harbour-at-dawn",
+      "title": "Harbour at Dawn",
+      "slotId": "left-1",
+      "image": { "url": "/snapshots/media/harbour-at-dawn.svg", "width": 1000, "height": 1400 },
+      "galleryImage": { "url": "/snapshots/media/harbour-at-dawn-gallery.svg", "width": 500, "height": 700 }
+    },
+    {
+      "id": "three-pears",
+      "title": "Three Pears",
+      "slotId": "right-1",
+      "image": { "url": "/snapshots/media/three-pears.svg", "width": 1200, "height": 1200 },
+      "galleryImage": { "url": "/snapshots/media/three-pears-gallery.svg", "width": 600, "height": 600 }
     }
   ],
   "assets": {

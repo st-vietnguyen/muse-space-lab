@@ -47,6 +47,9 @@ importers:
       '@musespace/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@musespace/gallery-layout':
+        specifier: workspace:*
+        version: link:../../packages/gallery-layout
       '@musespace/story-runtime':
         specifier: workspace:*
         version: link:../../packages/story-runtime

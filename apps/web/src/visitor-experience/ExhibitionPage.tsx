@@ -70,7 +70,13 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
       {artworks.map((artwork) => (
         <section className="artwork" key={artwork.id}>
           <h2>{artwork.title}</h2>
-          <img src={artwork.image.url} alt={artwork.title} width={artwork.image.width} height={artwork.image.height} />
+          {/* Spec 006 FR-014: the list shows the gallery image; the story-size image waits for the story. */}
+          <img
+            src={artwork.galleryImage.url}
+            alt={artwork.title}
+            width={artwork.galleryImage.width}
+            height={artwork.galleryImage.height}
+          />
           {artwork.story ? (
             <button type="button" onClick={() => setPlaying((current) => current ?? artwork.id)}>
               {t("exhibition.startStory")}

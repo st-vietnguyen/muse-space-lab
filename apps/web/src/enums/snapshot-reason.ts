@@ -1,4 +1,4 @@
-/** Why a snapshot is refused (spec 004 FR-004). */
+/** Why a snapshot is refused (spec 004 FR-004, spec 006 FR-011). */
 export enum SnapshotReason {
   NotObject = "not-object",
   Version = "version",
@@ -7,4 +7,6 @@ export enum SnapshotReason {
   InvalidStory = "invalid-story",
   MissingAsset = "missing-asset",
   BadAddress = "bad-address",
+  UnknownTemplate = "unknown-template",
+  BadLayout = "bad-layout",
 }

@@ -11,10 +11,13 @@ export const MARKUP = '<img src=x onerror="window.__hit=1">';
 
 export const sample = sampleJson as {
   exhibition: { title: string; lang: string };
+  template: { id: string; version: number };
   artworks: Array<{
     id: string;
     title: string;
+    slotId: string;
     image: { url: string; width: number; height: number };
+    galleryImage: { url: string; width: number; height: number };
     story: { scenes: Array<Record<string, unknown>> };
   }>;
   assets: unknown;

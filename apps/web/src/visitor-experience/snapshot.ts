@@ -1,4 +1,5 @@
 import type { Snapshot } from "@musespace/contracts";
+import { findTemplate, hangArtworks } from "@musespace/gallery-layout";
 import { EffectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
 import { z } from "zod";
 
@@ -15,14 +16,21 @@ export function isSnapshotAnswer(ok: boolean, contentType: string | null): boole
   return ok && typeof contentType === "string" && /^application\/json\s*(?:;|$)/i.test(contentType);
 }
 
+// HLD §9.2: the gallery variant's long edge is at most 2048 px.
+const GALLERY_IMAGE_EDGE_MAX = 2048;
+const galleryImageEdge = z.int().positive().max(GALLERY_IMAGE_EDGE_MAX);
+
 const snapshotSchema = z.strictObject({
   snapshotVersion: z.literal(1),
   exhibition: z.strictObject({ title: z.string(), lang: z.string() }),
+  template: z.strictObject({ id: z.string(), version: z.int().positive() }),
   artworks: z.array(
     z.strictObject({
       id: z.string(),
       title: z.string(),
+      slotId: z.string(),
       image: z.strictObject({ url: z.string(), width: z.int().positive(), height: z.int().positive() }),
+      galleryImage: z.strictObject({ url: z.string(), width: galleryImageEdge, height: galleryImageEdge }),
       story: z.unknown().optional(),
     }),
   ),
@@ -65,6 +73,11 @@ export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
   if (new Set(raw.artworks.map((art) => art.id)).size !== raw.artworks.length) {
     return { ok: false, reason: SnapshotReason.InvalidField };
   }
+  // Spec 006 FR-011: the room must exist, and the artworks must hang in it, one per slot.
+  const template = findTemplate(raw.template.id, raw.template.version);
+  if (template === undefined) return { ok: false, reason: SnapshotReason.UnknownTemplate };
+  const placements = raw.artworks.map((art) => ({ artworkId: art.id, slotId: art.slotId, image: art.galleryImage }));
+  if (!hangArtworks(template, placements).ok) return { ok: false, reason: SnapshotReason.BadLayout };
   const artworks: Snapshot<Story>["artworks"] = [];
   for (const art of raw.artworks) {
     const { story: rawStory, ...rest } = art;
@@ -84,7 +97,13 @@ export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
     }
     artworks.push({ ...rest, story: parsed.story });
   }
-  const urls = [...raw.artworks.map((a) => a.image.url), ...Object.values(raw.assets).map((a) => a.url)];
+  const urls = [
+    ...raw.artworks.flatMap((art) => [art.image.url, art.galleryImage.url]),
+    ...Object.values(raw.assets).map((a) => a.url),
+  ];
   if (!urls.every((url) => isAllowedAddress(url, pageUrl))) return { ok: false, reason: SnapshotReason.BadAddress };
-  return { ok: true, snapshot: { snapshotVersion: 1, exhibition: raw.exhibition, artworks, assets: raw.assets } };
+  return {
+    ok: true,
+    snapshot: { snapshotVersion: 1, exhibition: raw.exhibition, template: raw.template, artworks, assets: raw.assets },
+  };
 }

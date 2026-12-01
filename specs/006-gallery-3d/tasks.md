@@ -57,7 +57,7 @@ The first commit on branch `006-gallery-3d` holds `spec.md`, `plan.md`, this fil
 
 ## US1 — See the artworks on the walls: the exhibition's room
 
-- [ ] **T005** `logic` The room in the snapshot: the type in `contracts`, the checks in `readSnapshot`, the sample with three artworks and their drawings; the list shows the gallery images.
+- [x] **T005** `logic` The room in the snapshot: the type in `contracts`, the checks in `readSnapshot`, the sample with three artworks and their drawings; the list shows the gallery images.
   Tests (`tests/web/snapshot.test.ts`, `tests/e2e/exhibition-page.spec.ts`):
   - Test data of 004 gains the new fields and nothing else changes in those tests: in `snapshot.test.ts` the helpers `base()` (a `template`) and `artwork()` (a `slotId`, different for each id the tests use, and a `galleryImage`); in `tests/e2e/support.ts` the type of `sample`; in `exhibition-page.spec.ts` the artwork written by hand ("Silent Piece": its own slot and a gallery image). Every expectation of these tests stays as merged.
   - `readSnapshot` accepts the sample and returns its `template`, and each artwork's `slotId` and `galleryImage`.
