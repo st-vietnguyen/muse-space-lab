@@ -1,6 +1,7 @@
-import { totalDurationMs, type Story } from "@musespace/story-schema";
+import { type Story, totalDurationMs } from "@musespace/story-schema";
+
 import { ClockStatus } from "./enums/index.js";
-import { narrationMsAt, positionAt, type Position } from "./timeline.js";
+import { narrationMsAt, type Position, positionAt } from "./timeline.js";
 
 // What the narration tells the clock; the types are the names of the audio events (HLD 6.5). `positionMs` is the
 // narration's own position, from 0 to its duration.

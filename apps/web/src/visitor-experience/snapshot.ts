@@ -1,6 +1,7 @@
 import type { Snapshot } from "@musespace/contracts";
 import { EffectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
 import { z } from "zod";
+
 import { SnapshotReason } from "../enums/index.js";
 
 // Spec 004 FR-004, FR-005: nothing from a snapshot is used before it passes this check.

@@ -64,6 +64,7 @@ pnpm typecheck   # strict TypeScript
 pnpm test        # unit tests
 pnpm test:e2e    # browser tests in tests/e2e/ (Playwright, Chromium)
 pnpm format      # fix formatting
+pnpm lint:fix    # apply ESLint autofixes (import and export order), then fix formatting
 ```
 
 To start the web app, run `pnpm -C apps/web dev`; the sample exhibition is at `/e/sample-exhibition`. `pnpm test:e2e` builds the app and serves it on port 4173 by itself.

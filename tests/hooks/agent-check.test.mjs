@@ -7,6 +7,7 @@ import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, w
 import { tmpdir } from "node:os";
 import { dirname, join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
+
 import { afterEach, describe, expect, test } from "vitest";
 
 const SCRIPT = fileURLToPath(new URL("../../.claude/skills/do-task/agent-check.sh", import.meta.url));

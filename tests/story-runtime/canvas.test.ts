@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { createStoryCanvas, type Frame } from "../../packages/story-runtime/src/index.js";
 import { parseStory, type Story } from "../../packages/story-schema/src/story.js";
 import { referenceTiming } from "./stories.js";

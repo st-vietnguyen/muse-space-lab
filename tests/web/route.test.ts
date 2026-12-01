@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { slugFromPath, snapshotUrl } from "../../apps/web/src/visitor-experience/route.js";
 
 // Spec 004 FR-005 (slug, HLD §9.4: 3-60 characters, lower case letters, digits, single hyphens inside), AC-11.

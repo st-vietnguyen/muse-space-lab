@@ -1,4 +1,4 @@
-import { sceneStartsMs, totalDurationMs, type Story } from "@musespace/story-schema";
+import { sceneStartsMs, type Story, totalDurationMs } from "@musespace/story-schema";
 
 export type Position = {
   timeMs: number;

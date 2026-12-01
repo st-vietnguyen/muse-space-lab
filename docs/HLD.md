@@ -443,7 +443,7 @@ Only `apps/api` and the sign-in part of `apps/web` (`apps/web/src/auth/`) may im
 | Local Environment | Supabase CLI, Dev Containers |
 | Hosting (demo) | Cloudflare Pages (web, OQ-20), Render (API) |
 | Tests | Vitest (unit; coverage report with `@vitest/coverage-v8`, approved by the owner 2026-11-27), Playwright (E2E; Chromium only until the browser spike of ROADMAP feature 005; approved by the owner 2026-11-29) |
-| Lint | ESLint + typescript-eslint (approved by the owner 2026-11-20, feature 000) |
+| Lint | ESLint + typescript-eslint (approved by the owner 2026-11-20, feature 000); import and export order with `eslint-plugin-simple-import-sort` (approved by the owner 2026-11-30) |
 | Boundaries | dependency-cruiser (approved by the owner 2026-11-20, feature 001) |
 | Format | Prettier (approved by the owner 2026-11-20) |
 | Git hooks | Lefthook: pre-commit gitleaks + format + lint, pre-push typecheck; gitleaks is a per-machine binary (approved by the owner 2026-11-20) |

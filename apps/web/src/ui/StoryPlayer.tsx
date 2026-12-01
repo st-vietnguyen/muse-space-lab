@@ -1,3 +1,4 @@
+import type { Size, StoryClock } from "@musespace/story-runtime";
 import {
   ClockStatus,
   createStoryCanvas,
@@ -6,10 +7,10 @@ import {
   overlayBox,
   stageSize,
 } from "@musespace/story-runtime";
-import type { Size, StoryClock } from "@musespace/story-runtime";
-import { EffectType, sceneStartsMs, totalDurationMs, type Story } from "@musespace/story-schema";
+import { EffectType, sceneStartsMs, type Story, totalDurationMs } from "@musespace/story-schema";
+import { type ChangeEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { useEffect, useMemo, useRef, useState, type ChangeEvent, type KeyboardEvent } from "react";
+
 import { PlayerStatus } from "../enums/index.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };

@@ -1,5 +1,6 @@
 import { cruise, type ICruiseResult } from "dependency-cruiser";
 import { expect, test } from "vitest";
+
 import config from "../../.dependency-cruiser.mjs";
 
 const fixtures = decodeURIComponent(new URL("../fixtures/boundaries", import.meta.url).pathname);

@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { narrationMsAt } from "../../packages/story-runtime/src/index.js";
 import { narrationFromZero, narrationToEnd, referenceTiming, withoutNarration } from "./stories.js";
 

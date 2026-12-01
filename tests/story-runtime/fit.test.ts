@@ -1,4 +1,5 @@
 import { describe, expect, test } from "vitest";
+
 import { fitView, overlayBox, stageSize } from "../../packages/story-runtime/src/index.js";
 import { RevealPlacement } from "../../packages/story-schema/src/story.js";
 

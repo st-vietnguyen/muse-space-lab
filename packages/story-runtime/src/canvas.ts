@@ -1,5 +1,6 @@
-import { gsap } from "gsap";
 import { EffectType, sceneStartsMs, type Story } from "@musespace/story-schema";
+import { gsap } from "gsap";
+
 import type { Overlay, Rect } from "./fit.js";
 import { positionAt } from "./timeline.js";
 

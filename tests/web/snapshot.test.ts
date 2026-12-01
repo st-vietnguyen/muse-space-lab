@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
+
+import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 import { isSnapshotAnswer, readSnapshot } from "../../apps/web/src/visitor-experience/snapshot.js";
 import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
-import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
 // Spec 004 FR-003, FR-004, FR-005 (missing snapshot), AC-11, AC-13.
 // Result shape (decided by the tests): { ok: true, snapshot } | { ok: false, reason }, with reason one of
