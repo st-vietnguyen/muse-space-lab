@@ -8,7 +8,7 @@ import {
   type Placement,
 } from "../../packages/gallery-layout/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
-import { minimal } from "./rooms.js";
+import { minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-004–FR-006, FR-010, SC-001, SC-002: artworks are hung in the room's slots, keeping their proportions,
 // at the largest size the slot allows, at the slot's centre and facing its way; a list that names a slot twice,
@@ -48,12 +48,6 @@ function hungOne(template: GalleryTemplate, slotId: string, image: { width: numb
   const [artwork] = hung(template, [placement("artwork", slotId, image)]);
   if (artwork === undefined) throw new Error("Nothing was hung");
   return artwork;
-}
-
-function slotOf(template: GalleryTemplate, slotId: string) {
-  const slot = template.slots.find((candidate) => candidate.id === slotId);
-  if (slot === undefined) throw new Error(`The room has no slot ${slotId}`);
-  return slot;
 }
 
 const SHAPES = [

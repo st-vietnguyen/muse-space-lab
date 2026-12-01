@@ -75,7 +75,7 @@ function neighbour(order: readonly string[], current: string | null, step: 1 | -
 ```
 
 - `hangArtworks` reports the first fault in the list's order; an image size is at fault when a side is not a number above 0. The result's artworks are in the list's order.
-- `artworkPose`: with `t = tan(fov / 2)`, `fill` and `wallMargin` from the room's `camera`, the distance is `max(height / 2 / (fill × t), width / 2 / (fill × t × aspect))`, limited so that the camera stays `wallMargin` from the wall it would reach and does not pass the open front; position = centre + normal × distance; target = centre.
+- `artworkPose`: with `t = tan(fov / 2)`, `fill` and `wallMargin` from the room's `camera`, the distance is `max(height / 2 / (fill × t), width / 2 / (fill × t × aspect))`, never less than `wallMargin` (the camera keeps that distance from the wall the artwork hangs on, too: a very flat artwork in a very wide view would otherwise bring it nearer), and limited so that the camera stays `wallMargin` from the wall it would reach and does not pass the open front; position = centre + normal × distance; target = centre.
 - The numbers are the room's data; the two formulas are shared by all rooms. Both are frozen for `minimal@1`: the data by the test of T002, the views they give by a test of T004 that writes out the overview pose and the pose facing a 2.4 × 1.8 artwork in each slot at 16:9 (FR-003).
 - `overviewPose`: distance from the front opening `max(height / 2 / t, width / 2 / (t × aspect))`; position (0, height / 2, depth / 2 + distance); target (0, height / 2, −depth / 2).
 - `neighbour`: `null` is the overview; from `null`, step 1 gives the first and step −1 the last; otherwise the next or previous in a circle; an empty order gives `null`.
