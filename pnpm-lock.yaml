@@ -84,6 +84,8 @@ importers:
 
   packages/contracts: {}
 
+  packages/gallery-layout: {}
+
   packages/story-runtime:
     dependencies:
       '@musespace/story-schema':

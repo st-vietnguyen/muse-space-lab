@@ -8,6 +8,9 @@
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 2 | None open, none rejected. Two nits on the fixes, not put into the files after the last round (see "Known limits"): FR-020 says a move goes on "without a jump" after a resize, but the planned rig can shift the camera in the frame of a sudden resize and T008 checks only the end; the test of T002 that the data cannot be changed does not name the new `camera` object | reviewer 124 809 (same agent continued; the count includes round 1) |
 | T001 tests | — | no review | 0 / 0 / 0 / 0 / 0 | The task writes and changes no test file, so there was nothing to review. The implementer ran the pinning tests before the change (54 passed) and named, for each part of the page, the tests that would fail; checked by the lead: `git diff origin/main -- tests/` is empty | implementer 48 624 (tests and code in one run) |
 | T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Nit about older lines the task does not touch (`ExhibitionView` keeps its states and its loading effect instead of a hook): see "Outside this feature" | reviewer 32 842 |
+| T002 tests | 1 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Nit not taken up (the reviewer calls keeping it fine): the five tests that the named parts of the data are frozen repeat what the test over every nested object checks; they stay for the clearer failure message. The `camera` object is covered (spec review, round 2). Staged blob: `template.test.ts` e648680 | implementer 59 905 · reviewer 58 255 |
+| T002 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | Should-fix, fixed: the package index re-exported by name, the neighbouring packages re-export whole modules (`export * from "./template.js"` now). Nit not taken up: the room's types are not `readonly`, so a write to the frozen data passes the typecheck and fails only when it runs; the types follow `plan.md`, and a test covers the run-time refusal | implementer 67 395 (continued) · reviewer 48 438 |
+| T002 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | implementer 68 588 (continued) · reviewer 50 773 (continued) |
 
 ## State (2026-12-01)
 
@@ -35,6 +38,8 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
 - **2026-12-01, new packages (asked in the lead's session, after spec, plan and tasks were drafted and before the spec review).** Asked: "Feature 006 (phòng 3D, issue #19) cần 3 package mới trong packages/gallery-engine, đều là bản mới nhất và đã phát hành hơn 21 ngày: three 0.187.0 (2026-10-30, MIT), @react-three/fiber 9.8.2 (2026-10-14, MIT; peer react >=19 <19.4) và @types/three 0.187.0 (2026-10-30, MIT, dev). Three.js và React Three Fiber đã có trong HLD §11. Bạn duyệt không?" The options: "Duyệt cả 3 (Recommended)" (with the note that the lockfile gains 19 packages, among them zustand 5.1.0, its-fine, suspend-react, react-use-measure, use-sync-external-store, @babel/runtime and buffer, that install, typecheck, lint and `audit --prod` were clean in the trial, and that the built script grows from 145 kB to 391 kB gzipped), "Không dùng React Three Fiber" (plain Three.js, a change to HLD §11) and "Chưa duyệt". The owner chose **"Duyệt cả 3 (Recommended)"** ("approve all 3").
 
 ## Deviations
+
+- **T002, implementation details** (`plan.md` did not fix them): the room's data file `templates/minimal-1.ts` holds plain data, and `template.ts` freezes every room of its list at every depth once, so a later room is frozen the same way. The colours the plan left to the data file: walls `#e9e5de`, floor `#9a8470`, ceiling `#f4f2ee`; light sky `#fffbf2`, ground `#8c7f70`, intensity 2. The lockfile gains the workspace entry `packages/gallery-layout` and nothing from the registry.
 
 ## Known limits
 

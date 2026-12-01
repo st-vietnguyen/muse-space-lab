@@ -13,7 +13,7 @@ The first commit on branch `006-gallery-3d` holds `spec.md`, `plan.md`, this fil
 
 ## US1 — See the artworks on the walls: the rules
 
-- [ ] **T002** `logic` The room `minimal@1` and its lookup: the new package `gallery-layout` with the room's types, the data and `findTemplate`.
+- [x] **T002** `logic` The room `minimal@1` and its lookup: the new package `gallery-layout` with the room's types, the data and `findTemplate`.
   Tests (`tests/gallery-layout/template.test.ts`):
   - `findTemplate("minimal", 1)` equals, value for value, the room written out in the test: id, version, room 12 × 8 × 4, the three surface colours, the light, the camera settings (field of view 50, fill 0.7, wall margin 0.5), and the five slots in order with their ids, centres, facing directions and largest sizes (FR-003: a change to the data fails here).
   - The data cannot be changed by a caller: the object, its `room`, its `slots` list and one slot are frozen, and two calls return the same values.
