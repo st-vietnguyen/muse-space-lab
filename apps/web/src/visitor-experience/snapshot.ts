@@ -1,5 +1,5 @@
 import type { Snapshot } from "@musespace/contracts";
-import { EffectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
+import { archivalAssetIds, parseStory, type Story, type StoryError } from "@musespace/story-schema";
 import { z } from "zod";
 
 import { SnapshotReason } from "../enums/index.js";
@@ -39,11 +39,9 @@ function isAllowedAddress(url: string, pageUrl: string): boolean {
   }
 }
 
+// Every asset a story names: its narration's and its archival images'.
 function assetIds(story: Story): string[] {
-  const ids: string[] = [];
-  if (story.narration) ids.push(story.narration.assetId);
-  for (const { effect } of story.scenes) if (effect.type === EffectType.MemoryReveal) ids.push(effect.params.assetId);
-  return ids;
+  return story.narration ? [story.narration.assetId, ...archivalAssetIds(story)] : archivalAssetIds(story);
 }
 
 export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {

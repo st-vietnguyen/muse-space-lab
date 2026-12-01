@@ -308,6 +308,12 @@ describe("readSnapshot, rejected", () => {
     test("should accept the same story when the narration asset is present", () => {
       expect(reason(withNarration({ voice: { url: "/audio/v.mp3" } }))).toBe("accepted");
     });
+
+    test("should reject a Memory Reveal asset that assets does not hold when the narration asset is present", () => {
+      const s = withReveal({ voice: { url: "/audio/v.mp3" } });
+      first(s).story = { ...revealStory("photo"), narration: narrated.narration, transcript: narrated.transcript };
+      expect(reason(s)).toBe("missing-asset");
+    });
   });
 
   describe("a second artwork after a valid first one", () => {

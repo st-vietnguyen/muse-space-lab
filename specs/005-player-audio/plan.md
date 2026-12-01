@@ -33,7 +33,7 @@ The layers of 004 stay; each gets one addition:
 | Stall in the browser tests (FR-007, FR-029) | `page.route` on the sound file: the first answer is the file's first 65 536 bytes as a 206 with its `Content-Range`, the browser's next request (`Range: bytes=65536-`) is held until the test lets it go | Trial: Chromium then plays to 8.1 s, fires `waiting`, stands still, and continues within 31 ms of the release; passed 3 of 3. The number of bytes must be a multiple of 32 768 |
 | Stall in the four browsers (FR-025) | A step of its own after the main run, started by the tester with its own control once the connection is slowed: the instructions name the browser's network throttling (Chrome, Edge and Firefox developer tools; a rate below the file's 64 kbit/s) and, for Safari, macOS's Network Link Conditioner. The step gives the sound element the file's address with a query that was not used before (`?stall=` and a number), so the browser cannot answer from its cache, plays from `S` for up to 60 s (or until the tester ends it) and measures every wait it sees. "Skip" leaves the row "not measured" | The app has no server of its own to slow a file down, and a tool of the test browser does not exist in the others. The file is about 440 kB and has long finished loading when the main run ends, so only a fresh load can stall. A static host ignores the query. A row that stays "not measured" goes to the owner (FR-027) |
 | UI text (FR-030) | New keys under `player.*` and `timingCheck.*` in `apps/web/src/locales/en.json` | `.claude/rules/i18n.md` |
-| Older code in line with the rules | T001 (`clock.ts`, `timeline.ts`, `fit.ts`, `canvas.ts`) and T002 (`StoryPlayer.tsx`, `snapshot.ts`, one helper for a story's archival asset ids in `story-schema`, and in `story.ts`, which gets that helper, the run of `if`s in `ruleOf` as a lookup object) | `.claude/rules/code-conventions.md` and the roadmap's process backlog: each file this feature changes is brought in line by a task of its own first |
+| Older code in line with the rules | T001 (`clock.ts`, `timeline.ts`, `fit.ts`, `canvas.ts`) and T002 (`StoryPlayer.tsx`, `snapshot.ts`, one helper for a story's archival asset ids in `story-schema`, and in `story.ts`, which gets that helper, the run of `if`s in `ruleOf` as a lookup object) and T002b, added by the owner's answer of 2026-12-01 (`StoryPlayer.tsx`: handlers above the effects; the playback logic in the hook `apps/web/src/ui/useStoryPlayer.ts`; where Skip and the keys of the progress bar seek to as pure functions in `apps/web/src/ui/player-seek.ts`, with unit tests) | `.claude/rules/code-conventions.md` and the roadmap's process backlog: each file this feature changes is brought in line by a task of its own first |
 
 ### Public API added to `story-runtime`
 
@@ -125,6 +125,7 @@ Hand-written lines; the sample JSON and the sound file are not counted.
 |---|---|---|---|
 | T001 `story-runtime` in line with the rules | 40 | 20 (changed) | 10 |
 | T002 the player in line with the rules | 40 | 30 | 6 |
+| T002b the player's logic in a hook | 60 (new lines; about 150 moved) | 60 | 4 |
 | T003 narration control | 90 | 330 | 4 |
 | T004 the player plays the narration | 90 | 260 | 9 |
 | T005 timing check | 260 | 240 | 12 |

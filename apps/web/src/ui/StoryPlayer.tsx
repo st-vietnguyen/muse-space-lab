@@ -7,7 +7,7 @@ import {
   overlayBox,
   stageSize,
 } from "@musespace/story-runtime";
-import { EffectType, sceneStartsMs, type Story, totalDurationMs } from "@musespace/story-schema";
+import { archivalAssetIds, sceneStartsMs, type Story, totalDurationMs } from "@musespace/story-schema";
 import { type ChangeEvent, type KeyboardEvent, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -41,13 +41,6 @@ const PLAY_PAUSE_KEYS = {
   [ClockStatus.Paused]: "player.play",
 } as const satisfies Record<ClockStatus, string>;
 
-function archivalIds(story: Story): string[] {
-  const ids = new Set<string>();
-  for (const scene of story.scenes)
-    if (scene.effect.type === EffectType.MemoryReveal) ids.add(scene.effect.params.assetId);
-  return [...ids];
-}
-
 function loadImage(url: string): Promise<Size> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -59,7 +52,7 @@ function loadImage(url: string): Promise<Size> {
 
 // One player for the Visitor page and, later, the story editor's preview (spec 004 FR-026): it knows a story,
 // its images and what to do on close, and nothing about the page that opens it.
-export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProps) {
+export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProps) => {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
@@ -74,7 +67,7 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
   const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.Loading);
   const [playback, setPlayback] = useState<ClockStatus>(ClockStatus.Playing);
   const [caption, setCaption] = useState<string | null>(null);
-  const ids = useMemo(() => archivalIds(story), [story]);
+  const ids = useMemo(() => archivalAssetIds(story), [story]);
 
   useEffect(() => {
     const dialog = dialogRef.current;
@@ -162,20 +155,20 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     };
   }, [status, story, artwork.width, artwork.height]);
 
-  function togglePlaying(): void {
+  const handleTogglePlaying = (): void => {
     if (clockRef.current) TOGGLE_ACTIONS[playback](clockRef.current);
     renderRef.current?.();
-  }
+  };
 
-  function skip(): void {
+  const handleSkip = (): void => {
     const clock = clockRef.current;
     if (!clock) return;
     const next = sceneStartsMs(story)[clock.read().sceneIndex + 1];
     clock.seek(next ?? totalDurationMs(story));
     renderRef.current?.();
-  }
+  };
 
-  function seekWithKey(event: KeyboardEvent<HTMLInputElement>): void {
+  const handleSeekKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     const clock = clockRef.current;
     if (!clock) return;
     const target: Record<string, () => number> = {
@@ -189,12 +182,12 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
     event.preventDefault();
     clock.seek(timeFor());
     renderRef.current?.();
-  }
+  };
 
-  function seekTo(event: ChangeEvent<HTMLInputElement>): void {
+  const handleSeekChange = (event: ChangeEvent<HTMLInputElement>): void => {
     clockRef.current?.seek(Number(event.currentTarget.value));
     renderRef.current?.();
-  }
+  };
 
   return (
     <dialog ref={dialogRef} className="story-player" aria-label={artwork.title} onClose={onClose}>
@@ -229,12 +222,12 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
       {caption ? <p className="story-caption">{caption}</p> : null}
       <div className="story-controls">
         {status === PlayerStatus.Ready ? (
-          <button ref={playPauseRef} type="button" onClick={togglePlaying}>
+          <button ref={playPauseRef} type="button" onClick={handleTogglePlaying}>
             {t(PLAY_PAUSE_KEYS[playback])}
           </button>
         ) : null}
         {status === PlayerStatus.Ready ? (
-          <button type="button" onClick={skip}>
+          <button type="button" onClick={handleSkip}>
             {t("player.skip")}
           </button>
         ) : null}
@@ -250,10 +243,10 @@ export function StoryPlayer({ story, artwork, assets, onClose }: StoryPlayerProp
           step="any"
           defaultValue={0}
           disabled={status !== PlayerStatus.Ready}
-          onChange={seekTo}
-          onKeyDown={seekWithKey}
+          onChange={handleSeekChange}
+          onKeyDown={handleSeekKeyDown}
         />
       </div>
     </dialog>
   );
-}
+};
