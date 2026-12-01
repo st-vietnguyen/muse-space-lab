@@ -4,3 +4,13 @@ packages:
 
 # Install only versions published at least 21 days ago (minutes); Dependabot's npm cooldown matches it.
 minimumReleaseAge: 30240
+
+# Advisories the dependency audit skips. Each entry says why, and when it goes.
+# GHSA-ghv9-86vm-4v8m: cross-spawn below 7.1.0, command injection on Windows; a dependency of eslint, which is a
+# dev dependency, so nothing shipped depends on it.
+# Its patched versions were published on 2026-11-28 and 2026-11-29, so minimumReleaseAge lets all of them in from
+# 2026-12-20.
+# Remove the entry then, together with the lockfile's update to cross-spawn 7.1 or later.
+auditConfig:
+  ignoreGhsas:
+    - GHSA-ghv9-86vm-4v8m
