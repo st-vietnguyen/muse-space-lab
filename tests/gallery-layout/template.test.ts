@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { findTemplate, type GalleryTemplate, type Slot } from "../../packages/gallery-layout/src/index.js";
+import { minimal } from "./rooms.js";
 
 // Spec 006 FR-001–FR-003, FR-010: the room `minimal` version 1 is fixed data, found by its id and version (AC-13).
 // The whole room written out: a change to the data fails here and has to become a new version (FR-003).
@@ -19,12 +20,6 @@ const MINIMAL_1 = {
     { id: "right-1", center: { x: 6, y: 1.6, z: 0 }, normal: { x: -1, y: 0, z: 0 }, maxWidth: 2.4, maxHeight: 1.8 },
   ],
 };
-
-function minimal(): GalleryTemplate {
-  const template = findTemplate("minimal", 1);
-  if (template === undefined) throw new Error("The room minimal@1 is missing");
-  return template;
-}
 
 // Every object reachable from a value, the value included.
 function objectsIn(value: unknown): object[] {

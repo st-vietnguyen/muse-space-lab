@@ -11,6 +11,9 @@
 | T002 tests | 1 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Nit not taken up (the reviewer calls keeping it fine): the five tests that the named parts of the data are frozen repeat what the test over every nested object checks; they stay for the clearer failure message. The `camera` object is covered (spec review, round 2). Staged blob: `template.test.ts` e648680 | implementer 59 905 · reviewer 58 255 |
 | T002 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | Should-fix, fixed: the package index re-exported by name, the neighbouring packages re-export whole modules (`export * from "./template.js"` now). Nit not taken up: the room's types are not `readonly`, so a write to the frozen data passes the typecheck and fails only when it runs; the types follow `plan.md`, and a test covers the run-time refusal | implementer 67 395 (continued) · reviewer 48 438 |
 | T002 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | implementer 68 588 (continued) · reviewer 50 773 (continued) |
+| T003 tests | 1 | CHANGES | 0 / 2 / 0 / 0 / 1 | All taken up. Should-fix: `minimal()` written a second time (one home, `tests/gallery-layout/rooms.ts`, also for `template.test.ts`); a deep-freeze helper written a third time in the repo's tests (one shared `tests/deep-freeze.ts`; the two older copies: "Outside this feature"). Nit: no artwork id named like an object property (rows added) | implementer 68 223 · reviewer 59 326 |
+| T003 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. Staged blobs: `layout.test.ts` a07832d, `rooms.ts` 17ccd00, `tests/deep-freeze.ts` e3b4882, `template.test.ts` fa94809 | implementer 82 537 (continued) · reviewer 66 405 (continued) |
+| T003 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Nit not taken up in the code (see "Known limits"): a hung artwork's `center` and `normal` are the room's own objects, not copies. Every line and branch of the package's files runs | implementer 91 328 (continued) · reviewer 38 470 |
 
 ## State (2026-12-01)
 
@@ -40,8 +43,11 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
 ## Deviations
 
 - **T002, implementation details** (`plan.md` did not fix them): the room's data file `templates/minimal-1.ts` holds plain data, and `template.ts` freezes every room of its list at every depth once, so a later room is frozen the same way. The colours the plan left to the data file: walls `#e9e5de`, floor `#9a8470`, ceiling `#f4f2ee`; light sky `#fffbf2`, ground `#8c7f70`, intensity 2. The lockfile gains the workspace entry `packages/gallery-layout` and nothing from the registry.
+- **T003, implementation details:** `hangArtworks` checks each entry against the room and the entries before it, in this order: unknown slot, slot taken, artwork twice, image size; the first refusal in the list's order is the result. An image side must be a finite number above 0. The refusal's two fields have a name inside the module (`LayoutRefusal`); the returned shape is the plan's.
 
 ## Known limits
+
+- **T003, nit of the code review, not taken up:** a hung artwork shares its `center` and `normal` with the room's slot (the same objects). For a room from `findTemplate` they are frozen, so nothing can change them. A caller that builds a room of its own and writes to a hung artwork's points would change that room; no code does.
 
 - **Spec review, round 2, nits left as they are** (nothing changes after the last round). For the tasks that reach them:
   - FR-020, "without a jump" after a resize during a move: with the planned rig the camera shifts, in the frame of a sudden resize, by the eased share of the change of the goal. T008 tests that the move goes on and ends at the pose for the new shape, not the size of that shift. If the tests review of T008 asks for it, the wording of FR-020 or a limit is settled there.
@@ -57,6 +63,8 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
 - **Clean-up code** (disposing textures when the canvas is removed, `.claude/rules/react.md`) runs when the 3D view leaves the page. In this feature that happens only when a gallery image fails after others loaded; a review reads it instead.
 
 ## Outside this feature
+
+- Two older tests have their own deep-freeze helper: `deepFreeze` in `tests/story-schema/migrate.test.ts` and an inline `freeze` in `tests/story-runtime/timeline.test.ts`. Since T003 there is a shared one, `tests/deep-freeze.ts`; the two older copies move to it in the task that next changes those files.
 
 Older code in `apps/web/src/visitor-experience/ExhibitionPage.tsx` that differs from `.claude/rules/` and that T001 does not cover (T001, implementer and code review); for the roadmap's process backlog at the retro:
 

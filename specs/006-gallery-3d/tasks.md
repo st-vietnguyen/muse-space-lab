@@ -24,7 +24,7 @@ The first commit on branch `006-gallery-3d` holds `spec.md`, `plan.md`, this fil
   Files: `packages/gallery-layout/package.json`, `packages/gallery-layout/src/index.ts`, `packages/gallery-layout/src/template.ts`, `packages/gallery-layout/src/templates/minimal-1.ts`, `pnpm-lock.yaml`, `tests/gallery-layout/template.test.ts`
   FR-001, FR-002, FR-003, FR-010 · AC-13
 
-- [ ] **T003** `logic` Hanging artworks: `hangArtworks` and `LayoutFault`.
+- [x] **T003** `logic` Hanging artworks: `hangArtworks` and `LayoutFault`.
   Tests (`tests/gallery-layout/layout.test.ts`, on `minimal@1` and on a small room written in the test with slots of other sizes):
   - Image shapes 1600 × 1000, 1000 × 1400, 1200 × 1200, 3000 × 300 and 300 × 3000 in a slot of 2.4 × 1.8: the hung width and height (2.4 × 1.5; 1.2857… × 1.8; 1.8 × 1.8; 2.4 × 0.24; 0.18 × 1.8) keep width ÷ height to 1e-9, one side equals the slot's limit and the other is at most its limit (SC-001).
   - A small image (16 × 10) is enlarged to the same hung size as 1600 × 1000.
@@ -35,7 +35,9 @@ The first commit on branch `006-gallery-3d` holds `spec.md`, `plan.md`, this fil
   - Ways around "one artwork per slot" (SC-002): for every pair of entries naming one slot, in lists of 2 to 5 entries built in the test, the result is a refusal; no accepted result has two artworks with the same slot id.
   - A list with two faults reports the one that comes first in the list.
   - The inputs are not changed, and frozen inputs are accepted.
-  Files: `packages/gallery-layout/src/layout.ts`, `packages/gallery-layout/src/enums/layout-fault.ts`, `packages/gallery-layout/src/enums/index.ts`, `packages/gallery-layout/src/index.ts`, `tests/gallery-layout/layout.test.ts`
+  - Artwork ids that are names of object properties (`constructor`, `__proto__`, `toString`): each used once they are hung; `constructor` used twice is refused with `ArtworkTwice`.
+  - Helpers have one home (tests review): `minimal()`, which `template.test.ts` had, moves to `tests/gallery-layout/rooms.ts` and is imported by both test files (in `template.test.ts` only that changes); the deep freeze of test inputs is `tests/deep-freeze.ts`.
+  Files: `packages/gallery-layout/src/layout.ts`, `packages/gallery-layout/src/enums/layout-fault.ts`, `packages/gallery-layout/src/enums/index.ts`, `packages/gallery-layout/src/index.ts`, `tests/gallery-layout/layout.test.ts`, `tests/gallery-layout/rooms.ts`, `tests/gallery-layout/template.test.ts`, `tests/deep-freeze.ts`
   FR-004, FR-005, FR-006, FR-010 · SC-001, SC-002 · AC-03 (the rule), AC-13
 
 - [ ] **T004** `logic` Camera poses and the visiting order: `artworkPose`, `overviewPose`, `visitOrder`, `neighbour`.
