@@ -6,6 +6,8 @@
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 5 / 0 / 1 / 2 | All taken up. Should-fix: the camera settings were outside the room's versioned data (now in the data, and the views of `minimal@1` are written out in a test of T004; FR-001 and FR-003 reworded); the projection helper planned twice (the browser helper uses the one of T004); the frame counter would have been copied (it moves to `tests/e2e/support.ts` in T007); the duplicate `assetIds` / `archivalIds` in `snapshot.ts` (005 takes it as its T002; "Decisions of the lead"); "For the reviewer" was empty (written, with every file that runs only in the browser). Question taken as confirmed without a trial: the side walls' artworks are a few pixels wide in the overview, so T007 checks them by the nearest colour and T008 exactly when they are viewed. Nits fixed: a resize during a move (FR-020, a test in T008); T001's tests step said | reviewer 106 980 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 2 | None open, none rejected. Two nits on the fixes, not put into the files after the last round (see "Known limits"): FR-020 says a move goes on "without a jump" after a resize, but the planned rig can shift the camera in the frame of a sudden resize and T008 checks only the end; the test of T002 that the data cannot be changed does not name the new `camera` object | reviewer 124 809 (same agent continued; the count includes round 1) |
+| T001 tests | — | no review | 0 / 0 / 0 / 0 / 0 | The task writes and changes no test file, so there was nothing to review. The implementer ran the pinning tests before the change (54 passed) and named, for each part of the page, the tests that would fail; checked by the lead: `git diff origin/main -- tests/` is empty | implementer 48 624 (tests and code in one run) |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Nit about older lines the task does not touch (`ExhibitionView` keeps its states and its loading effect instead of a hook): see "Outside this feature" | reviewer 32 842 |
 
 ## State (2026-12-01)
 
@@ -50,3 +52,9 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
 - **Clean-up code** (disposing textures when the canvas is removed, `.claude/rules/react.md`) runs when the 3D view leaves the page. In this feature that happens only when a gallery image fails after others loaded; a review reads it instead.
 
 ## Outside this feature
+
+Older code in `apps/web/src/visitor-experience/ExhibitionPage.tsx` that differs from `.claude/rules/` and that T001 does not cover (T001, implementer and code review); for the roadmap's process backlog at the retro:
+
+- `ExhibitionView` keeps two states, a `useMemo` and the loading effect in the component; `react.md` ("Hooks") would move the loading into a hook, for example `useSnapshot(slug)`.
+- The state `playing` holds an artwork's id; a name such as `playingArtworkId` would say so (`code-conventions.md`, "Names").
+- No browser test finds the loading text by its role `status`, and none checks the `lang` attribute of the page's heading.

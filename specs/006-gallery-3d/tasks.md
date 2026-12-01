@@ -6,7 +6,7 @@ The first commit on branch `006-gallery-3d` holds `spec.md`, `plan.md`, this fil
 
 ## Before the feature: older code brought in line
 
-- [ ] **T001** `logic` `ExhibitionPage.tsx` follows `.claude/rules/react.md`: `ExhibitionView` and `ExhibitionPage` become arrow functions assigned to a `const`, `ExhibitionView` gets a props type `ExhibitionViewProps` right above it, and the order inside the components is state and hooks, handlers, effects, the return. No behaviour changes.
+- [x] **T001** `logic` `ExhibitionPage.tsx` follows `.claude/rules/react.md`: `ExhibitionView` and `ExhibitionPage` become arrow functions assigned to a `const`, `ExhibitionView` gets a props type `ExhibitionViewProps` right above it, and the order inside the components is state and hooks, handlers, effects, the return. No behaviour changes.
   Tests: none is added, so the tests step of this task writes nothing: it only confirms, by running them before the change, that the tests named here pass and are the ones that pin the behaviour. The task is `logic` because it changes source code, and its code is reviewed. The behaviour is pinned by the merged browser tests, which must pass unchanged: every test of `tests/e2e/exhibition-page.spec.ts` (the page's states, the list, "Start Story", markup in titles, the request check) and the tests of `tests/e2e/story-player.spec.ts` that open and close the player from the page.
   Files: `apps/web/src/visitor-experience/ExhibitionPage.tsx`
   No FR (roadmap "Process backlog"; `.claude/rules/code-conventions.md`, "older code is brought in line by a task of its own")

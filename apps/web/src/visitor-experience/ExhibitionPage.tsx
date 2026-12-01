@@ -37,7 +37,11 @@ async function loadSnapshot(slug: string, signal: AbortSignal): Promise<State> {
   }
 }
 
-function ExhibitionView({ slug }: { slug: string }) {
+type ExhibitionViewProps = {
+  slug: string;
+};
+
+const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
   const [state, setState] = useState<State>({ kind: LoadKind.Loading });
   const [playing, setPlaying] = useState<string | null>(null);
@@ -84,9 +88,9 @@ function ExhibitionView({ slug }: { slug: string }) {
       ) : null}
     </>
   );
-}
+};
 
-export function ExhibitionPage() {
+export const ExhibitionPage = () => {
   const { t } = useTranslation();
   const route = slugFromPath(location.pathname);
   return (
@@ -94,4 +98,4 @@ export function ExhibitionPage() {
       {route.kind === RouteKind.Exhibition ? <ExhibitionView slug={route.slug} /> : <p>{t(ROUTE_KEYS[route.kind])}</p>}
     </main>
   );
-}
+};
