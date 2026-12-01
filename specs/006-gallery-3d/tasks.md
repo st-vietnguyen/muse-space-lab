@@ -72,7 +72,7 @@ The first commit on branch `006-gallery-3d` holds `spec.md`, `plan.md`, this fil
 
 ## US2 — Move between artworks: the move
 
-- [ ] **T006** `logic` The pose during a camera move: the new package `gallery-engine` with `poseDuring` and `MOVE_MS`.
+- [x] **T006** `logic` The pose during a camera move: the new package `gallery-engine` with `poseDuring` and `MOVE_MS`.
   Tests (`tests/gallery-engine/camera-move.test.ts`, importing `packages/gallery-engine/src/camera-move.js`):
   - `MOVE_MS` is 1200.
   - At 0 ms the pose equals the start pose and at 1200 ms the goal pose, value for value (`toEqual`, not "close to"), also for coordinates such as 5.999999999999999 and 6 whose difference is one rounding step.

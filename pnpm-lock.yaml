@@ -87,6 +87,12 @@ importers:
 
   packages/contracts: {}
 
+  packages/gallery-engine:
+    dependencies:
+      '@musespace/gallery-layout':
+        specifier: workspace:*
+        version: link:../gallery-layout
+
   packages/gallery-layout: {}
 
   packages/story-runtime:

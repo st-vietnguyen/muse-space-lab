@@ -21,6 +21,9 @@
 | T005 tests | 1 | CHANGES | 0 / 2 / 0 / 0 / 2 | Should-fix, both taken up: the two tests of an unknown field in `template` and in a gallery image passed already, because today's check refuses those keys themselves (each now first shows the draft is accepted without the extra field); one-letter names in the added lines. Nit taken up: `slotId` compared twice in one test. Nit not taken up in the code (see "Deviations"): the helper that returns the sample casts it to its type. The reviewer went through every changed line of the merged tests of 004: only test data and types gained fields, no expectation, name or check changed | implementer 124 380 · reviewer 66 910 |
 | T005 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The one-letter parameter of the one-line callbacks in the added table stays: the rule's own exception, and the merged table of the same shape is written that way. The lead ran the file again: 83 of 133 fail, the two unknown-field tests among them, on the missing behaviour. Staged blobs: `snapshot.test.ts` 5d78a46, `exhibition-page.spec.ts` 4c325ec, `support.ts` fe8b725 | implementer 132 428 (continued) · reviewer 73 829 (continued) |
 | T005 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Nit taken up, wording only, checked by the lead: `plan.md` said "no two drawings share a colour" where the gallery drawings are meant (it says so now; "Deviations"). The reviewer read the five drawings (shapes and gradients only, no script and no outside reference), named the test that fails for four key lines of the check, and found every line and branch of `snapshot.ts` run | implementer 155 225 (continued) · reviewer 59 079 |
+| T006 tests | 1 | PASS | 0 / 0 / 0 / 1 / 1 | Question, answered in `plan.md` (checked by the lead, wording only): the test at 600 ms asks for exactly halfway, as `tasks.md` does, which a cosine curve misses by one rounding step although the plan's "an ease-in-out curve" allowed it; the plan now names smoothstep, a polynomial that is exact there. Nit taken up: a test of the first millisecond of a new move was not on the task's list and passes for a steady move too (dropped; round 2). The reviewer recomputed every exact comparison with the plan's formula: all can be met | implementer 74 897 · reviewer 38 038 |
+| T006 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. 35 tests; the file fails only on the missing module. Staged blob: `camera-move.test.ts` 662e447 | implementer 78 333 (continued) · reviewer 45 291 (continued) |
+| T006 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None. The reviewer found the package's one import (types of `gallery-layout`), no helper of the repo written again, every line and branch of `camera-move.ts` run, and named the test that fails for four key lines | implementer 90 347 (continued) · reviewer 44 579 |
 
 ## State (2026-12-01)
 
@@ -47,6 +50,8 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
 
 - **2026-12-01, new packages (asked in the lead's session, after spec, plan and tasks were drafted and before the spec review).** Asked: "Feature 006 (phòng 3D, issue #19) cần 3 package mới trong packages/gallery-engine, đều là bản mới nhất và đã phát hành hơn 21 ngày: three 0.187.0 (2026-10-30, MIT), @react-three/fiber 9.8.2 (2026-10-14, MIT; peer react >=19 <19.4) và @types/three 0.187.0 (2026-10-30, MIT, dev). Three.js và React Three Fiber đã có trong HLD §11. Bạn duyệt không?" The options: "Duyệt cả 3 (Recommended)" (with the note that the lockfile gains 19 packages, among them zustand 5.1.0, its-fine, suspend-react, react-use-measure, use-sync-external-store, @babel/runtime and buffer, that install, typecheck, lint and `audit --prod` were clean in the trial, and that the built script grows from 145 kB to 391 kB gzipped), "Không dùng React Three Fiber" (plain Three.js, a change to HLD §11) and "Chưa duyệt". The owner chose **"Duyệt cả 3 (Recommended)"** ("approve all 3").
 
+- **2026-12-01, the PR description (said by the owner in the lead's session, after PR #51).** "từ này về sau phần Self-review đừng ghi vào PR, giữ PR ngắn gọn, chỉ tập trung vào feature hoặc issue". So this feature's PR gets no "Self-review" section and no "Review log" table, and no review round is counted in it; the description stays short and about the feature. The review log stays in these notes. `.github/pull_request_template.md` and the skills `open-pr` and `review-round` still ask for the section; bringing them in line is a process change (proposed to the owner for the retro).
+
 ## Deviations
 
 - **T002, implementation details** (`plan.md` did not fix them): the room's data file `templates/minimal-1.ts` holds plain data, and `template.ts` freezes every room of its list at every depth once, so a later room is frozen the same way. The colours the plan left to the data file: walls `#e9e5de`, floor `#9a8470`, ceiling `#f4f2ee`; light sky `#fffbf2`, ground `#8c7f70`, intensity 2. The lockfile gains the workspace entry `packages/gallery-layout` and nothing from the registry.
@@ -58,6 +63,7 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
   - The layout is checked with the gallery images' sizes; they have the story-size images' proportions (half of each side: 800 × 500, 500 × 700, 600 × 600).
   - The gallery drawings' colours, border and middle: the chair `#6b3f2a` and `#c0392b`, the harbour `#1f3a5f` and `#f2a541`, the pears `#2e5e3a` and `#e3c84b`. None is the wall's, the floor's or the ceiling's, and no two gallery drawings share one. `plan.md`'s "no two drawings share a colour" is about the gallery drawings, the ones the room draws and the browser tests read; the two new story-size drawings are small scenes that reuse colours of their own gallery drawing (the pears also one of the chair's story drawing).
   - The lockfile gains the workspace link `apps/web` → `packages/gallery-layout` and nothing from the registry.
+- **T006, implementation details:** the curve of a camera move is smoothstep, `e = t² × (3 − 2t)` (`plan.md` said "an ease-in-out curve"; named after the tests review, because the halfway point must be exact and a cosine curve misses it by one rounding step). A time that is not a number counts as the end of the move. The package `gallery-engine` starts with one dependency, the workspace package `gallery-layout` (for the types `Pose` and `Point3`); the three registry packages the owner approved come with T007, the first task that imports them (`tasks.md`). The lockfile gains that workspace link and nothing from the registry.
 
 ## Known limits
 
@@ -76,9 +82,9 @@ Taken while drafting (2026-12-01). Each is also an "Assumption" in `spec.md`, so
   - `apps/web/src/visitor-experience/GalleryView.tsx` and `ExhibitionPage.tsx`: `gallery.spec.ts`, `gallery-no-webgl.spec.ts`, `exhibition-page.spec.ts`.
 - **Clean-up code** (disposing textures when the canvas is removed, `.claude/rules/react.md`) runs when the 3D view leaves the page. In this feature that happens only when a gallery image fails after others loaded; a review reads it instead.
 
-## State (2026-12-01, after T005)
+## State (2026-12-01, after T006)
 
-T001 to T005 are committed and pushed: `gallery-layout` is complete, and the snapshot names its room and each artwork's slot and gallery image. Next: T006 (the pose during a camera move, the new package `gallery-engine`).
+T001 to T006 are committed and pushed: `gallery-layout` is complete, the snapshot names its room and each artwork's slot and gallery image, and `gallery-engine` has the calculation of a camera move. Next: T007 (the 3D view, part 1; it adds the three approved packages and runs browser tests).
 
 ## Outside this feature
 
