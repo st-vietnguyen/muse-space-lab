@@ -1,0 +1,113 @@
+import type { Story } from "@musespace/story-schema";
+
+import type { Reading, StoryClock } from "./clock.js";
+import { ClockStatus, NarrationReportType } from "./enums/index.js";
+
+// The part of the browser's sound element the narration control uses; `HTMLAudioElement` fits it. `currentTime` is in
+// seconds.
+export type NarrationElement = {
+  currentTime: number;
+  readonly paused: boolean;
+  readonly ended: boolean;
+  play(): Promise<void>;
+  pause(): void;
+  addEventListener(type: string, listener: () => void): void;
+  removeEventListener(type: string, listener: () => void): void;
+};
+
+export type StoryPlayback = {
+  /** The clock's reading; also starts or silences the narration as the reading asks. */
+  read(): Reading;
+  play(): void;
+  pause(): void;
+  seek(timeMs: number): void;
+  restart(): void;
+  /** Silences the narration and stops listening to it; the clock is the caller's and stays as it is. */
+  dispose(): void;
+};
+
+// The name of the rejection a browser gives when it refuses to start sound without a user action.
+const REFUSED_START_ERROR = "NotAllowedError";
+
+// Whether the narration may sound while the clock has this status.
+const IS_AUDIBLE_STATUS = {
+  [ClockStatus.Paused]: false,
+  [ClockStatus.Playing]: true,
+  [ClockStatus.Buffering]: true,
+  [ClockStatus.Finished]: false,
+} as const satisfies Record<ClockStatus, boolean>;
+
+// Spec 005 FR-001 to FR-008, FR-010: keeps a sound element in line with the story clock (HLD 6.5). The element's
+// events go to the clock as reports; every reading and every command starts the element when the reading wants the
+// narration and it is paused, and pauses it when the reading does not. Nothing is scheduled (CLAUDE.md §3 rule 8).
+// Without narration, or without an element, the commands and readings are the clock's and no element is touched.
+export function createStoryPlayback(
+  story: Story,
+  clock: StoryClock,
+  narration: NarrationElement | null,
+): StoryPlayback {
+  if (!story.narration || !narration) {
+    return {
+      read: () => clock.read(),
+      play: () => clock.play(),
+      pause: () => clock.pause(),
+      seek: (timeMs) => clock.seek(timeMs),
+      restart: () => clock.restart(),
+      dispose: () => undefined,
+    };
+  }
+
+  const element = narration;
+  const reportPosition =
+    (type: NarrationReportType.Playing | NarrationReportType.Seeked | NarrationReportType.TimeUpdate) => () =>
+      clock.report({ type, positionMs: element.currentTime * 1_000 });
+  const listeners: [NarrationReportType, () => void][] = [
+    [NarrationReportType.Playing, reportPosition(NarrationReportType.Playing)],
+    [NarrationReportType.Seeked, reportPosition(NarrationReportType.Seeked)],
+    [NarrationReportType.TimeUpdate, reportPosition(NarrationReportType.TimeUpdate)],
+    [NarrationReportType.Waiting, () => clock.report({ type: NarrationReportType.Waiting })],
+  ];
+  listeners.forEach(([type, listener]) => element.addEventListener(type, listener));
+
+  const handleRefusedStart = (error: unknown): void => {
+    if (error instanceof Error && error.name === REFUSED_START_ERROR) clock.pause();
+  };
+
+  // The one rule: the narration sounds inside the span while the story plays or waits for it, until its file ended.
+  const follow = (reading: Reading): Reading => {
+    const { narrationMs } = reading;
+    const isWanted = narrationMs !== undefined && IS_AUDIBLE_STATUS[reading.status] && !element.ended;
+    if (isWanted && element.paused) {
+      element.currentTime = narrationMs / 1_000;
+      element.play().catch(handleRefusedStart);
+    } else if (!isWanted && !element.paused) element.pause();
+    return reading;
+  };
+
+  const command = (action: () => void): void => {
+    action();
+    follow(clock.read());
+  };
+
+  return {
+    read: () => follow(clock.read()),
+    play: () => command(() => clock.play()),
+    pause: () => command(() => clock.pause()),
+    seek: (timeMs) =>
+      command(() => {
+        clock.seek(timeMs);
+        const { narrationMs } = clock.read();
+        if (narrationMs !== undefined) element.currentTime = narrationMs / 1_000;
+      }),
+    // The element goes back to the start of its file, which also ends `ended`, so the narration sounds again at S.
+    restart: () =>
+      command(() => {
+        clock.restart();
+        element.currentTime = 0;
+      }),
+    dispose: () => {
+      listeners.forEach(([type, listener]) => element.removeEventListener(type, listener));
+      element.pause();
+    },
+  };
+}

@@ -36,7 +36,7 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
 
 ## US1 — Hear the story
 
-- [ ] **T003** `logic` Narration control: `createStoryPlayback` in `story-runtime`.
+- [x] **T003** `logic` Narration control: `createStoryPlayback` in `story-runtime`.
   Tests (`tests/story-runtime/playback.test.ts`, with a simulated sound element in `tests/story-runtime/simulated-audio.ts` that runs on the same simulated time as the clock; stories from `tests/story-runtime/stories.ts`: `referenceTiming` (`S` 5 000, `D` 55 000), `withoutNarration`, `narrationFromZero`, `narrationToEnd`):
   - Lead-in: after `play()` and readings up to 4 999 ms the element was never played and is paused.
   - Start at `S`: the first reading at or after 5 000 ms sets the element's position to the reading's narration position and plays it, once; further readings do not call `play()` again.

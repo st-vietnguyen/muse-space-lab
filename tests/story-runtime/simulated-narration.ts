@@ -1,4 +1,49 @@
+import { clamp } from "../../packages/story-runtime/src/clamp.js";
 import { type NarrationReport, NarrationReportType } from "../../packages/story-runtime/src/index.js";
+
+// How a simulated narration keeps its position against a time source: it runs on that source while running and
+// holds still otherwise, always within 0 to `lengthMs`. Shared by the simulated narration below and the simulated
+// sound element of `simulated-audio.ts`.
+export type SimulatedPosition = {
+  /** The position now, 0 to `lengthMs`. */
+  current(): number;
+  isRunning(): boolean;
+  /** Runs on from the position now. */
+  run(): void;
+  /** Holds at the position now. */
+  hold(): void;
+  /** Jumps to `positionMs`, limited to 0 to `lengthMs`; running or holding stays as it was. */
+  moveTo(positionMs: number): void;
+};
+
+export function createSimulatedPosition(now: () => number, lengthMs: number): SimulatedPosition {
+  let base = 0;
+  let anchorSource = 0;
+  let isRunning = false;
+
+  const current = (): number => clamp(isRunning ? base + (now() - anchorSource) : base, 0, lengthMs);
+  const freeze = (): void => {
+    base = current();
+    anchorSource = now();
+  };
+
+  return {
+    current,
+    isRunning: () => isRunning,
+    run() {
+      freeze();
+      isRunning = true;
+    },
+    hold() {
+      freeze();
+      isRunning = false;
+    },
+    moveTo(positionMs) {
+      base = clamp(positionMs, 0, lengthMs);
+      anchorSource = now();
+    },
+  };
+}
 
 // A simulated narration for the clock tests (spec 003b, US2): it keeps its own position against the same time
 // source as the clock and sends the matching reports. No audio, no timer, no waiting: time is a variable the test sets.
@@ -20,44 +65,27 @@ export function createSimulatedNarration(
   now: () => number,
   durationMs: number,
 ): SimulatedNarration {
-  let base = 0;
-  let anchorSource = 0;
-  let playing = false;
-
-  const position = (): number => {
-    const raw = playing ? base + (now() - anchorSource) : base;
-    return Math.min(Math.max(raw, 0), durationMs);
-  };
-  const freeze = (): void => {
-    base = position();
-    anchorSource = now();
-  };
+  const position = createSimulatedPosition(now, durationMs);
 
   return {
-    position,
+    position: position.current,
     start() {
-      freeze();
-      playing = true;
-      clock.report({ type: NarrationReportType.Playing, positionMs: base });
+      position.run();
+      clock.report({ type: NarrationReportType.Playing, positionMs: position.current() });
     },
     wait() {
-      freeze();
-      playing = false;
+      position.hold();
       clock.report({ type: NarrationReportType.Waiting });
     },
     update() {
-      if (!playing) return;
-      const p = position();
-      if (p >= durationMs) {
-        freeze();
-        playing = false;
-      }
-      clock.report({ type: NarrationReportType.TimeUpdate, positionMs: p });
+      if (!position.isRunning()) return;
+      const positionMs = position.current();
+      if (positionMs >= durationMs) position.hold();
+      clock.report({ type: NarrationReportType.TimeUpdate, positionMs });
     },
     seekTo(positionMs, offByMs = 0) {
-      base = Math.min(Math.max(positionMs + offByMs, 0), durationMs);
-      anchorSource = now();
-      clock.report({ type: NarrationReportType.Seeked, positionMs: base });
+      position.moveTo(positionMs + offByMs);
+      clock.report({ type: NarrationReportType.Seeked, positionMs: position.current() });
     },
   };
 }
