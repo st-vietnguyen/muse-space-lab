@@ -1,5 +1,7 @@
 import { sceneStartsMs, type Story, totalDurationMs } from "@musespace/story-schema";
 
+import { clamp } from "./clamp.js";
+
 export type Position = {
   timeMs: number;
   sceneIndex: number;
@@ -12,7 +14,7 @@ export type Position = {
 // The story must be one that `parseStory` accepted: this function does not validate it.
 export function positionAt(story: Story, timeMs: number): Position {
   const length = totalDurationMs(story);
-  const timeInStory = Math.min(Math.max(timeMs, 0), length);
+  const timeInStory = clamp(timeMs, 0, length);
   const starts = sceneStartsMs(story);
   // The last scene that has started: a boundary belongs to the scene starting there, the end to the last scene.
   const sceneIndex = starts.findLastIndex((start) => start <= timeInStory);

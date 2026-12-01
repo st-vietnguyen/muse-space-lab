@@ -1,4 +1,4 @@
-import type { NarrationReport } from "../../packages/story-runtime/src/index.js";
+import { type NarrationReport, NarrationReportType } from "../../packages/story-runtime/src/index.js";
 
 // A simulated narration for the clock tests (spec 003b, US2): it keeps its own position against the same time
 // source as the clock and sends the matching reports. No audio, no timer, no waiting: time is a variable the test sets.
@@ -38,12 +38,12 @@ export function createSimulatedNarration(
     start() {
       freeze();
       playing = true;
-      clock.report({ type: "playing", positionMs: base });
+      clock.report({ type: NarrationReportType.Playing, positionMs: base });
     },
     wait() {
       freeze();
       playing = false;
-      clock.report({ type: "waiting" });
+      clock.report({ type: NarrationReportType.Waiting });
     },
     update() {
       if (!playing) return;
@@ -52,12 +52,12 @@ export function createSimulatedNarration(
         freeze();
         playing = false;
       }
-      clock.report({ type: "timeupdate", positionMs: p });
+      clock.report({ type: NarrationReportType.TimeUpdate, positionMs: p });
     },
     seekTo(positionMs, offByMs = 0) {
       base = Math.min(Math.max(positionMs + offByMs, 0), durationMs);
       anchorSource = now();
-      clock.report({ type: "seeked", positionMs: base });
+      clock.report({ type: NarrationReportType.Seeked, positionMs: base });
     },
   };
 }

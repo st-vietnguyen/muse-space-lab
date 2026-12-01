@@ -1,4 +1,4 @@
-import { EffectType, sceneStartsMs, type Story } from "@musespace/story-schema";
+import { type Effect, EffectType, sceneStartsMs, type Story } from "@musespace/story-schema";
 import { gsap } from "gsap";
 
 import type { Overlay, Rect } from "./fit.js";
@@ -11,6 +11,18 @@ const WHOLE: Rect = { x: 0, y: 0, width: 1, height: 1 };
 const VIEW_EASE = "power2.inOut";
 const LONG_FADE_MS = 1_500;
 const SHORT_SCENE_MS = 6_000;
+
+// The view a scene ends on, given the view it starts from.
+function endViewOf(effect: Effect, startView: Rect): Rect {
+  switch (effect.type) {
+    case EffectType.CinematicFocus:
+      return effect.params.region;
+    case EffectType.FinalReveal:
+      return WHOLE;
+    case EffectType.MemoryReveal:
+      return startView;
+  }
+}
 
 // Spec 004 FR-007–FR-012, FR-015, FR-016: what the picture shows at a story time (HLD §6.5).
 // One paused GSAP timeline over a plain object, seeked to the time; the frame depends only on the story and the time.
@@ -25,12 +37,7 @@ export function createStoryCanvas(story: Story): StoryCanvas {
     const at = starts[index]! / 1000;
     const duration = scene.durationMs / 1000;
     const effect = scene.effect;
-    const end: Rect =
-      effect.type === EffectType.CinematicFocus
-        ? effect.params.region
-        : effect.type === EffectType.FinalReveal
-          ? WHOLE
-          : view;
+    const end = endViewOf(effect, view);
     const viewTween = {
       ...end,
       duration,

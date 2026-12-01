@@ -1,5 +1,7 @@
 import { RevealPlacement } from "@musespace/story-schema";
 
+import { clamp } from "./clamp.js";
+
 // Pure layout of the artwork and the archival image in a window (spec 004 FR-010, FR-013).
 export type Rect = { x: number; y: number; width: number; height: number };
 export type Size = { width: number; height: number };
@@ -13,7 +15,6 @@ const OVER_FILL = 0.7;
 const BESIDE_FILL = 0.9;
 
 const hasArea = (size: Size): boolean => size.width > 0 && size.height > 0;
-const clamp = (value: number, low: number, high: number): number => Math.min(Math.max(value, low), high);
 
 // Offset of the scaled artwork along one axis: centred view, then cover the stage, then the margin.
 function offsetOn(stage: number, artwork: number, start: number, length: number): number {

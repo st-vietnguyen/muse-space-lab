@@ -6,6 +6,8 @@
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 7 / 1 / 0 / 5 | All taken up. Needs-owner: a Memory Reveal in Reduced Motion differs from the literal "final view" of the issue and HLD §6.7 → answered by the owner ("Owner's answers"), FR-019 stands, HLD §6.7 gets one addition in T007. Should-fix: a tab in the background (no frames) would never start the narration (edge case reworded: it starts at the first frame after the return; tests in T003); a refused start passed the go/no-go (it now fails the start row, FR-024); the stall row could never be measured with a file already loaded (a step of its own that loads the file afresh, FR-025); `ruleOf` in `story.ts` not brought in line (added to T002); a second way to match routes (kept, with the reason in `plan.md`: back to the reviewer in round 2); the crossfade against 004 FR-007 and FR-012 (the exception named in FR-020, the edge case and a test for two Memory Reveals in a row); no test for a file that fails during the story (added to T004). Nits fixed: the status role, T002's wording on the narration's asset, `simulated-audio.ts` shares the position keeping of `simulated-narration.ts`, the sound's description, unmute at volume 0. Also, from the review of 006: the frame counter moves to `tests/e2e/support.ts` (T004) | reviewer 95 957 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 2 | None open. The reviewer accepted the kept finding (the timing check's address is matched outside `route.ts`) with the reason now in `plan.md`. Two nits on the fixes, not put into the files after the last round (see "Known limits"): SC-005 says the browser tests of 004 pass "unchanged" although T004 moves the frame counter out of `story-player.spec.ts`; both features move that helper, so the second to merge gets a conflict in two test files | reviewer 114 292 (same agent continued; the count includes round 1) |
+| T001 tests | 1 | PASS | 0 / 0 / 0 / 0 / 2 | None open. No test added; in two merged test files the report types became enum members, and the reviewer compared them with the merged ones: no expectation, name or other line changed, and every part the code will touch has a pinning test. Nits: `tasks.md` named `narration-position.test.ts` as changed, but it sends no report (see "Deviations"); an inline clamp in `simulated-narration.ts` (for T003, which reworks that helper). Staged blobs: `narration.test.ts` 3cec381, `simulated-narration.ts` 46fa44f | implementer 65 327 · reviewer 58 307 |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None. Every changed file of `story-runtime` has all its lines and branches run; the reviewer named the pinning test for three key lines | implementer 78 942 (continued) · reviewer 50 092 |
 
 ## State (2026-12-01)
 
@@ -50,6 +52,10 @@ The file is binary, so a review cannot read it. What can be checked: its size, t
 (After T005: the owner's results per browser, and the decision.)
 
 ## Deviations
+
+- **T001, a file that needed no change:** `tasks.md` listed `tests/story-runtime/narration-position.test.ts` among the test files in which a report type is written as a string. It sends no report (it only calls `narrationMsAt`) and stays as merged; `tasks.md` is corrected in the task's commit.
+- **T001, implementation detail:** the `switch` over the effect types in `canvas.ts` is a function of its own, `endViewOf(effect, startView)`, not code inside the loop; T007 builds `sceneEndViews` on it. The chained condition that gives the clock's status in `clock.ts` stays: it tests three different flags, not one value, so the rule on lookup objects does not apply.
+- **For T003:** `tests/story-runtime/simulated-narration.ts` limits a position with its own `Math.min(Math.max(…))` in two places. T003 takes its position keeping out into a function shared with the new sound element; that function uses the `clamp` of `story-runtime` (T001) if the package exports it, and otherwise one helper in the tests.
 
 ## Known limits
 
