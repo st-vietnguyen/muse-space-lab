@@ -13,7 +13,7 @@ import { sample, START } from "./support.js";
 
 // Shared by the browser tests of the 3D view (spec 006).
 
-export const GALLERY = { name: "3D gallery" };
+const GALLERY = { name: "3D gallery" };
 export const WHOLE_ROOM = "Viewing the whole room";
 export const LOADING_GALLERY = "Loading gallery…";
 export const GALLERY_FAILED = "The 3D gallery cannot be shown";
@@ -40,17 +40,22 @@ function rgbOf(hex: string): Rgb {
   return { red: (value >> 16) & 255, green: (value >> 8) & 255, blue: value & 255 };
 }
 
-// The two flat colours of each gallery drawing (apps/web/public/snapshots/media/*-gallery.svg): a band along the
-// four edges, a fifth of each side wide, and a block in the middle.
-export const DRAWING_COLOURS: Record<string, { border: Rgb; middle: Rgb }> = {
-  "the-chair-by-the-window": { border: rgbOf("#6b3f2a"), middle: rgbOf("#c0392b") },
-  "harbour-at-dawn": { border: rgbOf("#1f3a5f"), middle: rgbOf("#f2a541") },
-  "three-pears": { border: rgbOf("#2e5e3a"), middle: rgbOf("#e3c84b") },
+/** The flat colours of a gallery drawing. */
+export type DrawingColours = { border: Rgb; middle: Rgb; mark: Rgb };
+
+// The three flat colours of each gallery drawing (apps/web/public/snapshots/media/*-gallery.svg): a band along the
+// four edges, a fifth of each side wide; a block in the middle; and a mark over the band's top-left corner, a fifth of
+// the width wide and a fifth of the height high, which a mirrored or upside-down drawing shows in another corner.
+const DRAWING_COLOURS: Record<string, DrawingColours> = {
+  "the-chair-by-the-window": { border: rgbOf("#6b3f2a"), middle: rgbOf("#c0392b"), mark: rgbOf("#20c997") },
+  "harbour-at-dawn": { border: rgbOf("#1f3a5f"), middle: rgbOf("#f2a541"), mark: rgbOf("#9b59b6") },
+  "three-pears": { border: rgbOf("#2e5e3a"), middle: rgbOf("#e3c84b"), mark: rgbOf("#3b5bdb") },
 };
 
-export const ALL_DRAWING_COLOURS: Rgb[] = Object.values(DRAWING_COLOURS).flatMap(({ border, middle }) => [
+export const ALL_DRAWING_COLOURS: Rgb[] = Object.values(DRAWING_COLOURS).flatMap(({ border, middle, mark }) => [
   border,
   middle,
+  mark,
 ]);
 
 export function surfaceColours(): { wall: Rgb; floor: Rgb; ceiling: Rgb } {
@@ -64,7 +69,7 @@ export function everyColour(): Rgb[] {
   return [...ALL_DRAWING_COLOURS, wall, floor, ceiling];
 }
 
-export function colourOf(artworkId: string): { border: Rgb; middle: Rgb } {
+export function colourOf(artworkId: string): DrawingColours {
   const colours = DRAWING_COLOURS[artworkId];
   if (colours === undefined) throw new Error(`No drawing colours for ${artworkId}`);
   return colours;
@@ -150,9 +155,32 @@ export function screenPointOf({ box, pose }: CanvasView, point: Point3): ScreenP
 /** The box a hung artwork takes in the viewport. */
 export function screenRectOf(view: CanvasView, hung: HungArtwork): ScreenRect {
   const corners = artworkCorners(hung).map((corner) => screenPointOf(view, corner));
-  const lefts = corners.map(({ x }) => x);
-  const tops = corners.map(({ y }) => y);
-  return { left: Math.min(...lefts), right: Math.max(...lefts), top: Math.min(...tops), bottom: Math.max(...tops) };
+  const cornerXs = corners.map(({ x }) => x);
+  const cornerYs = corners.map(({ y }) => y);
+  return {
+    left: Math.min(...cornerXs),
+    right: Math.max(...cornerXs),
+    top: Math.min(...cornerYs),
+    bottom: Math.max(...cornerYs),
+  };
+}
+
+/**
+ * A share of a hung artwork's width from its left edge and of its height from its top edge, as a person facing it
+ * sees them.
+ */
+export type ArtworkShare = { across: number; down: number };
+
+/** The point of the room at a share of a hung artwork's width and height. */
+export function pointOnArtwork(hung: HungArtwork, { across, down }: ArtworkShare): Point3 {
+  // artworkCorners gives the bottom left, top left, bottom right and top right corner, as seen from the front.
+  const [bottomLeft, topLeft, , topRight] = artworkCorners(hung);
+  if (bottomLeft === undefined || topLeft === undefined || topRight === undefined) {
+    throw new Error("The artwork has no four corners");
+  }
+  const between = (axis: keyof Point3) =>
+    topLeft[axis] + (topRight[axis] - topLeft[axis]) * across + (bottomLeft[axis] - topLeft[axis]) * down;
+  return { x: between("x"), y: between("y"), z: between("z") };
 }
 
 /** The colours on screen at points of the viewport, read from a screenshot decoded in the page. */

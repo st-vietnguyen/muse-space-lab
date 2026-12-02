@@ -221,11 +221,16 @@ const CameraRig = ({ template, artworks, viewedArtworkId, onMovingChange, onStat
 
   // The room is shown once the camera has its first pose: React Three Fiber mounts the canvas's contents only after the
   // canvas has measured itself.
-  useEffect(() => onStatusChange(GalleryStatus.Ready), [onStatusChange]);
+  useEffect(() => {
+    onStatusChange(GalleryStatus.Ready);
+  }, [onStatusChange]);
 
   return null;
 };
 
+// `artworks` and the callbacks keep their identity from render to render. When `artworks` or `onStatusChange` changes,
+// the images load again and "Loading" is reported until they have; when another callback changes, the canvas renders
+// again and asks for a frame.
 type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
@@ -237,33 +242,40 @@ type GalleryCanvasProps = {
 
 // Spec 006 FR-013, FR-021, FR-022: draws the room and the artworks it is given, shows the view it is told to, reports
 // clicks on artworks and whether the camera moves, and draws only when something changes. It decides nothing about
-// the exhibition and has no text of its own: the page names it. Kept from the page's other renders, because a render
-// of the scene asks for a frame.
-export const GalleryCanvas = memo(
-  ({ template, artworks, viewedArtworkId, onSelect, onMovingChange, onStatusChange }: GalleryCanvasProps) => {
-    const textures = useGalleryTextures(artworks, onStatusChange);
+// the exhibition and has no text of its own: the page names it.
+const GalleryScene = ({
+  template,
+  artworks,
+  viewedArtworkId,
+  onSelect,
+  onMovingChange,
+  onStatusChange,
+}: GalleryCanvasProps) => {
+  const textures = useGalleryTextures(artworks, onStatusChange);
 
-    if (textures === null) return null;
-    return (
-      // Measured again only when its size changes: a scroll of the page would otherwise ask for frames.
-      <Canvas frameloop="demand" resize={{ scroll: false }} camera={{ fov: template.camera.verticalFovDegrees }}>
-        <CameraRig
-          template={template}
-          artworks={artworks}
-          viewedArtworkId={viewedArtworkId}
-          onMovingChange={onMovingChange}
-          onStatusChange={onStatusChange}
+  if (textures === null) return null;
+  return (
+    // Measured again only when its size changes: a scroll of the page would otherwise ask for frames.
+    <Canvas frameloop="demand" resize={{ scroll: false }} camera={{ fov: template.camera.verticalFovDegrees }}>
+      <CameraRig
+        template={template}
+        artworks={artworks}
+        viewedArtworkId={viewedArtworkId}
+        onMovingChange={onMovingChange}
+        onStatusChange={onStatusChange}
+      />
+      <Room template={template} />
+      {artworks.map((artwork) => (
+        <Artwork
+          key={artwork.artworkId}
+          artwork={artwork}
+          texture={textures.get(artwork.artworkId)}
+          onSelect={onSelect}
         />
-        <Room template={template} />
-        {artworks.map((artwork) => (
-          <Artwork
-            key={artwork.artworkId}
-            artwork={artwork}
-            texture={textures.get(artwork.artworkId)}
-            onSelect={onSelect}
-          />
-        ))}
-      </Canvas>
-    );
-  },
-);
+      ))}
+    </Canvas>
+  );
+};
+
+// Kept from the page's other renders, because a render of the scene asks for a frame.
+export const GalleryCanvas = memo(GalleryScene);

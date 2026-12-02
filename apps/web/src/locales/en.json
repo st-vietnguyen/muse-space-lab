@@ -7,14 +7,14 @@
     "startStory": "Start Story"
   },
   "gallery": {
-    "name": "3D gallery",
+    "regionLabel": "3D gallery",
     "loading": "Loading gallery…",
     "cannotBeShown": "The 3D gallery cannot be shown",
-    "wholeRoom": "Viewing the whole room",
-    "viewing": "Viewing {{title}}, artwork {{number}} of {{count}}",
+    "viewingWholeRoom": "Viewing the whole room",
+    "viewingArtwork": "Viewing {{title}}, artwork {{number}} of {{total}}",
     "previousArtwork": "Previous artwork",
     "nextArtwork": "Next artwork",
-    "showWholeRoom": "Whole room"
+    "wholeRoom": "Whole room"
   },
   "player": {
     "loading": "Loading story…",

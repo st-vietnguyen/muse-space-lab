@@ -1,7 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import { findTemplate, type GalleryTemplate, type Slot } from "../../packages/gallery-layout/src/index.js";
-import { minimal } from "./rooms.js";
+import { minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-001–FR-003, FR-010: the room `minimal` version 1 is fixed data, found by its id and version (AC-13).
 // The whole room written out: a change to the data fails here and has to become a new version (FR-003).
@@ -126,7 +126,7 @@ describe("the slots of minimal@1", () => {
   });
 
   describe.each(slotIds)("slot %s", (slotId) => {
-    const slot = template.slots.find((candidate) => candidate.id === slotId) as Slot;
+    const slot = slotOf(template, slotId);
 
     test("should face a direction of length 1", () => {
       const { x, y, z } = slot.normal;

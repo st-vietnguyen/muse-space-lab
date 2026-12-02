@@ -115,6 +115,19 @@ describe("hangArtworks: the hung size", () => {
     });
   });
 
+  // 1.8 / 50 × 50 and 2.4 / 37 × 37 round one step above the limit; the limiting side is the limit itself.
+  test("should hang an image of 1 × 50 in minimal@1 at a height of exactly 1.8", () => {
+    const artwork = hungOne(minimal(), "back-2", { width: 1, height: 50 });
+    expect(artwork.height).toBe(1.8);
+    expect(artwork.width).toBeLessThanOrEqual(2.4);
+  });
+
+  test("should hang an image of 37 × 1 in minimal@1 at a width of exactly 2.4", () => {
+    const artwork = hungOne(minimal(), "back-2", { width: 37, height: 1 });
+    expect(artwork.width).toBe(2.4);
+    expect(artwork.height).toBeLessThanOrEqual(1.8);
+  });
+
   test("should enlarge a small image (16 × 10) to the hung size of 1600 × 1000", () => {
     const small = hungOne(minimal(), "back-2", { width: 16, height: 10 });
     const large = hungOne(minimal(), "back-2", { width: 1600, height: 1000 });
@@ -308,6 +321,17 @@ describe("hangArtworks: refused lists", () => {
     ],
   ])("should report the first fault in the list's order: %s", (_, placements, fault) => {
     expect(hangArtworks(minimal(), placements)).toEqual({ ok: false, ...fault });
+  });
+
+  // The snapshot's list has no upper bound. A check of each entry against all entries before it does quadratic work
+  // and runs past the test's time limit on this list.
+  test("should refuse 200 000 placements on one slot with SlotTaken, naming the second", () => {
+    const placements = Array.from({ length: 200_000 }, (_, index) => placement(`artwork-${index}`, "back-2"));
+    expect(hangArtworks(minimal(), placements)).toEqual({
+      ok: false,
+      fault: LayoutFault.SlotTaken,
+      artworkId: "artwork-1",
+    });
   });
 });
 

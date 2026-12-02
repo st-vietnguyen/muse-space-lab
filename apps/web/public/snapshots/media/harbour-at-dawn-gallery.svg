@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 500 700" width="500" height="700">
-  <title>Harbour at Dawn, gallery image: a navy border around an orange field</title>
+  <title>Harbour at Dawn, gallery image: a navy border around an orange field, with a purple top-left corner</title>
   <rect width="500" height="700" fill="#1f3a5f"/>
   <rect x="100" y="140" width="300" height="420" fill="#f2a541"/>
+  <rect width="100" height="140" fill="#9b59b6"/>
 </svg>

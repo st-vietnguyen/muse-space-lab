@@ -5,6 +5,7 @@ import type { Point3 } from "../../packages/gallery-layout/src/index.js";
 import { minimal, slotOf } from "../gallery-layout/rooms.js";
 import {
   ALL_DRAWING_COLOURS,
+  type ArtworkShare,
   type BusyChange,
   busyChanges,
   canvasBoxOf,
@@ -32,6 +33,7 @@ import {
   overviewOf,
   pictureOf,
   picturesWhileBusy,
+  pointOnArtwork,
   PREVIOUS_ARTWORK,
   recordBusy,
   recordInputs,
@@ -52,11 +54,12 @@ import {
   collectRequests,
   countFrames,
   expectNoScriptRan,
+  expectOnlyOwnGets,
   frameCalls,
   holdBack,
   MARKUP,
-  originOf,
   sample,
+  SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
   START,
 } from "./support.js";
@@ -74,6 +77,11 @@ const EDGE_TOLERANCE_PX = 2;
 const [FIRST_ARTWORK, SECOND_ARTWORK, THIRD_ARTWORK] = VISIT_ORDER;
 // Where a viewed artwork's edge colour is checked: this share of its size inside each edge.
 const INSIDE_SHARE = 0.1;
+// The middle of a drawing's mark, over the top-left corner of its band (a fifth of each side), and the points where a
+// drawing mirrored left to right or turned upside down would show it; both show the band's colour when it is drawn right.
+const MARK_MIDDLE: ArtworkShare = { across: 0.1, down: 0.1 };
+const MIRRORED_MARK_MIDDLE: ArtworkShare = { across: 0.9, down: 0.1 };
+const FLIPPED_MARK_MIDDLE: ArtworkShare = { across: 0.1, down: 0.9 };
 // Where the wall is checked around a viewed artwork: this many pixels outside each edge, beyond the edge's tolerance.
 const OUTSIDE_PX = EDGE_TOLERANCE_PX + 2;
 // A change of view that reaches its goal sooner than this is a cut, not a smooth move.
@@ -125,7 +133,7 @@ async function expectOverview(page: Page): Promise<void> {
 /** Opens the sample and waits until the room is drawn in the overview. */
 async function openRoom(page: Page): Promise<void> {
   await page.goto("/e/sample-exhibition");
-  await expect(galleryOf(page).getByRole("status")).toHaveText(WHOLE_ROOM);
+  await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
   await expectOverview(page);
 }
 
@@ -135,38 +143,54 @@ async function expectNoFramesFor(page: Page, milliseconds: number): Promise<void
   expect(await frameCalls(page)).toBe(calls);
 }
 
+type ArtworkCheck = { view: CanvasView; artworkId: string; insideShare?: number };
+
 /**
- * Checks that a sample's artwork is drawn wholly where a view puts it, at its size: its middle colour at its projected
- * centre, its edge colour 10% inside each projected edge, each of its edges found on screen within 2 px of the
- * projected one, and the wall just outside each edge. Every sample artwork hangs on a wall with wall all around it, in
- * the overview and in the pose that faces it (at most 70% of the view, FR-007), so no outside point is floor or off
- * the canvas.
+ * Checks that a sample's artwork is drawn wholly where a view puts it, at its size and the right way round: its middle
+ * colour at its projected centre, its edge colour a share (10% unless given) of its size inside each projected edge,
+ * its mark at the projected middle of the mark and its edge colour at the points a mirrored or upside-down drawing
+ * would put the mark, each of its edges found on screen within 2 px of the projected one, and the wall just outside
+ * each edge. Every sample artwork hangs on a wall with wall all around it, in the overview and in the pose that faces
+ * it (at most 70% of the view, FR-007), so no outside point is floor or off the canvas.
  */
-async function expectArtworkAt(page: Page, view: CanvasView, artworkId: string): Promise<void> {
-  const { border, middle } = colourOf(artworkId);
+async function expectArtworkAt(
+  page: Page,
+  { view, artworkId, insideShare = INSIDE_SHARE }: ArtworkCheck,
+): Promise<void> {
+  const { border, middle, mark } = colourOf(artworkId);
   const { wall } = surfaceColours();
-  const rect = screenRectOf(view, hungOf(artworkId));
+  const hung = hungOf(artworkId);
+  const rect = screenRectOf(view, hung);
   const middleX = (rect.left + rect.right) / 2;
   const middleY = (rect.top + rect.bottom) / 2;
-  const insideX = INSIDE_SHARE * (rect.right - rect.left);
-  const insideY = INSIDE_SHARE * (rect.bottom - rect.top);
+  const insideX = insideShare * (rect.right - rect.left);
+  const insideY = insideShare * (rect.bottom - rect.top);
 
-  const colours = await coloursAt(page, [
-    screenPointOf(view, hungOf(artworkId).center),
+  // One screenshot for every point: the centre and the inside-edge points, the mark's three points, the outside points.
+  const insidePoints = [
+    screenPointOf(view, hung.center),
     { x: rect.left + insideX, y: middleY },
     { x: rect.right - insideX, y: middleY },
     { x: middleX, y: rect.top + insideY },
     { x: middleX, y: rect.bottom - insideY },
-  ]);
-  const outside = await coloursAt(page, [
+  ];
+  const markPoints = [MARK_MIDDLE, MIRRORED_MARK_MIDDLE, FLIPPED_MARK_MIDDLE].map((share) =>
+    screenPointOf(view, pointOnArtwork(hung, share)),
+  );
+  const outsidePoints = [
     { x: rect.left - OUTSIDE_PX, y: middleY },
     { x: rect.right + OUTSIDE_PX, y: middleY },
     { x: middleX, y: rect.top - OUTSIDE_PX },
     { x: middleX, y: rect.bottom + OUTSIDE_PX },
-  ]);
+  ];
+  const allColours = await coloursAt(page, [...insidePoints, ...markPoints, ...outsidePoints]);
+  const colours = allColours.slice(0, insidePoints.length);
+  const corners = allColours.slice(insidePoints.length, insidePoints.length + markPoints.length);
+  const outside = allColours.slice(insidePoints.length + markPoints.length);
   const found = await edgesOnScreen(page, view, artworkId);
 
   expect(colours).toEqual([middle, border, border, border, border]);
+  expect(corners).toEqual([mark, border, border]);
   expect(outside.map((colour) => nearestColour(colour, everyColour()))).toEqual([wall, wall, wall, wall]);
   for (const side of ["left", "right", "top", "bottom"] as const) {
     expect(Math.abs(found[side] - rect[side])).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
@@ -185,7 +209,9 @@ async function expectMiddleColour(page: Page, artworkId: string): Promise<void> 
 /** Waits until a viewed artwork is in the middle of the canvas and wholly visible at the size of its pose (FR-007). */
 async function expectViewing(page: Page, artworkId: string): Promise<void> {
   await expectMiddleColour(page, artworkId);
-  await expect(async () => expectArtworkAt(page, await viewOf(page, artworkId), artworkId)).toPass({ timeout: 5000 });
+  await expect(async () => expectArtworkAt(page, { view: await viewOf(page, artworkId), artworkId })).toPass({
+    timeout: 5000,
+  });
 }
 
 /**
@@ -194,7 +220,9 @@ async function expectViewing(page: Page, artworkId: string): Promise<void> {
  */
 async function expectWholeRoom(page: Page): Promise<void> {
   await expectOverview(page);
-  await expect(async () => expectArtworkAt(page, await overviewOf(page), BACK_ARTWORK)).toPass({ timeout: 5000 });
+  await expect(async () => expectArtworkAt(page, { view: await overviewOf(page), artworkId: BACK_ARTWORK })).toPass({
+    timeout: 5000,
+  });
 }
 
 /** Does `action` and checks that the view moved to a sample's artwork: named by the status, its colour in the middle. */
@@ -233,7 +261,7 @@ test.describe("3D gallery", () => {
     await page.goto("/e/sample-exhibition");
 
     const gallery = galleryOf(page);
-    await expect(gallery.getByRole("status")).toHaveText(WHOLE_ROOM);
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await expect(canvasOf(page)).toHaveCount(1);
     const galleryBox = await gallery.boundingBox();
     const firstTitleBox = await page.getByRole("heading", { level: 2, name: sample.artworks[0]?.title }).boundingBox();
@@ -245,41 +273,17 @@ test.describe("3D gallery", () => {
     page,
   }) => {
     await page.goto("/e/sample-exhibition");
-    await expect(galleryOf(page).getByRole("status")).toHaveText(WHOLE_ROOM);
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
 
     await expectOverview(page);
   });
 
-  test("should draw the back wall's artwork with its edges within 2 px of the projected ones and its edge colour 5% inside them", async ({
+  test("should draw the back wall's artwork in the overview with its edges within 2 px of the projected ones, its edge colour 5% inside them, the wall outside them and its mark in its top-left corner", async ({
     page,
   }) => {
     await openRoom(page);
-    const { border } = colourOf(BACK_ARTWORK);
-    const view = await overviewOf(page);
-    const rect = screenRectOf(view, hungOf(BACK_ARTWORK));
-    const width = rect.right - rect.left;
-    const height = rect.bottom - rect.top;
-    const middleX = (rect.left + rect.right) / 2;
-    const middleY = (rect.top + rect.bottom) / 2;
-    const inside = [
-      { x: rect.left + 0.05 * width, y: middleY },
-      { x: rect.right - 0.05 * width, y: middleY },
-      { x: middleX, y: rect.top + 0.05 * height },
-      { x: middleX, y: rect.bottom - 0.05 * height },
-    ];
 
-    const colours = await coloursAt(page, inside);
-    const edges = await edgesOnScreen(page, view, BACK_ARTWORK);
-
-    expect(colours).toEqual([border, border, border, border]);
-    for (const [found, projected] of [
-      [edges.left, rect.left],
-      [edges.right, rect.right],
-      [edges.top, rect.top],
-      [edges.bottom, rect.bottom],
-    ] as const) {
-      expect(Math.abs(found - projected)).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
-    }
+    await expectArtworkAt(page, { view: await overviewOf(page), artworkId: BACK_ARTWORK, insideShare: 0.05 });
   });
 
   test("should show Loading gallery… and no canvas while a gallery image is held back, then the whole room", async ({
@@ -289,12 +293,13 @@ test.describe("3D gallery", () => {
 
     await page.goto("/e/sample-exhibition");
 
-    await expect(galleryOf(page).getByText(LOADING_GALLERY)).toBeVisible();
+    await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
+    await expect(statusOf(page)).toBeVisible();
     await expect(canvasOf(page)).toHaveCount(0);
 
     release();
 
-    await expect(galleryOf(page).getByRole("status")).toHaveText(WHOLE_ROOM);
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await expect(galleryOf(page).getByText(LOADING_GALLERY)).toHaveCount(0);
     await expectOverview(page);
   });
@@ -306,7 +311,8 @@ test.describe("3D gallery", () => {
 
     await page.goto("/e/sample-exhibition");
 
-    await expect(galleryOf(page).getByText(GALLERY_FAILED)).toBeVisible();
+    await expect(statusOf(page)).toHaveText(GALLERY_FAILED);
+    await expect(statusOf(page)).toBeVisible();
     await expect(canvasOf(page)).toHaveCount(0);
     await expectList(page);
     await expectStoryPlays(page);
@@ -346,7 +352,7 @@ test.describe("3D gallery", () => {
     await expect(page.getByRole("dialog")).toHaveCount(0);
 
     await expectNoFramesFor(page, 500);
-    await expect(galleryOf(page).getByRole("status")).toHaveText(WHOLE_ROOM);
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await expectOverview(page);
   });
 
@@ -355,18 +361,11 @@ test.describe("3D gallery", () => {
     baseURL,
   }) => {
     const requests = collectRequests(page);
-    const storySizeImages = sample.artworks.map(({ image }) => image.url);
 
     await openRoom(page);
     await page.waitForLoadState("networkidle");
 
-    expect(requests.length).toBeGreaterThan(0);
-    const origin = originOf(baseURL);
-    for (const request of requests) {
-      expect(request.method()).toBe("GET");
-      expect(new URL(request.url()).origin).toBe(origin);
-      expect(storySizeImages).not.toContain(new URL(request.url()).pathname);
-    }
+    expectOnlyOwnGets(requests, baseURL, SAMPLE_STORY_SIZE_IMAGES);
   });
 });
 
@@ -547,6 +546,25 @@ test.describe("3D gallery, moving between artworks", () => {
       ...withModifier.map((press) => ({ press, isPrevented: false })),
       { press: "ArrowRight", isPrevented: true },
     ]);
+  });
+
+  test("should change nothing and leave the key to the browser for a key named constructor on the region", async ({
+    page,
+  }) => {
+    await openRoom(page);
+    await recordBusy(page);
+    await recordKeyPresses(page);
+    await galleryOf(page).focus();
+    await expect(galleryOf(page)).toBeFocused();
+
+    // No keyboard has a key of this name, so the test sends the event itself: it bubbles from the focused region to the
+    // page's root, where React listens, like a key pressed there.
+    await expectNothingChanges(page, () =>
+      galleryOf(page).dispatchEvent("keydown", { key: "constructor", bubbles: true, cancelable: true }),
+    );
+
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    expect(await keyPresses(page)).toEqual([{ press: "constructor", isPrevented: false }]);
   });
 
   test("should show the whole room again with Whole room after viewing an artwork", async ({ page }) => {
@@ -778,6 +796,19 @@ test.describe("3D gallery, moving between artworks", () => {
     await expectNoScriptRan(page);
   });
 
+  test("should show an artwork title written in the translations' own syntax literally in the status", async ({
+    page,
+  }) => {
+    const title = "$t(exhibition.loading) {{total}} {{title}}";
+    await serveSnapshot(page, { ...sample, artworks: [{ ...sampleArtworkOf(BACK_ARTWORK), title }] });
+    await page.goto("/e/sample-exhibition");
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+
+    await controlOf(page, NEXT_ARTWORK).click();
+
+    await expect(statusOf(page)).toHaveText(viewingText(title, 1, 1));
+  });
+
   // Spec 006 FR-024: the whole scenario a Visitor goes through, on every push.
   test("should open the sample, view artworks by click, buttons and arrow keys in a circle, return to the room and rest, with only GET requests to its own site", async ({
     page,
@@ -785,10 +816,11 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     test.setTimeout(90_000);
     const requests = collectRequests(page);
-    const storySizeImages = sample.artworks.map(({ image }) => image.url);
 
     await openRoom(page);
-    await expect(async () => expectArtworkAt(page, await overviewOf(page), BACK_ARTWORK)).toPass({ timeout: 5000 });
+    await expect(async () => expectArtworkAt(page, { view: await overviewOf(page), artworkId: BACK_ARTWORK })).toPass({
+      timeout: 5000,
+    });
     await recordBusy(page);
 
     const changes = await moveBy(page, () => clickInOverview(page, hungOf(SECOND_ARTWORK).center));
@@ -809,11 +841,6 @@ test.describe("3D gallery, moving between artworks", () => {
     await expectNoFramesFor(page, 1000);
     await page.waitForLoadState("networkidle");
 
-    const origin = originOf(baseURL);
-    for (const request of requests) {
-      expect(request.method()).toBe("GET");
-      expect(new URL(request.url()).origin).toBe(origin);
-      expect(storySizeImages).not.toContain(new URL(request.url()).pathname);
-    }
+    expectOnlyOwnGets(requests, baseURL, SAMPLE_STORY_SIZE_IMAGES);
   });
 });

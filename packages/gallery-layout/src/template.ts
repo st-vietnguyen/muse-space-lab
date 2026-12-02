@@ -20,16 +20,16 @@ export type GalleryTemplate = {
   slots: readonly Slot[];
 };
 
-const freezeDeep = <T>(value: T): T => {
+const deepFreeze = <T>(value: T): T => {
   if (typeof value === "object" && value !== null) {
-    Object.values(value).forEach(freezeDeep);
+    Object.values(value).forEach(deepFreeze);
     Object.freeze(value);
   }
   return value;
 };
 
 // A room's data never changes once released (CLAUDE.md §3 rule 9); a change is a new version.
-const TEMPLATES: readonly GalleryTemplate[] = Object.freeze([MINIMAL_1].map(freezeDeep));
+const TEMPLATES: readonly GalleryTemplate[] = Object.freeze([MINIMAL_1].map(deepFreeze));
 
 export const findTemplate = (id: string, version: number): GalleryTemplate | undefined =>
   TEMPLATES.find((template) => template.id === id && template.version === version);

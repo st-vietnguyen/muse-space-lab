@@ -58,9 +58,7 @@ function assetIds(story: Story): string[] {
 }
 
 // Spec 006 FR-011, FR-013: each artwork hangs in its slot by its gallery image.
-export function placementsOf(
-  artworks: Pick<Snapshot["artworks"][number], "id" | "slotId" | "galleryImage">[],
-): Placement[] {
+function placementsOf(artworks: Pick<Snapshot["artworks"][number], "id" | "slotId" | "galleryImage">[]): Placement[] {
   return artworks.map(({ id, slotId, galleryImage }) => ({ artworkId: id, slotId, image: galleryImage }));
 }
 

@@ -1,5 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 600 600" width="600" height="600">
-  <title>Three Pears, gallery image: a green border around a yellow field</title>
+  <title>Three Pears, gallery image: a green border around a yellow field, with a blue top-left corner</title>
   <rect width="600" height="600" fill="#2e5e3a"/>
   <rect x="120" y="120" width="360" height="360" fill="#e3c84b"/>
+  <rect width="120" height="120" fill="#3b5bdb"/>
 </svg>

@@ -1,19 +1,14 @@
 import type { Snapshot } from "@musespace/contracts";
-import { canUseWebGl, GalleryCanvas, GalleryStatus } from "@musespace/gallery-engine";
-import { neighbour, type Step, visitOrder } from "@musespace/gallery-layout";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { GalleryCanvas, GalleryStatus } from "@musespace/gallery-engine";
 import { useTranslation } from "react-i18next";
 
-import { sceneOf } from "./snapshot.js";
+import { useGalleryView } from "./useGalleryView.js";
 
 const STATUS_KEYS = {
   [GalleryStatus.Loading]: "gallery.loading",
-  [GalleryStatus.Ready]: "gallery.wholeRoom",
+  [GalleryStatus.Ready]: "gallery.viewingWholeRoom",
   [GalleryStatus.Failed]: "gallery.cannotBeShown",
 } as const satisfies Record<GalleryStatus, string>;
-
-// Spec 006 FR-017: the arrow keys do what Previous and Next do; held with a modifier, they are left to the browser.
-const KEY_STEPS: Partial<Record<string, Step>> = { ArrowLeft: -1, ArrowRight: 1 };
 
 type GalleryViewProps = {
   snapshot: Snapshot;
@@ -23,31 +18,25 @@ type GalleryViewProps = {
 // be drawn; the controls that change the view, and the status that names what is viewed.
 export const GalleryView = ({ snapshot }: GalleryViewProps) => {
   const { t } = useTranslation();
-  const [isWebGlUsable] = useState(canUseWebGl);
-  const [engineStatus, setEngineStatus] = useState(GalleryStatus.Loading);
-  // `null` is the whole room.
-  const [viewedArtworkId, setViewedArtworkId] = useState<string | null>(null);
-  const [isMoving, setIsMoving] = useState(false);
-  // Kept from render to render: the canvas loads its images again when it is given other artworks.
-  const scene = useMemo(() => sceneOf(snapshot), [snapshot]);
-  const order = useMemo(() => (scene === null ? [] : visitOrder(scene.template, scene.artworks)), [scene]);
-  const status = scene !== null && isWebGlUsable ? engineStatus : GalleryStatus.Failed;
-  const isRoomShown = status === GalleryStatus.Ready;
-  const viewedArtwork = snapshot.artworks.find(({ id }) => id === viewedArtworkId);
-
-  const handleStep = (step: Step) => setViewedArtworkId((current) => neighbour(order, current, step));
-  const handleKeyDown = (event: KeyboardEvent) => {
-    const step = KEY_STEPS[event.key];
-    const hasModifier = event.altKey || event.ctrlKey || event.shiftKey || event.metaKey;
-    if (step === undefined || hasModifier || !isRoomShown) return;
-    event.preventDefault();
-    handleStep(step);
-  };
+  const {
+    scene,
+    status,
+    isRoomShown,
+    isMoving,
+    viewedArtworkId,
+    viewing,
+    handleStep,
+    handleKeyDown,
+    handleWholeRoom,
+    handleSelect,
+    handleMovingChange,
+    handleStatusChange,
+  } = useGalleryView(snapshot);
 
   return (
     <section
       className="gallery"
-      aria-label={t("gallery.name")}
+      aria-label={t("gallery.regionLabel")}
       aria-busy={isMoving}
       tabIndex={0}
       onKeyDown={handleKeyDown}
@@ -58,9 +47,9 @@ export const GalleryView = ({ snapshot }: GalleryViewProps) => {
             template={scene.template}
             artworks={scene.artworks}
             viewedArtworkId={viewedArtworkId}
-            onSelect={setViewedArtworkId}
-            onMovingChange={setIsMoving}
-            onStatusChange={setEngineStatus}
+            onSelect={handleSelect}
+            onMovingChange={handleMovingChange}
+            onStatusChange={handleStatusChange}
           />
         </div>
       ) : null}
@@ -72,20 +61,12 @@ export const GalleryView = ({ snapshot }: GalleryViewProps) => {
           <button type="button" onClick={() => handleStep(1)}>
             {t("gallery.nextArtwork")}
           </button>
-          <button type="button" onClick={() => setViewedArtworkId(null)}>
-            {t("gallery.showWholeRoom")}
+          <button type="button" onClick={handleWholeRoom}>
+            {t("gallery.wholeRoom")}
           </button>
         </div>
       ) : null}
-      <p role="status">
-        {isRoomShown && viewedArtwork !== undefined
-          ? t("gallery.viewing", {
-              title: viewedArtwork.title,
-              number: order.indexOf(viewedArtwork.id) + 1,
-              count: order.length,
-            })
-          : t(STATUS_KEYS[status])}
-      </p>
+      <p role="status">{viewing === null ? t(STATUS_KEYS[status]) : t("gallery.viewingArtwork", viewing)}</p>
     </section>
   );
 };

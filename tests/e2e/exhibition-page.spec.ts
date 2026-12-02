@@ -7,6 +7,7 @@ import {
   MARKUP,
   originOf,
   sample,
+  SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
   SNAPSHOT_PATTERN,
   START,
@@ -201,13 +202,12 @@ test.describe("exhibition page", () => {
   test("should request no story-size image before Start Story and the first artwork's after it", async ({ page }) => {
     const requests = collectRequests(page);
     const requestedPaths = () => requests.map((request) => new URL(request.url()).pathname);
-    const storySizeImages = sample.artworks.map(({ image }) => image.url);
 
     await page.goto("/e/sample-exhibition");
     for (const { title } of sample.artworks) await expectImageLoaded(page, title);
     await page.waitForLoadState("networkidle");
 
-    expect(requestedPaths().filter((path) => storySizeImages.includes(path))).toEqual([]);
+    expect(requestedPaths().filter((path) => SAMPLE_STORY_SIZE_IMAGES.includes(path))).toEqual([]);
 
     await page.getByRole("button", START).click();
 

@@ -1,6 +1,6 @@
 import { expect, test } from "@playwright/test";
 
-import { canvasOf, expectList, expectStoryPlays, GALLERY_FAILED, galleryOf } from "./gallery-support.js";
+import { canvasOf, expectList, expectStoryPlays, GALLERY_FAILED, statusOf } from "./gallery-support.js";
 
 // Spec 006 FR-015: a browser that cannot draw 3D. Browser options can be set only at the top of a file.
 test.use({ launchOptions: { args: ["--disable-webgl"] } });
@@ -18,7 +18,8 @@ test.describe("3D gallery without WebGL", () => {
       ["webgl2", "webgl"].map((kind) => document.createElement("canvas").getContext(kind) !== null),
     );
     expect(contexts).toEqual([false, false]);
-    await expect(galleryOf(page).getByText(GALLERY_FAILED)).toBeVisible();
+    await expect(statusOf(page)).toHaveText(GALLERY_FAILED);
+    await expect(statusOf(page)).toBeVisible();
     await expect(canvasOf(page)).toHaveCount(0);
     await expectList(page);
     await expectStoryPlays(page);

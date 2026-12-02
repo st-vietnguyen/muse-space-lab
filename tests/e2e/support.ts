@@ -53,6 +53,24 @@ export function originOf(baseURL: string | undefined): string {
   return new URL(baseURL ?? "http://localhost:4173").origin;
 }
 
+/** The addresses of the sample's story-size images, which the page asks for only when a story starts. */
+export const SAMPLE_STORY_SIZE_IMAGES = sample.artworks.map(({ image }) => image.url);
+
+/** Checks that the page made requests, each a GET to its own site and none for an address of `unwantedPaths`. */
+export function expectOnlyOwnGets(
+  requests: readonly Request[],
+  baseURL: string | undefined,
+  unwantedPaths: readonly string[],
+): void {
+  expect(requests.length).toBeGreaterThan(0);
+  const origin = originOf(baseURL);
+  for (const request of requests) {
+    expect(request.method()).toBe("GET");
+    expect(new URL(request.url()).origin).toBe(origin);
+    expect(unwantedPaths).not.toContain(new URL(request.url()).pathname);
+  }
+}
+
 type FrameCounter = { __rafCalls: number };
 
 /** Counts every frame the page requests from now on; read the count with `frameCalls`. */
