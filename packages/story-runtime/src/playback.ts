@@ -29,6 +29,12 @@ export type StoryPlayback = {
 // The name of the rejection a browser gives when it refuses to start sound without a user action.
 const REFUSED_START_ERROR = "NotAllowedError";
 
+// How far the element may stand from the reading's narration position and still start where it stands. Writing the
+// position is a seek, after which a browser holds the position for a while (about 80 ms in the test browser); within
+// the tolerance the element is not moved, and its `playing` report brings the clock to it. 50 ms is half of AC-07's
+// limit of 100 ms for narration and picture in step.
+const START_POSITION_TOLERANCE_MS = 50;
+
 // Whether the narration may sound while the clock has this status.
 const IS_AUDIBLE_STATUS = {
   [ClockStatus.Paused]: false,
@@ -74,11 +80,14 @@ export function createStoryPlayback(
   };
 
   // The one rule: the narration sounds inside the span while the story plays or waits for it, until its file ended.
+  // Before it starts, the element is moved only when it stands further from the reading than the tolerance.
   const follow = (reading: Reading): Reading => {
     const { narrationMs } = reading;
     const isWanted = narrationMs !== undefined && IS_AUDIBLE_STATUS[reading.status] && !element.ended;
     if (isWanted && element.paused) {
-      element.currentTime = narrationMs / 1_000;
+      if (Math.abs(element.currentTime * 1_000 - narrationMs) > START_POSITION_TOLERANCE_MS) {
+        element.currentTime = narrationMs / 1_000;
+      }
       element.play().catch(handleRefusedStart);
     } else if (!isWanted && !element.paused) element.pause();
     return reading;

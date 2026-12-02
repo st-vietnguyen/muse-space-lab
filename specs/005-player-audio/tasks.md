@@ -101,18 +101,19 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
   FR-023–FR-026, FR-029 (the timing check's run), FR-030 · SC-003 · AC-07, AC-11
   After T005b: hand-over to the owner with the address, the steps and where to paste the results (FR-027, SC-002).
 
-- [ ] **T005b** `logic` The narration control writes the element's position only when the element is off the clock (added by the owner's answer of 2026-12-02, `notes.md`: the timing check's pause row read about 90 ms against its limit of 50, because the control wrote the position before every `play()`; a write is a seek, after which the test browser holds the position for about 80 ms).
+- [x] **T005b** `logic` The narration control writes the element's position only when the element is off the clock (added by the owner's answer of 2026-12-02, `notes.md`: the timing check's pause row read about 90 ms against its limit of 50, because the control wrote the position before every `play()`; a write is a seek, after which the test browser holds the position for about 80 ms).
   Tests (`tests/story-runtime/playback.test.ts`, with the simulated sound element, whose position writes the tests count):
   - Resume after a pause inside the span, the element standing where it was paused: `play()` on the control calls the element's `play()` and writes no position (FR-004: "continue the narration from the position it stopped at"); the position moved 0 ms.
   - Start at `S`, the element at 0: with the first reading 0, 7 and 50 ms into the span the element is played without a position write and starts from 0 (FR-002); with the first reading 51 ms into the span the position is written first.
   - The tolerance from both sides: an element 50 ms ahead of and 50 ms behind the reading's narration position is played without a write; 51 ms ahead and 51 ms behind, the position is written.
   - Far off: no reading from 3 000 to 25 000 ms of a playing story (a tab in the background): the first reading writes the position 20 s and plays, as before.
-  - Seek while paused, then `play()`: the seek writes the position once; the `play()` after it writes none.
+  - Seek while paused, then `play()`: the seek writes the position once; the `play()` after it writes none. A seek within the tolerance (30 ms, from 20 000 to 20 030 ms), paused or playing, still writes the position (FR-005).
   - Replay after the file ended: `restart()` writes position 0 (which ends `ended`); the start at `S` after it writes none.
   - After a start or resume without a write, the element's `playing` report at its position `P` gives the next reading the time `S + P`: the story time follows the narration (003b FR-003), and before the report the two differ by no more than the tolerance.
-  - The reviewed tests of T003 that expect a position write before `play()` at a start or resume inside the tolerance change to the new rule and are named in the report; every other test of the file passes unchanged.
+  - The reviewed tests of T003 that expect a position write before `play()` at a start or resume inside the tolerance change to the new rule and are named in the report; every other test of the file passes unchanged. The restart test with `narrationFromZero` also counts the writes: `restart()` writes the position once, the play in the same call none.
+  - `tests/web/timing-run.test.ts` (reviewed tests of T005 that recorded the control's position writes): the run's calls on the element have no position write at the narration's start, at the resume and on "Continue" after a refused start, and the refused start itself makes one `play` and no position write; the seeks' writes (20.02, 41 and 7.5 s) stay; every other test of the file passes unchanged.
   - Browser: the narration tests and the timing check's tests pass unchanged. The timing check's rows in the test browser, three runs, are recorded in `notes.md` ("Known limits", T005) next to the earlier ones.
-  Files: `packages/story-runtime/src/playback.ts`, `tests/story-runtime/playback.test.ts`, `tests/story-runtime/simulated-audio.ts` (only if it cannot count position writes yet)
+  Files: `packages/story-runtime/src/playback.ts`, `tests/story-runtime/playback.test.ts`, `tests/web/timing-run.test.ts`, `tests/story-runtime/simulated-audio.ts` (only if it cannot count position writes yet)
   FR-002, FR-004, FR-005, FR-011 · SC-001 · AC-07
 
 ## US4 — Read instead of listening

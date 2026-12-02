@@ -216,10 +216,8 @@ describe("createTimingRun, main run", () => {
     await timing.runMainSteps();
 
     expect(timing.element(0).calls).toEqual([
-      { call: "position", atMs: NARRATION_STARTS_AT, seconds: 0 },
       { call: "play", atMs: NARRATION_STARTS_AT },
       { call: "pause", atMs: PAUSED_AT },
-      { call: "position", atMs: RESUMED_AT, seconds: (PAUSED_AT - NARRATION_STARTS_AT) / 1_000 },
       { call: "play", atMs: RESUMED_AT },
       { call: "position", atMs: SEEKS_AT[0], seconds: 20.02 },
       { call: "position", atMs: SEEKS_AT[1], seconds: 41 },
@@ -326,10 +324,7 @@ describe("createTimingRun, main run", () => {
     timing.element(0).fire("canplay");
     await timing.advanceTo(NARRATION_STARTS_AT);
 
-    expect(timing.element(0).calls).toEqual([
-      { call: "position", atMs: NARRATION_STARTS_AT, seconds: 0 },
-      { call: "play", atMs: NARRATION_STARTS_AT },
-    ]);
+    expect(timing.element(0).calls).toEqual([{ call: "play", atMs: NARRATION_STARTS_AT }]);
   });
 
   test("should give a close that is still not silent after 1 000 ms a fail without a value", async () => {
@@ -385,18 +380,17 @@ describe("createTimingRun, refused start", () => {
     await timing.advanceTo(5_000);
 
     audio.sound.allowPlay();
+    const callsBeforeContinue = audio.calls.length;
     timing.run.continueAfterRefusal();
-    const continuedCalls = audio.calls.slice(2);
+    const continuedCalls = audio.calls.slice(callsBeforeContinue);
     await timing.advanceTo(5_500);
     audio.sound.slip(50); // 50 ms behind in the first second after Continue
     await timing.advanceTo(6_010);
     audio.sound.emit(NarrationReportType.TimeUpdate);
     await timing.advanceTo(25_310);
 
-    expect(continuedCalls).toEqual([
-      { call: "position", atMs: 5_000, seconds: 0 },
-      { call: "play", atMs: 5_000 },
-    ]);
+    expect(audio.calls.slice(0, callsBeforeContinue)).toEqual([{ call: "play", atMs: NARRATION_STARTS_AT }]);
+    expect(continuedCalls).toEqual([{ call: "play", atMs: 5_000 }]);
     expect(timing.keptAt(TimingRow.InStep)).toBe(16_010);
     expect(audio.calls.find(({ call, atMs }) => call === "pause" && atMs > 5_000)?.atMs).toBe(16_010);
     expect(timing.results()).toEqual({

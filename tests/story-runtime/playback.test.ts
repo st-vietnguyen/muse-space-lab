@@ -83,14 +83,14 @@ describe("the lead-in", () => {
 });
 
 describe("the start at S", () => {
-  test("should position the element at the first reading's narration position at or after 5 000 and play it once", () => {
+  test("should play the element from where it stands at the first reading at or after 5 000 and play it once", () => {
     const { playback, audio, advance, frames } = setup();
     playback.play();
     advance(4_990);
     playback.read();
     advance(18);
     expect(playback.read()).toMatchObject({ timeMs: 5_008, narrationMs: 8 });
-    expect(audio.currentTime * 1_000).toBeCloseTo(8, 6);
+    expect(audio.currentTime * 1_000).toBe(0);
     expect(audio.paused).toBe(false);
     expect(audio.playCount()).toBe(1);
     frames(1_000);
@@ -304,10 +304,12 @@ describe("the story's end and replay", () => {
     advance(66_000);
     expect(playback.read().status).toBe(ClockStatus.Finished);
     expect(audio.paused).toBe(true);
+    const writes = audio.positionSetCount();
     playback.restart();
     expect(audio.currentTime).toBe(0);
     expect(audio.paused).toBe(false);
     expect(audio.playCount()).toBe(2);
+    expect(audio.positionSetCount()).toBe(writes + 1);
   });
 });
 
@@ -500,5 +502,172 @@ describe("no readings for a while (a tab in the background)", () => {
     expect(audio.paused).toBe(false);
     expect(playback.read()).toMatchObject({ timeMs: 61_000, status: ClockStatus.Playing });
     expect(audio.paused).toBe(true);
+  });
+});
+
+// T005b (FR-002, FR-004, FR-005): before `play()` the control writes the element's position only when the element
+// stands more than 50 ms from the reading's narration position; 50 ms is half of AC-07's limit of 100 ms for narration
+// and picture in step (plan.md, "Starting and silencing"). A write is a seek, which a browser follows with a hold.
+const WRITE_TOLERANCE_MS = 50;
+
+// A story paused at 20 000 ms (narration position 15 000 ms) whose paused element was then moved back by `behindMs`
+// (forward when negative).
+function pausedWithElementBehind(behindMs: number) {
+  const pausedStory = playingAt(20_000);
+  pausedStory.playback.pause();
+  pausedStory.audio.slip(behindMs);
+  return pausedStory;
+}
+
+describe("writing the element's position before it plays", () => {
+  test("should resume an element standing where it was paused without a position write", () => {
+    const { playback, audio, advance, frames } = playingAt(20_000);
+    advance(1_000);
+    audio.emit(NarrationReportType.TimeUpdate);
+    playback.pause();
+    advance(3_000);
+    frames(1_000);
+    const writes = audio.positionSetCount();
+    const plays = audio.playCount();
+    playback.play();
+    expect(audio.playCount()).toBe(plays + 1);
+    expect(audio.paused).toBe(false);
+    expect(audio.positionSetCount()).toBe(writes);
+    expect(audio.currentTime * 1_000).toBe(16_000);
+  });
+
+  test.each([0, 7, 50])(
+    "should play the element from 0 without a position write when the first reading is %i ms into the span",
+    (intoSpanMs) => {
+      const { playback, audio, advance } = setup();
+      playback.play();
+      advance(4_990);
+      playback.read();
+      advance(10 + intoSpanMs);
+      expect(playback.read()).toMatchObject({ timeMs: S + intoSpanMs, narrationMs: intoSpanMs });
+      expect(audio.positionSetCount()).toBe(0);
+      expect(audio.playCount()).toBe(1);
+      expect(audio.paused).toBe(false);
+      expect(audio.currentTime).toBe(0);
+    },
+  );
+
+  test("should write the position 51 ms before playing when the first reading is 51 ms into the span", () => {
+    const { playback, audio, advance } = setup();
+    playback.play();
+    advance(4_990);
+    playback.read();
+    advance(61);
+    expect(playback.read()).toMatchObject({ timeMs: 5_051, narrationMs: 51 });
+    expect(audio.positionSetCount()).toBe(1);
+    expect(audio.playCount()).toBe(1);
+    expect(audio.paused).toBe(false);
+    expect(audio.currentTime * 1_000).toBe(51);
+  });
+
+  test.each([
+    ["behind", 50],
+    ["ahead of", -50],
+  ])("should play an element 50 ms %s the reading's narration position without a position write", (_side, behindMs) => {
+    const { playback, audio } = pausedWithElementBehind(behindMs);
+    const writes = audio.positionSetCount();
+    playback.play();
+    expect(audio.positionSetCount()).toBe(writes);
+    expect(audio.paused).toBe(false);
+    expect(audio.currentTime * 1_000).toBe(15_000 - behindMs);
+  });
+
+  test.each([
+    ["behind", 51],
+    ["ahead of", -51],
+  ])(
+    "should write the position once before playing an element 51 ms %s the reading's narration position",
+    (_side, behindMs) => {
+      const { playback, audio } = pausedWithElementBehind(behindMs);
+      const writes = audio.positionSetCount();
+      playback.play();
+      expect(audio.positionSetCount()).toBe(writes + 1);
+      expect(audio.paused).toBe(false);
+      expect(audio.currentTime * 1_000).toBe(15_000);
+    },
+  );
+
+  test("should write the position 20 s once and play at the first reading after no reading from 3 000 to 25 000 ms", () => {
+    const { audio, advance, playback } = setup();
+    playback.play();
+    advance(3_000);
+    playback.read();
+    advance(22_000);
+    playback.read();
+    expect(audio.positionSetCount()).toBe(1);
+    expect(audio.currentTime).toBe(20);
+    expect(audio.paused).toBe(false);
+  });
+
+  test("should write the position once on a seek while paused and not again on the play after it", () => {
+    const { playback, audio } = playingAt(10_000);
+    playback.pause();
+    const writes = audio.positionSetCount();
+    playback.seek(20_020);
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    playback.play();
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    expect(audio.paused).toBe(false);
+    expect(audio.currentTime).toBeCloseTo(15.02, 9);
+  });
+
+  test.each([
+    ["paused", true],
+    ["playing", false],
+  ])("should write the position on a seek of 30 ms while the story is %s", (_state, isPaused) => {
+    const { playback, audio } = playingAt(20_000);
+    if (isPaused) playback.pause();
+    const writes = audio.positionSetCount();
+    playback.seek(20_030);
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    expect(audio.currentTime * 1_000).toBeCloseTo(15_030, 6);
+    expect(audio.paused).toBe(isPaused);
+  });
+
+  test("should write position 0 on restart after the file ended and none at the start at S after it", () => {
+    const { audio, frames, advance, playback } = playingAt(50_000);
+    frames(15_000);
+    expect(audio.ended).toBe(true);
+    const writes = audio.positionSetCount();
+    playback.restart();
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    expect(audio.ended).toBe(false);
+    frames(4_990);
+    advance(10);
+    expect(playback.read().timeMs).toBe(5_000);
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    expect(audio.paused).toBe(false);
+    expect(audio.currentTime).toBe(0);
+  });
+
+  test("should take the time S + P from the playing report after a start without a write, 30 ms apart before it", () => {
+    const { playback, audio, advance, clock, gap } = setup();
+    playback.play();
+    advance(4_990);
+    playback.read();
+    advance(40);
+    playback.read();
+    advance(80);
+    expect(gap()).toBeLessThanOrEqual(WRITE_TOLERANCE_MS);
+    expect(gap()).toBe(30);
+    audio.emit(NarrationReportType.Playing);
+    expect(clock.read().timeMs).toBe(S + 80);
+    expect(clock.read().timeMs).toBe(S + audio.currentTime * 1_000);
+  });
+
+  test("should take the time S + P from the playing report after a resume without a write, 40 ms apart before it", () => {
+    const { playback, audio, advance, clock, gap } = pausedWithElementBehind(40);
+    playback.play();
+    advance(100);
+    expect(gap()).toBeLessThanOrEqual(WRITE_TOLERANCE_MS);
+    expect(gap()).toBe(40);
+    audio.emit(NarrationReportType.Playing);
+    expect(clock.read().timeMs).toBe(20_060);
+    expect(clock.read().timeMs).toBe(S + audio.currentTime * 1_000);
   });
 });
