@@ -158,7 +158,7 @@ Not added: `@react-three/drei` (nothing here needs it), a tween library (the mov
 
 ## CLAUDE.md §3
 
-Rule 2: titles are rendered as text by React; addresses are checked before use. Rules 3–5: no Supabase, no database, no API; the page reads static files. Rule 6: `gallery-layout` imports nothing and uses no I/O; the existing boundary rules `pure-no-node-builtins` and `pure-allowlist` and the ESLint network rule already cover its folder. Rule 7: `gallery-engine` imports `gallery-layout`, React, R3F and Three.js only (`engine-no-business-rules` already forbids `domain`); `story-runtime` is not touched. Rule 8: the camera move reads the time of its first frame and the current time; no timer. Rule 9: `minimal@1` is frozen by a test. Rule 10: no key.
+Rule 2: titles are rendered as text by React; addresses are checked before use. Rules 3–5: no Supabase, no database, no API; the page reads static files. Rule 6: `gallery-layout` imports nothing and uses no I/O; the existing boundary rules `pure-no-node-builtins` and `pure-allowlist` and the ESLint network rule already cover its folder. Rule 7: `gallery-engine` imports `gallery-layout`, React, R3F and Three.js only (`engine-no-business-rules` already forbids `domain`); `story-runtime` neither imports the engine nor is imported by it, and gains one line: GSAP's ticker sleeps from the moment its canvas module loads, so that the page requests no frame at rest (T007; the owner's decision of 2026-12-02, `notes.md`). Rule 8: the camera move reads the time of its first frame and the current time; no timer. Rule 9: `minimal@1` is frozen by a test. Rule 10: no key.
 
 ## Docs touched
 

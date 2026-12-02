@@ -8,7 +8,7 @@ import {
   type Placement,
 } from "../../packages/gallery-layout/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
-import { minimal, slotOf } from "./rooms.js";
+import { hung, minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-004–FR-006, FR-010, SC-001, SC-002: artworks are hung in the room's slots, keeping their proportions,
 // at the largest size the slot allows, at the slot's centre and facing its way; a list that names a slot twice,
@@ -36,12 +36,6 @@ function testRoom(): GalleryTemplate {
 
 function placement(artworkId: string, slotId: string, image = { width: 1600, height: 1000 }): Placement {
   return { artworkId, slotId, image };
-}
-
-function hung(template: GalleryTemplate, placements: readonly Placement[]): HungArtwork[] {
-  const result = hangArtworks(template, placements);
-  if (!result.ok) throw new Error(`Refused: ${result.fault} for ${result.artworkId}`);
-  return result.artworks;
 }
 
 function hungOne(template: GalleryTemplate, slotId: string, image: { width: number; height: number }): HungArtwork {

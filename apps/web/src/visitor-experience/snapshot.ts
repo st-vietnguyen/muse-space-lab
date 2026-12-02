@@ -1,5 +1,6 @@
 import type { Snapshot } from "@musespace/contracts";
-import { findTemplate, hangArtworks } from "@musespace/gallery-layout";
+import type { GalleryArtwork } from "@musespace/gallery-engine";
+import { findTemplate, type GalleryTemplate, hangArtworks, type Placement } from "@musespace/gallery-layout";
 import { EffectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
 import { z } from "zod";
 
@@ -10,6 +11,8 @@ export type SnapshotResult =
   | { ok: true; snapshot: Snapshot<Story> }
   | { ok: false; reason: Exclude<SnapshotReason, SnapshotReason.InvalidStory> }
   | { ok: false; reason: SnapshotReason.InvalidStory; storyErrors: StoryError[] };
+
+type GalleryScene = { template: GalleryTemplate; artworks: GalleryArtwork[] };
 
 // A snapshot file exists only when the answer is OK and declared as JSON (a static host answers a missing file with its page).
 export function isSnapshotAnswer(ok: boolean, contentType: string | null): boolean {
@@ -54,6 +57,27 @@ function assetIds(story: Story): string[] {
   return ids;
 }
 
+// Spec 006 FR-011, FR-013: each artwork hangs in its slot by its gallery image.
+export function placementsOf(
+  artworks: Pick<Snapshot["artworks"][number], "id" | "slotId" | "galleryImage">[],
+): Placement[] {
+  return artworks.map(({ id, slotId, galleryImage }) => ({ artworkId: id, slotId, image: galleryImage }));
+}
+
+// Spec 006 FR-013: the snapshot's room with its artworks hung by their gallery images; `null` for a room or a layout
+// that the check of the snapshot would have refused.
+export function sceneOf({ template: { id, version }, artworks }: Snapshot): GalleryScene | null {
+  const template = findTemplate(id, version);
+  if (template === undefined) return null;
+  const hung = hangArtworks(template, placementsOf(artworks));
+  if (!hung.ok) return null;
+  return {
+    template,
+    // `hangArtworks` gives one hung artwork per placement, in the list's order, so `artworks[index]` exists.
+    artworks: hung.artworks.map((artwork, index) => ({ ...artwork, imageUrl: artworks[index]!.galleryImage.url })),
+  };
+}
+
 export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
   if (typeof input !== "object" || input === null || Array.isArray(input))
     return { ok: false, reason: SnapshotReason.NotObject };
@@ -76,8 +100,7 @@ export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
   // Spec 006 FR-011: the room must exist, and the artworks must hang in it, one per slot.
   const template = findTemplate(raw.template.id, raw.template.version);
   if (template === undefined) return { ok: false, reason: SnapshotReason.UnknownTemplate };
-  const placements = raw.artworks.map((art) => ({ artworkId: art.id, slotId: art.slotId, image: art.galleryImage }));
-  if (!hangArtworks(template, placements).ok) return { ok: false, reason: SnapshotReason.BadLayout };
+  if (!hangArtworks(template, placementsOf(raw.artworks)).ok) return { ok: false, reason: SnapshotReason.BadLayout };
   const artworks: Snapshot<Story>["artworks"] = [];
   for (const art of raw.artworks) {
     const { story: rawStory, ...rest } = art;

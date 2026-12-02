@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 
 import { LoadKind, RouteKind } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
+import { GalleryView } from "./GalleryView.js";
 import { slugFromPath, snapshotUrl } from "./route.js";
 import { isSnapshotAnswer, readSnapshot } from "./snapshot.js";
 
@@ -67,6 +68,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   return (
     <>
       <h1 lang={exhibition.lang}>{exhibition.title}</h1>
+      <GalleryView snapshot={state.snapshot} />
       {artworks.map((artwork) => (
         <section className="artwork" key={artwork.id}>
           <h2>{artwork.title}</h2>

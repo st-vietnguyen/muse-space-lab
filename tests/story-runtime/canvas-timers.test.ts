@@ -12,6 +12,15 @@ describe("createStoryCanvas timers", () => {
 
   afterEach(() => {
     vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  test("should leave no timer after the module is loaded in a page", async () => {
+    // A fresh load of the module and of GSAP; GSAP wakes its ticker on load only when a window exists.
+    vi.resetModules();
+    vi.stubGlobal("window", {});
+    await import("../../packages/story-runtime/src/canvas.js");
+    expect(vi.getTimerCount()).toBe(0);
   });
 
   test("should leave no timer after creating a canvas", () => {

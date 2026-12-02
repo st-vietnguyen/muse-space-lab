@@ -12,6 +12,10 @@ const VIEW_EASE = "power2.inOut";
 const LONG_FADE_MS = 1_500;
 const SHORT_SCENE_MS = 6_000;
 
+// GSAP's ticker keeps a timer alive for as long as the page lives; asleep, seeks still render at once.
+// It sleeps from the moment this module loads (GSAP wakes it when it loads in a page), and again after each use below.
+gsap.ticker.sleep();
+
 // Spec 004 FR-007–FR-012, FR-015, FR-016: what the picture shows at a story time (HLD §6.5).
 // One paused GSAP timeline over a plain object, seeked to the time; the frame depends only on the story and the time.
 export function createStoryCanvas(story: Story): StoryCanvas {
@@ -47,7 +51,6 @@ export function createStoryCanvas(story: Story): StoryCanvas {
     view = end;
   });
 
-  // GSAP's ticker keeps a timer alive for as long as the page lives; asleep, seeks still render at once.
   gsap.ticker.sleep();
 
   return {

@@ -2,8 +2,10 @@ import { describe, expect, test } from "vitest";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 import { SnapshotReason } from "../../apps/web/src/enums/index.js";
-import { isSnapshotAnswer, readSnapshot } from "../../apps/web/src/visitor-experience/snapshot.js";
+import { isSnapshotAnswer, readSnapshot, sceneOf } from "../../apps/web/src/visitor-experience/snapshot.js";
+import type { Snapshot } from "../../packages/contracts/src/snapshot.js";
 import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
+import { minimal } from "../gallery-layout/rooms.js";
 
 // Spec 004 FR-003, FR-004, FR-005 (missing snapshot), AC-11, AC-13.
 // Result shape (decided by the tests): { ok: true, snapshot } | { ok: false, reason }, with reason one of
@@ -567,5 +569,74 @@ describe("the sample exhibition's room", () => {
       false,
       false,
     ]);
+  });
+});
+
+// Spec 006 FR-005, FR-013: the room the 3D view draws, with each artwork hung by its gallery image.
+describe("sceneOf", () => {
+  const sampleSnapshot = (): Snapshot => {
+    const result = readSnapshot(sample(), pageUrl);
+    if (!result.ok) throw new Error("the sample is refused");
+    return result.snapshot;
+  };
+
+  test("should give the room of minimal@1 for the sample", () => {
+    expect(sceneOf(sampleSnapshot())?.template).toBe(minimal());
+  });
+
+  test("should hang the sample's three artworks in its order, in their slots, at their gallery images' proportions", () => {
+    expect(sceneOf(sampleSnapshot())?.artworks).toEqual([
+      {
+        artworkId: "the-chair-by-the-window",
+        slotId: "back-2",
+        width: expect.closeTo(2.4),
+        height: expect.closeTo(1.5),
+        center: { x: 0, y: 1.6, z: -4 },
+        normal: { x: 0, y: 0, z: 1 },
+        imageUrl: "/snapshots/media/the-chair-by-the-window-gallery.svg",
+      },
+      {
+        artworkId: "harbour-at-dawn",
+        slotId: "left-1",
+        width: expect.closeTo(9 / 7),
+        height: expect.closeTo(1.8),
+        center: { x: -6, y: 1.6, z: 0 },
+        normal: { x: 1, y: 0, z: 0 },
+        imageUrl: "/snapshots/media/harbour-at-dawn-gallery.svg",
+      },
+      {
+        artworkId: "three-pears",
+        slotId: "right-1",
+        width: expect.closeTo(1.8),
+        height: expect.closeTo(1.8),
+        center: { x: 6, y: 1.6, z: 0 },
+        normal: { x: -1, y: 0, z: 0 },
+        imageUrl: "/snapshots/media/three-pears-gallery.svg",
+      },
+    ]);
+  });
+
+  test("should size each artwork by its gallery image, not by its story-size image", () => {
+    const snapshot = sampleSnapshot();
+    const artworks = snapshot.artworks.map((art) => ({ ...art, image: { ...art.image, width: 1000, height: 1000 } }));
+    expect(sceneOf({ ...snapshot, artworks })?.artworks.map(({ width, height }) => ({ width, height }))).toEqual([
+      { width: expect.closeTo(2.4), height: expect.closeTo(1.5) },
+      { width: expect.closeTo(9 / 7), height: expect.closeTo(1.8) },
+      { width: expect.closeTo(1.8), height: expect.closeTo(1.8) },
+    ]);
+  });
+
+  test.each([
+    ["dark", 1],
+    ["minimal", 2],
+  ])("should give null for the room %s@%i, which the lookup does not know", (id, version) => {
+    expect(sceneOf({ ...sampleSnapshot(), template: { id, version } })).toBeNull();
+  });
+
+  test("should give null for two artworks in one slot", () => {
+    const snapshot = sampleSnapshot();
+    expect(
+      sceneOf({ ...snapshot, artworks: snapshot.artworks.map((art) => ({ ...art, slotId: "back-2" })) }),
+    ).toBeNull();
   });
 });

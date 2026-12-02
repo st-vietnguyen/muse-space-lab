@@ -15,6 +15,11 @@ main {
   padding: 1.5rem;
 }
 
+/* The 3D view takes the page's width at the shape of a wide screen (spec 006 FR-013). */
+.gallery-stage {
+  aspect-ratio: 16 / 9;
+}
+
 .artwork img {
   display: block;
   max-width: 100%;
