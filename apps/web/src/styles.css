@@ -112,3 +112,31 @@ input:focus {
   outline: 3px solid #ffd54a;
   outline-offset: 2px;
 }
+
+/* The timing check (spec 005 FR-023 to FR-026). */
+.timing-actions {
+  display: flex;
+  gap: 1rem;
+  min-height: 2.5rem;
+}
+
+.timing-check table {
+  margin: 1.5rem 0;
+  border-collapse: collapse;
+}
+
+.timing-check th,
+.timing-check td {
+  padding: 0.25rem 1rem 0.25rem 0;
+  text-align: left;
+}
+
+.timing-report {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.timing-report textarea {
+  width: 100%;
+  font-family: ui-monospace, monospace;
+}

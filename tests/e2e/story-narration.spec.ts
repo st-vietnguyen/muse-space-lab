@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Page, type Route, test } from "@playwright/test";
 
 import {
   artworkOf,
@@ -8,8 +8,12 @@ import {
   dialogOf,
   frameCalls,
   holdBack,
+  isNarrationRequest,
+  NARRATION_PATH,
+  NARRATION_URL,
   openPage,
   originOf,
+  serveNarrationInParts,
   sliderOf,
   START,
   startStory,
@@ -22,16 +26,12 @@ import {
 // AC-11. "The element" is the dialog's <audio>; "the gap" is |progress − (S + its position)|.
 
 const NARRATED_PAGE = "/e/sample-narrated";
-const NARRATION_PATH = "/snapshots/media/the-chair-by-the-window-narration.mp3";
-const NARRATION_URL = `**${NARRATION_PATH}`;
 const NARRATION_START_MS = 5000;
 const GAP_LIMIT_MS = 250;
 /** How far the progress may move across a pause (spec 005 FR-004, AC-07). */
 const PAUSE_DRIFT_LIMIT_MS = 50;
 /** How far the progress may move once the narration waits for data (spec 005 FR-025, AC-07). */
 const STALL_DRIFT_LIMIT_MS = 100;
-/** The first answer of a sound file served in two parts: about 8.1 s of the narration (plan, "Stall in the browser tests"). */
-const FIRST_PART_BYTES = 65_536;
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -81,54 +81,10 @@ async function firstReadingWhere(
   throw new Error("no reading matched in time");
 }
 
-const isNarrationRequest = (url: string) => new URL(url).pathname === NARRATION_PATH;
-
 /** Seeks while playing and waits until the element plays. */
 async function playFrom(page: Page, timeMs: number): Promise<SoundReading> {
   await sliderOf(page).fill(String(timeMs));
   return firstReadingWhere(page, (reading) => !reading.isPaused);
-}
-
-type PartedAnswer = { release: () => void; failRest: () => void };
-
-/**
- * Answers the sound file in two parts: the first request gets the first `FIRST_PART_BYTES`, every request for the
- * rest is held until the test releases it (then answered) or fails it (then answered with a server error).
- */
-async function serveNarrationInParts(page: Page, request: APIRequestContext): Promise<PartedAnswer> {
-  const answer = await request.get(NARRATION_PATH);
-  expect(answer.headers()["content-type"]).toBe("audio/mpeg");
-  const file = await answer.body();
-  let isReleased = false;
-  let decide: (isReleasing: boolean) => void = () => {};
-  const decision = new Promise<boolean>((resolve) => {
-    decide = resolve;
-  });
-  const partOf = (start: number, end: number) => ({
-    status: 206,
-    headers: {
-      "content-type": "audio/mpeg",
-      "accept-ranges": "bytes",
-      "content-range": `bytes ${start}-${end - 1}/${file.length}`,
-    },
-    body: file.subarray(start, end),
-  });
-  await page.route(NARRATION_URL, async (route) => {
-    const start = Number(/bytes=(\d+)-/.exec(route.request().headers().range ?? "")?.[1] ?? 0);
-    if (start === 0 && !isReleased) {
-      await route.fulfill(partOf(0, FIRST_PART_BYTES));
-      return;
-    }
-    if (await decision) await route.fulfill(partOf(start, file.length));
-    else await route.fulfill({ status: 500, body: "" });
-  });
-  return {
-    release: () => {
-      isReleased = true;
-      decide(true);
-    },
-    failRest: () => decide(false),
-  };
 }
 
 /** Plays from 11 000 ms until the narration runs out of its first part and the player shows that it waits. */

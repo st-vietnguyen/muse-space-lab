@@ -16,5 +16,53 @@
     "skip": "Skip",
     "close": "Close",
     "progress": "Progress"
+  },
+  "timingCheck": {
+    "title": "Timing check",
+    "instructions": "This page plays the narrated sample's narration on the story clock and measures how well they stay in step. Keep this tab in front and use Start: the run takes about 25 seconds and needs no other action, unless the browser refuses to start the narration by itself; then use Continue.",
+    "stallInstructions": "For the stall step, slow the connection first: in Chrome and Edge with the network throttling of the developer tools (a custom profile below 64 kbit/s), in Firefox with its throttling preset GPRS, in Safari with macOS's Network Link Conditioner. Then use Measure a stall, let the narration wait for data at least once, and use End.",
+    "browser": "Browser",
+    "start": "Start",
+    "continue": "Continue",
+    "measureStall": "Measure a stall",
+    "skip": "Skip",
+    "end": "End",
+    "phases": {
+      "ready": "Ready.",
+      "loading": "Loading the narrated sample…",
+      "running": "Running. Keep this tab in front.",
+      "refused": "The browser refused to start the narration. Use Continue to go on.",
+      "stallOffered": "The main run has ended. Slow the connection and use Measure a stall, or use Skip.",
+      "stalling": "Measuring a stall. Use End once the narration has waited for data and plays again.",
+      "done": "Done. Copy the results below.",
+      "failed": "The timing check cannot run: the narrated sample could not be loaded.",
+      "runFailed": "The timing check stopped: the narration's sound file could not be loaded or played during the run. Reload the page to run it again."
+    },
+    "table": {
+      "measurement": "Measurement",
+      "value": "Value",
+      "limit": "Limit",
+      "verdict": "Result"
+    },
+    "rows": {
+      "start": "Start",
+      "inStep": "In step",
+      "pause": "Pause",
+      "seek": "Seek",
+      "close": "Close",
+      "stall": "Stall"
+    },
+    "verdicts": {
+      "pass": "pass",
+      "fail": "fail",
+      "notMeasured": "not measured"
+    },
+    "milliseconds": "{{value}} ms",
+    "noValue": "–",
+    "refusedValue": "{{value}} (the browser refused to start the narration)",
+    "report": "Results to copy",
+    "reportTitle": "Timing check results",
+    "reportBrowser": "Browser: {{browser}}",
+    "reportLine": "{{row}}: {{value}}, limit {{limit}}, {{verdict}}"
   }
 }

@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Request } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Request } from "@playwright/test";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
@@ -111,6 +111,61 @@ export async function startStory(page: Page, path = SAMPLE_PAGE): Promise<void> 
   await page.getByRole("button", START).click();
   await expect(dialogOf(page)).toBeVisible();
   await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+}
+
+/** The narrated sample's sound file (spec 005 FR-028). */
+export const NARRATION_PATH = "/snapshots/media/the-chair-by-the-window-narration.mp3";
+export const NARRATION_URL = `**${NARRATION_PATH}`;
+/** The first answer of a sound file served in two parts: about 8.1 s of the narration (plan, "Stall in the browser tests"). */
+const FIRST_PART_BYTES = 65_536;
+
+export const isNarrationRequest = (url: string) => new URL(url).pathname === NARRATION_PATH;
+
+type PartedAnswer = { release: () => void; failRest: () => void };
+
+/**
+ * Answers the sound file in two parts: the first request gets the first `FIRST_PART_BYTES`, every request for the
+ * rest is held until the test releases it (then answered) or fails it (then answered with a server error).
+ * `url` picks the requests answered so (the sound file's address by default).
+ */
+export async function serveNarrationInParts(
+  page: Page,
+  request: APIRequestContext,
+  url: Parameters<Page["route"]>[0] = NARRATION_URL,
+): Promise<PartedAnswer> {
+  const answer = await request.get(NARRATION_PATH);
+  expect(answer.headers()["content-type"]).toBe("audio/mpeg");
+  const file = await answer.body();
+  let isReleased = false;
+  let decide: (isReleasing: boolean) => void = () => {};
+  const decision = new Promise<boolean>((resolve) => {
+    decide = resolve;
+  });
+  const partOf = (start: number, end: number) => ({
+    status: 206,
+    headers: {
+      "content-type": "audio/mpeg",
+      "accept-ranges": "bytes",
+      "content-range": `bytes ${start}-${end - 1}/${file.length}`,
+    },
+    body: file.subarray(start, end),
+  });
+  await page.route(url, async (route) => {
+    const start = Number(/bytes=(\d+)-/.exec(route.request().headers().range ?? "")?.[1] ?? 0);
+    if (start === 0 && !isReleased) {
+      await route.fulfill(partOf(0, FIRST_PART_BYTES));
+      return;
+    }
+    if (await decision) await route.fulfill(partOf(start, file.length));
+    else await route.fulfill({ status: 500, body: "" });
+  });
+  return {
+    release: () => {
+      isReleased = true;
+      decide(true);
+    },
+    failRest: () => decide(false),
+  };
 }
 
 /** Waits a little, then checks that the markup of `MARKUP` ran no script. */
