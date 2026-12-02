@@ -1,6 +1,12 @@
 import { expect, type Locator, type Page } from "@playwright/test";
 
-import { type HungArtwork, overviewPose, type Point3, type Pose } from "../../packages/gallery-layout/src/index.js";
+import {
+  artworkPose,
+  type HungArtwork,
+  overviewPose,
+  type Point3,
+  type Pose,
+} from "../../packages/gallery-layout/src/index.js";
 import { artworkCorners, projectPoint } from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
 import { sample, START } from "./support.js";
@@ -11,6 +17,15 @@ export const GALLERY = { name: "3D gallery" };
 export const WHOLE_ROOM = "Viewing the whole room";
 export const LOADING_GALLERY = "Loading gallery…";
 export const GALLERY_FAILED = "The 3D gallery cannot be shown";
+export const PREVIOUS_ARTWORK = "Previous artwork";
+export const NEXT_ARTWORK = "Next artwork";
+export const WHOLE_ROOM_CONTROL = "Whole room";
+/** The sample's artworks in the order of their places in the room (left wall, back wall, right wall). */
+export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three-pears"] as const;
+// How long a test waits to see that something did not happen.
+const NOTHING_HAPPENS_MS = 500;
+// How long a test takes screenshots while a move runs, at most.
+const PICTURES_FOR_MS = 5000;
 
 export type Rgb = { red: number; green: number; blue: number };
 /** A point in the page's viewport, in CSS pixels. */
@@ -41,6 +56,12 @@ export const ALL_DRAWING_COLOURS: Rgb[] = Object.values(DRAWING_COLOURS).flatMap
 export function surfaceColours(): { wall: Rgb; floor: Rgb; ceiling: Rgb } {
   const { wall, floor, ceiling } = minimal().surfaces;
   return { wall: rgbOf(wall), floor: rgbOf(floor), ceiling: rgbOf(ceiling) };
+}
+
+/** Every colour of the drawings and of the room. */
+export function everyColour(): Rgb[] {
+  const { wall, floor, ceiling } = surfaceColours();
+  return [...ALL_DRAWING_COLOURS, wall, floor, ceiling];
 }
 
 export function colourOf(artworkId: string): { border: Rgb; middle: Rgb } {
@@ -86,14 +107,32 @@ export function canvasOf(page: Page): Locator {
 }
 
 /**
- * Brings the canvas into view, then gives its box in the viewport and the overview pose for its shape. A scroll may
- * make the 3D view measure itself again, so a test counts its frames before calling this, never between the two.
+ * Brings the canvas into view, then gives its box in the viewport. A scroll may make the 3D view measure itself again,
+ * so a test counts its frames before calling this, never between the two.
  */
-export async function overviewOf(page: Page): Promise<CanvasView> {
+export async function canvasBoxOf(page: Page): Promise<CanvasView["box"]> {
   await canvasOf(page).scrollIntoViewIfNeeded();
   const box = await canvasOf(page).boundingBox();
   if (box === null) throw new Error("The canvas has no box");
-  return { box, pose: overviewPose(minimal(), box.width / box.height) };
+  return box;
+}
+
+/**
+ * Brings the canvas into view, then gives its box in the viewport and, for its shape, the pose that faces a sample's
+ * artwork, or the overview pose for `null` (see `canvasBoxOf` about counting frames).
+ */
+export async function viewOf(page: Page, artworkId: string | null): Promise<CanvasView> {
+  const box = await canvasBoxOf(page);
+  const aspect = box.width / box.height;
+  return {
+    box,
+    pose: artworkId === null ? overviewPose(minimal(), aspect) : artworkPose(minimal(), hungOf(artworkId), aspect),
+  };
+}
+
+/** The canvas's box and the overview pose for its shape (see `canvasBoxOf` about counting frames). */
+export async function overviewOf(page: Page): Promise<CanvasView> {
+  return viewOf(page, null);
 }
 
 /** Where a point of the room shows in the viewport, by the projection of the layout tests scaled to the canvas. */
@@ -158,4 +197,219 @@ export async function expectList(page: Page): Promise<void> {
   for (const { title } of sample.artworks) {
     await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
   }
+}
+
+/**
+ * Where a sample's artwork's edges are on screen in a view: along the projected middle row and the projected middle
+ * column, from a quarter of its size outside the projected rectangle, an edge is the first or last pixel whose nearest
+ * colour, of all the drawings' and the room's colours, is one of the artwork's two. Where that range reaches the
+ * canvas's edge it stops at the last pixel wholly inside the canvas: the canvas's box can start or end part of the way
+ * into a pixel, and such a pixel shows the page around it. An edge that is not found is `NaN`.
+ */
+export async function edgesOnScreen(page: Page, view: CanvasView, artworkId: string): Promise<ScreenRect> {
+  const { border, middle } = colourOf(artworkId);
+  const rect = screenRectOf(view, hungOf(artworkId));
+  const width = rect.right - rect.left;
+  const height = rect.bottom - rect.top;
+  const middleX = (rect.left + rect.right) / 2;
+  const middleY = (rect.top + rect.bottom) / 2;
+  const pixelsBetween = (from: number, to: number) =>
+    Array.from({ length: Math.max(0, Math.ceil(to) - Math.floor(from)) }, (_, index) => Math.floor(from) + index);
+  const columns = pixelsBetween(
+    Math.max(Math.ceil(view.box.x), rect.left - width / 4),
+    Math.min(Math.floor(view.box.x + view.box.width), rect.right + width / 4),
+  );
+  const rows = pixelsBetween(
+    Math.max(Math.ceil(view.box.y), rect.top - height / 4),
+    Math.min(Math.floor(view.box.y + view.box.height), rect.bottom + height / 4),
+  );
+  const colours = await coloursAt(page, [
+    ...columns.map((column) => ({ x: column + 0.5, y: middleY })),
+    ...rows.map((row) => ({ x: middleX, y: row + 0.5 })),
+  ]);
+  const isArtwork = (colour: Rgb) => {
+    const nearest = nearestColour(colour, everyColour());
+    return [border, middle].some(
+      (own) => own.red === nearest?.red && own.green === nearest.green && own.blue === nearest.blue,
+    );
+  };
+  const rowHits = colours.slice(0, columns.length).map(isArtwork);
+  const columnHits = colours.slice(columns.length).map(isArtwork);
+  return {
+    left: columns[rowHits.indexOf(true)] ?? Number.NaN,
+    right: (columns[rowHits.lastIndexOf(true)] ?? Number.NaN) + 1,
+    top: rows[columnHits.indexOf(true)] ?? Number.NaN,
+    bottom: (rows[columnHits.lastIndexOf(true)] ?? Number.NaN) + 1,
+  };
+}
+
+export function statusOf(page: Page): Locator {
+  return galleryOf(page).getByRole("status");
+}
+
+/** One of the 3D view's three buttons, by its accessible name. */
+export function controlOf(page: Page, name: string): Locator {
+  return galleryOf(page).getByRole("button", { name, exact: true });
+}
+
+/** The status while an artwork is viewed: its title, its number in the visiting order and the number of artworks. */
+export function viewingText(title: string, number: number, count: number): string {
+  return `Viewing ${title}, artwork ${number} of ${count}`;
+}
+
+/** One of the sample's artworks, for tests that need it to exist. */
+export function sampleArtworkOf(artworkId: string): (typeof sample.artworks)[number] {
+  const artwork = sample.artworks.find(({ id }) => id === artworkId);
+  if (artwork === undefined) throw new Error(`The sample has no artwork ${artworkId}`);
+  return artwork;
+}
+
+/** The status while one of the sample's artworks is viewed. */
+export function viewingInSample(artworkId: (typeof VISIT_ORDER)[number]): string {
+  return viewingText(sampleArtworkOf(artworkId).title, VISIT_ORDER.indexOf(artworkId) + 1, VISIT_ORDER.length);
+}
+
+/** The 3D view became busy (`aria-busy="true"`) or at rest, at a time of the page's clock in milliseconds. */
+export type BusyChange = { isBusy: boolean; at: number };
+type BusyLog = { __busyChanges: BusyChange[] };
+
+/** Records from now on every time the 3D view becomes busy or at rest; read them with `busyChanges`. */
+export async function recordBusy(page: Page): Promise<void> {
+  await galleryOf(page).evaluate((region) => {
+    const changes: BusyChange[] = [];
+    (window as unknown as BusyLog).__busyChanges = changes;
+    const isBusyNow = () => region.getAttribute("aria-busy") === "true";
+    let isBusy = isBusyNow();
+    new MutationObserver(() => {
+      if (isBusyNow() === isBusy) return;
+      isBusy = isBusyNow();
+      changes.push({ isBusy, at: performance.now() });
+    }).observe(region, { attributes: true, attributeFilter: ["aria-busy"] });
+  });
+}
+
+/** Every change recorded since `recordBusy`. */
+export async function busyChanges(page: Page): Promise<BusyChange[]> {
+  return page.evaluate(() => (window as unknown as BusyLog).__busyChanges);
+}
+
+type InputLog = { __inputTimes: number[] };
+
+/**
+ * Records from now on the time of every click and key press in the page, on the clock of `recordBusy`, before the page
+ * itself handles it; read them with `inputTimes`.
+ */
+export async function recordInputs(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const times: number[] = [];
+    (window as unknown as InputLog).__inputTimes = times;
+    const record = () => times.push(performance.now());
+    window.addEventListener("click", record, { capture: true });
+    window.addEventListener("keydown", record, { capture: true });
+  });
+}
+
+/** The times recorded since `recordInputs`, in the order of the inputs. */
+export async function inputTimes(page: Page): Promise<number[]> {
+  return page.evaluate(() => (window as unknown as InputLog).__inputTimes);
+}
+
+/** A key pressed in the page, named as Playwright names it (`Alt+ArrowRight`), and whether the page cancelled it. */
+export type KeyPress = { press: string; isPrevented: boolean };
+type KeyPressLog = { __keyPresses: KeyPress[] };
+
+/**
+ * Records from now on every key pressed in the page, except the modifier keys themselves, and whether the page
+ * cancelled the browser's own action for it: read in the bubble phase on `window`, after the page's own handlers.
+ * Read them with `keyPresses`.
+ */
+export async function recordKeyPresses(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    const presses: KeyPress[] = [];
+    (window as unknown as KeyPressLog).__keyPresses = presses;
+    window.addEventListener("keydown", (event) => {
+      if (["Alt", "Control", "Shift", "Meta"].includes(event.key)) return;
+      const modifiers = [
+        event.altKey ? "Alt" : "",
+        event.ctrlKey ? "Control" : "",
+        event.shiftKey ? "Shift" : "",
+        event.metaKey ? "Meta" : "",
+      ].filter((modifier) => modifier !== "");
+      presses.push({ press: [...modifiers, event.key].join("+"), isPrevented: event.defaultPrevented });
+    });
+  });
+}
+
+/** The key presses recorded since `recordKeyPresses`, in their order. */
+export async function keyPresses(page: Page): Promise<KeyPress[]> {
+  return page.evaluate(() => (window as unknown as KeyPressLog).__keyPresses);
+}
+
+/**
+ * Does `action`, then waits, at most 3 s, until the 3D view has become busy and is at rest again; gives the changes
+ * from the start of `action` (after `recordBusy`).
+ */
+export async function moveBy(page: Page, action: () => Promise<void>): Promise<BusyChange[]> {
+  const earlier = (await busyChanges(page)).length;
+  await action();
+  await expect
+    .poll(
+      async () => {
+        const changes = (await busyChanges(page)).slice(earlier);
+        return changes.length > 0 && changes.at(-1)?.isBusy === false;
+      },
+      { timeout: 3000 },
+    )
+    .toBe(true);
+  return (await busyChanges(page)).slice(earlier);
+}
+
+/** A screenshot of the canvas at a box in the viewport. */
+async function screenshotAt(page: Page, box: CanvasView["box"]): Promise<Uint8Array> {
+  // Playwright types the screenshot as Node's Buffer, which has no types in this repo; a Buffer is a Uint8Array.
+  const picture: Uint8Array = await page.screenshot({ clip: box });
+  return picture;
+}
+
+/** A screenshot of the whole canvas, brought into view first (see `canvasBoxOf` about counting frames). */
+export async function pictureOf(page: Page): Promise<Uint8Array> {
+  return screenshotAt(page, await canvasBoxOf(page));
+}
+
+export function isSamePicture(first: Uint8Array, second: Uint8Array): boolean {
+  return first.length === second.length && first.every((byte, index) => byte === second[index]);
+}
+
+/**
+ * Screenshots of the whole canvas about every 100 ms until the 3D view is at rest (5 s at most); a screenshot is kept
+ * only when the view was busy before and after it was taken, so each one shows the picture during the move.
+ */
+export async function picturesWhileBusy(page: Page): Promise<Uint8Array[]> {
+  const box = await canvasBoxOf(page);
+  const isBusy = async () => (await galleryOf(page).getAttribute("aria-busy")) === "true";
+  const pictures: Uint8Array[] = [];
+  const end = Date.now() + PICTURES_FOR_MS;
+  while (Date.now() < end && (await isBusy())) {
+    const picture = await screenshotAt(page, box);
+    if (await isBusy()) pictures.push(picture);
+    await page.waitForTimeout(100);
+  }
+  return pictures;
+}
+
+/**
+ * Does `action` and checks, half a second later, that the status, the canvas's picture and whether the view is busy
+ * have not changed (after `recordBusy`).
+ */
+export async function expectNothingChanges(page: Page, action: () => Promise<void>): Promise<void> {
+  const status = await statusOf(page).textContent();
+  const picture = await pictureOf(page);
+  const earlier = (await busyChanges(page)).length;
+
+  await action();
+  await page.waitForTimeout(NOTHING_HAPPENS_MS);
+
+  await expect(statusOf(page)).toHaveText(status ?? "");
+  expect((await busyChanges(page)).slice(earlier)).toEqual([]);
+  expect(isSamePicture(await pictureOf(page), picture)).toBe(true);
 }

@@ -10,7 +10,11 @@
     "name": "3D gallery",
     "loading": "Loading gallery…",
     "cannotBeShown": "The 3D gallery cannot be shown",
-    "wholeRoom": "Viewing the whole room"
+    "wholeRoom": "Viewing the whole room",
+    "viewing": "Viewing {{title}}, artwork {{number}} of {{count}}",
+    "previousArtwork": "Previous artwork",
+    "nextArtwork": "Next artwork",
+    "showWholeRoom": "Whole room"
   },
   "player": {
     "loading": "Loading story…",

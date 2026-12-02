@@ -15,9 +15,19 @@ main {
   padding: 1.5rem;
 }
 
-/* The 3D view takes the page's width at the shape of a wide screen (spec 006 FR-013). */
+/* The 3D view takes the page's width at the shape of a wide screen (spec 006 FR-013), and is never taller than most of
+   the window, so in a low window it becomes flatter (FR-020). */
 .gallery-stage {
+  /* A width of its own, so the height limit does not narrow it through the aspect ratio. */
+  width: 100%;
   aspect-ratio: 16 / 9;
+  max-height: 80vh;
+}
+
+.gallery-controls {
+  display: flex;
+  gap: 1rem;
+  margin-top: 1rem;
 }
 
 .artwork img {
@@ -113,7 +123,8 @@ html:has(dialog[open]) {
 }
 
 button:focus,
-input:focus {
+input:focus,
+.gallery:focus {
   outline: 3px solid #ffd54a;
   outline-offset: 2px;
 }
