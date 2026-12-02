@@ -1,22 +1,29 @@
-import { expect, type Page, type Route, test } from "@playwright/test";
+import { expect, type Locator, type Page, type Route, test } from "@playwright/test";
 
+import narratedSample from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import {
   artworkOf,
   CAPTION_1,
   collectRequests,
   countFrames,
   dialogOf,
+  expectFocusOutline,
+  expectNoScriptRan,
   frameCalls,
   holdBack,
   isNarrationRequest,
+  MARKUP,
   NARRATION_PATH,
   NARRATION_URL,
   openPage,
   originOf,
+  sample,
   serveNarrationInParts,
+  serveSnapshot,
   sliderOf,
   START,
   startStory,
+  tabTo,
   TITLE,
   toolOf,
   transformOf,
@@ -94,6 +101,17 @@ async function playIntoTheStall(page: Page): Promise<void> {
   // Past the seek target (6 s), so the short wait of the seek itself is not taken for the stall.
   await firstReadingWhere(page, (reading) => reading.positionMs > 6500);
   await expect(dialogOf(page).getByRole("status")).toHaveText("Loading…", { timeout: 6000 });
+}
+
+/** The transcript's button and its region (spec 005 FR-015–FR-017). */
+const transcriptButtonOf = (page: Page): Locator => toolOf(page, "Transcript");
+const transcriptOf = (page: Page): Locator => dialogOf(page).getByRole("region", { name: "Transcript", exact: true });
+
+/** Shows the transcript with a click on its button, once the button is there. */
+async function showTranscript(page: Page): Promise<void> {
+  await expect(transcriptButtonOf(page)).toBeVisible();
+  await transcriptButtonOf(page).click();
+  await expect(transcriptOf(page)).toBeVisible();
 }
 
 test.describe("story player with narration", () => {
@@ -361,6 +379,7 @@ test.describe("story player with narration", () => {
     await page.waitForTimeout(2000);
     await expect(sliderOf(page)).toHaveValue("0");
     await expect(toolOf(page, "Pause")).toHaveCount(0);
+    await expect(transcriptButtonOf(page)).toHaveCount(0);
 
     release();
 
@@ -385,6 +404,7 @@ test.describe("story player with narration", () => {
       await expect(dialogOf(page).getByText("This story cannot be played")).toBeVisible();
       await page.waitForTimeout(500);
       await expect(sliderOf(page)).toHaveValue("0");
+      await expect(transcriptButtonOf(page)).toHaveCount(0);
       await toolOf(page, "Close").click();
       await expect(dialogOf(page)).toHaveCount(0);
     });
@@ -397,6 +417,7 @@ test.describe("story player with narration", () => {
     const parts = await serveNarrationInParts(page, request);
     await playIntoTheStall(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+    await showTranscript(page);
 
     parts.failRest();
 
@@ -406,6 +427,8 @@ test.describe("story player with narration", () => {
     await expect(artworkOf(page)).toHaveCount(0);
     await expect(toolOf(page, "Pause")).toHaveCount(0);
     await expect(toolOf(page, "Play")).toHaveCount(0);
+    await expect(transcriptButtonOf(page)).toHaveCount(0);
+    await expect(transcriptOf(page)).toHaveCount(0);
     await expect
       .poll(() =>
         page
@@ -446,5 +469,278 @@ test.describe("story player with narration", () => {
     expect(
       requests.filter((request) => request.method() !== "GET" || new URL(request.url()).origin !== origin),
     ).toEqual([]);
+  });
+});
+
+// Spec 005 FR-015–FR-017, AC-08 (transcript). Shape decided by the tests: a button "Transcript" in the controls with
+// `aria-expanded` and `aria-controls`; a region named "Transcript" whose whole text is the transcript, next after the
+// button in the Tab order; hidden means the region is gone or hidden.
+
+const [narratedArtwork] = narratedSample.artworks;
+if (!narratedArtwork) throw new Error("the narrated sample has no artwork");
+const NARRATED_TRANSCRIPT = narratedArtwork.story.transcript;
+/** The captions of the reference story at 2 000, 20 000 and 50 000 ms. */
+const CAPTIONS_AT = [
+  { timeMs: 2000, caption: CAPTION_1 },
+  { timeMs: 20000, caption: "She read her letters here every morning." },
+  { timeMs: 50000, caption: "The whole room, and the empty chair." },
+];
+const SHORT_TRANSCRIPT = "A transcript without narration.";
+const TRANSCRIPT_PARAGRAPHS = ["The first paragraph, about the chair.", `The second paragraph, with ${MARKUP} in it.`];
+const LONG_TRANSCRIPT = Array.from({ length: 200 }, (_, index) => `Line ${index + 1} of a long transcript.`).join("\n");
+
+/** The controls that the shown transcript must leave usable. */
+const controlsOf = (page: Page): Locator[] => [
+  toolOf(page, "Pause"),
+  toolOf(page, "Skip"),
+  toolOf(page, "Close"),
+  transcriptButtonOf(page),
+  sliderOf(page),
+];
+
+/** The progress once it stands still: two readings in a row agree (the clock may still take the element's report). */
+async function settledProgressOf(page: Page): Promise<number> {
+  let previous = Number.NaN;
+  await expect
+    .poll(async () => {
+      const current = (await readSound(page)).progressMs;
+      const isSettled = current === previous;
+      previous = current;
+      return isSettled;
+    })
+    .toBe(true);
+  return previous;
+}
+
+/** Whether the element at the centre of `locator`'s box is that element or inside it, so nothing covers it there. */
+async function isOnTopAtCentre(locator: Locator): Promise<boolean> {
+  return locator.evaluate((element) => {
+    const box = element.getBoundingClientRect();
+    const hit = document.elementFromPoint(box.left + box.width / 2, box.top + box.height / 2);
+    return hit !== null && element.contains(hit);
+  });
+}
+
+type Box = { x: number; y: number; width: number; height: number };
+
+async function boxOf(locator: Locator): Promise<Box> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("the element has no box");
+  return box;
+}
+
+const isOverlapping = (one: Box, other: Box): boolean =>
+  one.x < other.x + other.width &&
+  other.x < one.x + one.width &&
+  one.y < other.y + other.height &&
+  other.y < one.y + one.height;
+
+/** Serves the sample of 004 (no narration) with `transcript` added to its story. */
+async function serveSampleWithTranscript(page: Page, transcript: string): Promise<void> {
+  const [artwork] = sample.artworks;
+  if (!artwork) throw new Error("the sample has no artwork");
+  await serveSnapshot(page, { ...sample, artworks: [{ ...artwork, story: { ...artwork.story, transcript } }] });
+}
+
+test.describe("story player transcript", () => {
+  test("should show the story's transcript in a region named Transcript on a click, and hide it on a second click", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    const button = transcriptButtonOf(page);
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(transcriptOf(page)).toBeHidden();
+
+    await button.click();
+
+    await expect(transcriptOf(page)).toBeVisible();
+    await expect(transcriptOf(page)).toHaveText(NARRATED_TRANSCRIPT);
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    const regionId = await transcriptOf(page).getAttribute("id");
+    expect(regionId).toBeTruthy();
+    await expect(button).toHaveAttribute("aria-controls", regionId ?? "");
+
+    await button.click();
+
+    await expect(transcriptOf(page)).toBeHidden();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+  });
+
+  test("should show the transcript with Enter, reach it with Tab and hide it with Space, with the keyboard alone", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    const button = transcriptButtonOf(page);
+    await tabTo(page, button);
+    await expectFocusOutline(button);
+
+    await page.keyboard.press("Enter");
+    await expect(transcriptOf(page)).toHaveText(NARRATED_TRANSCRIPT);
+    await expect(button).toHaveAttribute("aria-expanded", "true");
+    await expect(button).toBeFocused();
+
+    await page.keyboard.press("Tab");
+    await expect(transcriptOf(page)).toBeFocused();
+
+    await page.keyboard.press("Shift+Tab");
+    await expect(button).toBeFocused();
+    await page.keyboard.press("Space");
+    await expect(transcriptOf(page)).toBeHidden();
+    await expect(button).toHaveAttribute("aria-expanded", "false");
+    await expect(button).toBeFocused();
+  });
+
+  test("should keep the story playing with the transcript shown, and cover neither the caption nor the controls", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    await showTranscript(page);
+
+    const before = (await readSound(page)).progressMs;
+    await page.waitForTimeout(1000);
+    expect((await readSound(page)).progressMs).toBeGreaterThan(before + 500);
+    await expect(toolOf(page, "Pause")).toBeVisible();
+
+    const caption = dialogOf(page).getByText(CAPTION_1, { exact: true });
+    await expect(caption).toBeVisible();
+    expect(await isOnTopAtCentre(caption)).toBe(true);
+    for (const control of controlsOf(page)) expect(await isOnTopAtCentre(control)).toBe(true);
+  });
+
+  test("should leave the playing narration playing, in step and on the same sound element while the transcript is shown and hidden", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    await playFrom(page, 11000);
+    const element = await dialogOf(page).locator("audio").elementHandle();
+    const isSameElement = () =>
+      dialogOf(page)
+        .locator("audio")
+        .evaluate((audio, original) => audio === original, element);
+    /** Reads after `change`, waits 500 ms and reads again: the narration plays on, in step, from the same element. */
+    const expectNarrationGoesOnAfter = async (change: () => Promise<void>) => {
+      const before = await readSound(page);
+      await change();
+      await page.waitForTimeout(500);
+      const after = await readSound(page);
+      expect(after.isPaused).toBe(false);
+      expect(after.positionMs).toBeGreaterThan(before.positionMs + 300);
+      expect(gapOf(after)).toBeLessThan(GAP_LIMIT_MS);
+      await expect(dialogOf(page).locator("audio")).toHaveCount(1);
+      expect(await isSameElement()).toBe(true);
+    };
+
+    await expectNarrationGoesOnAfter(() => showTranscript(page));
+    await expectNarrationGoesOnAfter(async () => {
+      await transcriptButtonOf(page).click();
+      await expect(transcriptOf(page)).toBeHidden();
+    });
+  });
+
+  test("should show the same caption at 2 000, 20 000 and 50 000 ms with the transcript shown as hidden, and not move or start the paused story", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    await toolOf(page, "Pause").click();
+    await expect(toolOf(page, "Play")).toBeVisible();
+    const captionsOf = () => dialogOf(page).locator(".story-caption").allInnerTexts();
+
+    for (const { timeMs, caption } of CAPTIONS_AT) {
+      await sliderOf(page).fill(String(timeMs));
+      const progress = await settledProgressOf(page);
+      expect(await captionsOf()).toEqual([caption]);
+
+      await showTranscript(page);
+      expect(await captionsOf()).toEqual([caption]);
+      expect((await readSound(page)).progressMs).toBe(progress);
+      await expect(toolOf(page, "Play")).toBeVisible();
+
+      await transcriptButtonOf(page).click();
+      await expect(transcriptOf(page)).toBeHidden();
+      expect(await captionsOf()).toEqual([caption]);
+      expect((await readSound(page)).progressMs).toBe(progress);
+    }
+  });
+
+  test("should show a transcript with two paragraphs on separate lines and its markup as literal text, running nothing", async ({
+    page,
+  }) => {
+    await serveSampleWithTranscript(page, TRANSCRIPT_PARAGRAPHS.join("\n"));
+    await startStory(page);
+
+    await showTranscript(page);
+
+    const lines = await transcriptOf(page).evaluate((region) => (region as HTMLElement).innerText.split(/\n+/));
+    expect(lines).toEqual(TRANSCRIPT_PARAGRAPHS);
+    await expect(transcriptOf(page).getByText(MARKUP)).toBeVisible();
+    await expect(page.locator('img[src="x"]')).toHaveCount(0);
+    await expectNoScriptRan(page);
+  });
+
+  test("should scroll a long transcript inside its own area with the keyboard and the mouse, clear of the caption and the controls", async ({
+    page,
+  }) => {
+    await serveSampleWithTranscript(page, LONG_TRANSCRIPT);
+    await startStory(page);
+    await showTranscript(page);
+    const region = transcriptOf(page);
+    const scrollOf = () =>
+      region.evaluate((element) => ({
+        top: element.scrollTop,
+        height: element.clientHeight,
+        scrollHeight: element.scrollHeight,
+      }));
+
+    const start = await scrollOf();
+    expect(start.scrollHeight).toBeGreaterThan(start.height);
+    const regionBox = await boxOf(region);
+    const viewport = page.viewportSize();
+    expect(regionBox.x).toBeGreaterThanOrEqual(0);
+    expect(regionBox.y).toBeGreaterThanOrEqual(0);
+    expect(regionBox.x + regionBox.width).toBeLessThanOrEqual(viewport?.width ?? 0);
+    expect(regionBox.y + regionBox.height).toBeLessThanOrEqual(viewport?.height ?? 0);
+    expect(isOverlapping(regionBox, await boxOf(dialogOf(page).getByText(CAPTION_1, { exact: true })))).toBe(false);
+    for (const control of controlsOf(page)) expect(isOverlapping(regionBox, await boxOf(control))).toBe(false);
+
+    await region.focus();
+    await page.keyboard.press("End");
+    // The browser may scroll smoothly: poll until the region stands at its end.
+    await expect
+      .poll(async () => {
+        const end = await scrollOf();
+        return end.top + end.height >= end.scrollHeight - 1;
+      })
+      .toBe(true);
+
+    await page.keyboard.press("Home");
+    await expect.poll(async () => (await scrollOf()).top).toBe(0);
+    await region.hover();
+    await page.mouse.wheel(0, 400);
+    await expect.poll(async () => (await scrollOf()).top).toBeGreaterThan(0);
+  });
+
+  test("should close the story with Escape while the focus is in the shown transcript", async ({ page }) => {
+    await startStory(page, NARRATED_PAGE);
+    await showTranscript(page);
+    await transcriptOf(page).focus();
+    await expect(transcriptOf(page)).toBeFocused();
+
+    await page.keyboard.press("Escape");
+
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(page.getByRole("button", START)).toBeFocused();
+  });
+
+  test("should offer no Transcript button for the story of 004 and offer it for a story with a transcript and no narration", async ({
+    page,
+  }) => {
+    await startStory(page);
+    await expect(toolOf(page, "Pause")).toBeVisible();
+    await expect(transcriptButtonOf(page)).toHaveCount(0);
+
+    await serveSampleWithTranscript(page, SHORT_TRANSCRIPT);
+    await startStory(page);
+
+    await expect(transcriptButtonOf(page)).toHaveAttribute("aria-expanded", "false");
   });
 });

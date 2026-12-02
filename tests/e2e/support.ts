@@ -99,6 +99,24 @@ export async function transformOf(locator: Locator): Promise<string> {
   return locator.evaluate((element) => getComputedStyle(element).transform);
 }
 
+/** Presses Tab until `control` has the focus, at most `presses` times; fails if it never does. */
+export async function tabTo(page: Page, control: Locator, presses = 10): Promise<void> {
+  await expect(control).toBeVisible();
+  const isFocused = () => control.evaluate((element) => element === document.activeElement).catch(() => false);
+  for (let press = 0; press < presses && !(await isFocused()); press += 1) await page.keyboard.press("Tab");
+  await expect(control).toBeFocused();
+}
+
+/** Checks that the focused `control` shows a focus outline. */
+export async function expectFocusOutline(control: Locator): Promise<void> {
+  const outline = await control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { width: Number.parseFloat(style.outlineWidth), style: style.outlineStyle };
+  });
+  expect(outline.style).not.toBe("none");
+  expect(outline.width).toBeGreaterThan(0);
+}
+
 /** Opens an exhibition page and waits for its Start Story button. */
 export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await page.goto(path);

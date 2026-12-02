@@ -15,7 +15,8 @@
     "replay": "Replay",
     "skip": "Skip",
     "close": "Close",
-    "progress": "Progress"
+    "progress": "Progress",
+    "transcript": "Transcript"
   },
   "timingCheck": {
     "title": "Timing check",

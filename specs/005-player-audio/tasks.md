@@ -118,16 +118,20 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
 
 ## US4 — Read instead of listening
 
-- [ ] **T006** `logic` Transcript: the control and the panel.
+- [x] **T006** `logic` Transcript: the control and the panel.
   Tests (`tests/e2e/story-narration.spec.ts`):
-  - On the narrated sample a button "Transcript" is in the controls, not expanded (`aria-expanded="false"`); a click shows a region named "Transcript" whose text is the story's transcript, and the button is expanded; a second click hides it.
-  - With the keyboard alone: Tab reaches the button, Enter shows the region and Space hides it; Tab from the button reaches the region when shown; the button shows a focus outline.
-  - While shown: the progress keeps growing, the caption of the current scene is shown and is not covered (the element at the caption's centre is the caption), and the controls are not covered (the element at the centre of "Pause" is that button).
-  - The captions at 2 000, 20 000 and 50 000 ms are the same with the transcript shown as with it hidden.
+  - On the narrated sample a button "Transcript" is in the controls, not expanded (`aria-expanded="false"`); a click shows a region named "Transcript" whose text is the story's transcript, and the button is expanded and names the region in `aria-controls`; a second click hides it.
+  - With the keyboard alone: Tab reaches the button, Enter shows the region and Space hides it, the focus staying on the button; the next Tab from the button reaches the region when shown; the button shows a focus outline.
+  - While shown: the progress keeps growing, the caption of the current scene is shown and is not covered (the element at the caption's centre is the caption), and the controls are not covered (the element at the centre of each of "Pause", "Skip", "Close", "Transcript" and the progress bar is that control).
+  - Playing from 11 000 ms, showing and then hiding the transcript leaves the narration alone: after each, the element is not paused, its position keeps growing, the gap stays under 250 ms, and the dialog still has the one sound element it had before.
+  - The captions at 2 000, 20 000 and 50 000 ms (paused) are the same with the transcript shown as with it hidden; showing and hiding it leaves the progress at the same value and the story paused.
   - A story (served by the test) whose transcript has two paragraphs separated by a line break and contains `<img src=x onerror="window.__hit=1">`: both paragraphs are shown on separate lines, the markup literally, the page has no such `img` and `window.__hit` is not set.
-  - A long transcript (served by the test, 200 lines): the region scrolls (its scroll height is above its height; after End on the focused region its scroll position is above 0), and it does not reach over the caption or the controls.
+  - A long transcript (served by the test, 200 lines): the region scrolls (its scroll height is above its height; End on the focused region scrolls it to its end, Home back to 0, and the mouse wheel over it scrolls it), and it lies inside the window and does not reach over the caption or the controls (no overlap of their boxes).
+  - Escape with the focus in the shown transcript closes the story and gives the focus back to Start Story (the assumption "Escape still closes the story" of `spec.md`).
+  - On the narrated sample no "Transcript" button while "Loading story…" is shown (sound file held back) nor after "This story cannot be played" (the file's request fails before the start; the file fails during the story with the transcript shown, which also removes the region).
   - The sample of 004 (no transcript): no "Transcript" button. A story (served by the test) with a transcript and no narration: the button is there.
-  Files: `apps/web/src/ui/TranscriptPanel.tsx`, `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/story-narration.spec.ts`
+  - The helpers `tabTo` (Tab until a control has the focus) and `expectFocusOutline` are new in `tests/e2e/support.ts`, for this task and T008/T009.
+  Files: `apps/web/src/ui/TranscriptPanel.tsx`, `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/story-narration.spec.ts`, `tests/e2e/support.ts`
   FR-015–FR-017, FR-030 · AC-08 (transcript)
 
 ## US5 — Watch without motion

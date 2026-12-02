@@ -1,10 +1,11 @@
 import { ClockStatus } from "@musespace/story-runtime";
 import type { Story } from "@musespace/story-schema";
-import type { ChangeEvent, KeyboardEvent } from "react";
+import { type ChangeEvent, type KeyboardEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PlayerStatus } from "../enums/index.js";
 import { isSeekKey } from "./player-seek.js";
+import { TranscriptPanel } from "./TranscriptPanel.js";
 import { useStoryPlayer } from "./useStoryPlayer.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };
@@ -42,8 +43,13 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
     seek,
     seekWithKey,
   } = useStoryPlayer({ story, artwork, assets });
+  // Spec 005 FR-017: whether the transcript is shown is the player's UI state only; the playback never reads it.
+  const [isTranscriptShown, setIsTranscriptShown] = useState(false);
+  const transcriptId = useId();
   // Spec 005 FR-007: the clock waits for the narration's data.
   const isWaiting = status === PlayerStatus.Ready && playback === ClockStatus.Buffering;
+  // Spec 005 FR-015: the transcript is offered with the other controls of a story that plays.
+  const transcript = status === PlayerStatus.Ready ? story.transcript : undefined;
 
   const handleSeekKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (!isSeekKey(event.key)) return;
@@ -82,33 +88,49 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
       {status === PlayerStatus.Failed ? <p role="alert">{t("player.cannotBePlayed")}</p> : null}
       {isWaiting ? <p role="status">{t("player.waiting")}</p> : null}
       {hasNarration ? <audio ref={elements.audioRef} preload="auto" /> : null}
-      {caption ? <p className="story-caption">{caption}</p> : null}
-      <div className="story-controls">
-        {status === PlayerStatus.Ready ? (
-          <button ref={elements.playPauseRef} type="button" onClick={togglePlaying}>
-            {t(PLAY_PAUSE_KEYS[playback])}
+      <div className="story-overlay">
+        {caption ? <p className="story-caption">{caption}</p> : null}
+        <div className="story-controls">
+          {status === PlayerStatus.Ready ? (
+            <button ref={elements.playPauseRef} type="button" onClick={togglePlaying}>
+              {t(PLAY_PAUSE_KEYS[playback])}
+            </button>
+          ) : null}
+          {status === PlayerStatus.Ready ? (
+            <button type="button" onClick={skip}>
+              {t("player.skip")}
+            </button>
+          ) : null}
+          <button ref={elements.closeRef} type="button" onClick={() => elements.dialogRef.current?.close()}>
+            {t("player.close")}
           </button>
-        ) : null}
-        {status === PlayerStatus.Ready ? (
-          <button type="button" onClick={skip}>
-            {t("player.skip")}
-          </button>
-        ) : null}
-        <button ref={elements.closeRef} type="button" onClick={() => elements.dialogRef.current?.close()}>
-          {t("player.close")}
-        </button>
-        <input
-          ref={elements.sliderRef}
-          type="range"
-          aria-label={t("player.progress")}
-          min={0}
-          max={lengthMs}
-          step="any"
-          defaultValue={0}
-          disabled={status !== PlayerStatus.Ready}
-          onChange={handleSeekChange}
-          onKeyDown={handleSeekKeyDown}
-        />
+          <input
+            ref={elements.sliderRef}
+            type="range"
+            aria-label={t("player.progress")}
+            min={0}
+            max={lengthMs}
+            step="any"
+            defaultValue={0}
+            disabled={status !== PlayerStatus.Ready}
+            onChange={handleSeekChange}
+            onKeyDown={handleSeekKeyDown}
+          />
+          {/* Last in the row and followed by its panel, so the shown panel is the next Tab stop after the button. */}
+          {transcript === undefined ? null : (
+            <button
+              type="button"
+              aria-expanded={isTranscriptShown}
+              aria-controls={transcriptId}
+              onClick={() => setIsTranscriptShown(!isTranscriptShown)}
+            >
+              {t("player.transcript")}
+            </button>
+          )}
+        </div>
+        {transcript === undefined ? null : (
+          <TranscriptPanel id={transcriptId} transcript={transcript} isShown={isTranscriptShown} />
+        )}
       </div>
     </dialog>
   );

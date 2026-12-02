@@ -81,22 +81,52 @@ html:has(dialog[open]) {
   margin: 0;
 }
 
-.story-caption {
+/* The caption, the controls and the transcript, stacked from the window's bottom: the transcript's lower edge follows
+   the caption's upper edge however many lines the caption has, so the transcript never covers the caption or the
+   controls (spec 005 FR-017). Only what the overlay holds takes the pointer; the stage behind keeps the rest. */
+.story-overlay {
   position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 4.5rem;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  row-gap: 0.5rem;
+  pointer-events: none;
+}
+
+.story-overlay > * {
+  pointer-events: auto;
+}
+
+.story-caption {
   margin: 0;
   padding: 0.5rem 1rem;
   text-align: center;
   background: rgb(0 0 0 / 0.6);
 }
 
+/* Over the left part of the stage, from the top down to the caption at most; a longer text scrolls inside it. It comes
+   after the controls in the page, for the Tab order, and before them on the screen. Opaque enough that light text stays
+   readable over a white picture. No `display` here: the attribute `hidden` hides it. */
+.story-transcript {
+  order: -1;
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  width: min(28rem, 100% - 2rem);
+  margin: 1rem 1rem auto;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgb(0 0 0 / 0.85);
+  color: #eee;
+}
+
+.story-transcript-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
 .story-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   gap: 1rem;
   align-items: center;
@@ -108,7 +138,8 @@ html:has(dialog[open]) {
 }
 
 button:focus,
-input:focus {
+input:focus,
+.story-transcript:focus {
   outline: 3px solid #ffd54a;
   outline-offset: 2px;
 }
