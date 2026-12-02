@@ -60,6 +60,9 @@ type StoryPlayback = {
 function createStoryPlayback(story: Story, clock: StoryClock, narration: NarrationElement | null): StoryPlayback;
 
 function sceneEndViews(story: Story): Rect[]; // the view each scene ends on (004 FR-009 to FR-011)
+// a Memory Reveal's archival image at an opacity, null for every other effect; the moving picture gives it the
+// tweened opacity and the still one 1, so the object has one home (T007)
+function overlayOf(effect: Effect, opacity: number): Overlay | null;
 
 type Still = { view: Rect; overlay: Overlay | null }; // overlay: opacity 1 in a Memory Reveal scene, null otherwise
 type ReducedFrame = { still: Still; previous: Still | null; mix: number; caption: string | null };

@@ -136,20 +136,20 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
 
 ## US5 — Watch without motion
 
-- [ ] **T007** `logic` The Reduced Motion picture: `reducedFrameAt` and `sceneEndViews` in `story-runtime`.
-  Tests (`tests/story-runtime/reduced-motion.test.ts`, with `referenceTiming` and small stories written in the test, each read through `parseStory`):
-  - `sceneEndViews` of the reference story: the region, the region again (Memory Reveal holds), the whole artwork; they equal `frameAt` of a story canvas at each scene's end, value for value.
+- [x] **T007** `logic` The Reduced Motion picture: `reducedFrameAt` and `sceneEndViews` in `story-runtime`.
+  Tests (`tests/story-runtime/reduced-motion.test.ts`, with the reference story fixture `tests/fixtures/stories/the-chair-by-the-window.json` (the timing of `referenceTiming`, with captions), `singleScene` and small stories written in the test, each read through `parseStory`):
+  - `sceneEndViews` of the reference story: the region, the region again (Memory Reveal holds), the whole artwork; of a story of every effect, a Memory Reveal first, and one scene; they equal `frameAt` of a story canvas at each scene's end, value for value.
   - First scene (Cinematic Focus), at 0, 1, 7 000 and 14 999 ms: the still's view is the region, no overlay, `previous` is `null`, `mix` 1, the first caption.
   - Second scene (Memory Reveal, `beside`): at 15 000 ms `previous` is the first scene's still and `mix` 0; at 15 500 ms `mix` 0.5; at 16 000 ms and after, `previous` is `null` and `mix` 1; the still's view is the region and its overlay names the scene's asset and placement with opacity 1, at every tested time of the scene including its last millisecond.
   - Third scene (Final Reveal): at 40 000 ms `previous` is the second scene's still with its overlay; from 41 000 ms the still alone, view the whole artwork, no overlay.
-  - A scene of 1 200 ms after another: the fade lasts 600 ms (`mix` 0.5 at 300 ms, `previous` `null` at 600 ms). A scene of 2 000 ms: 1 000 ms.
+  - A scene of 1 200 ms after another: the fade lasts 600 ms (`mix` 0.5 at 300 ms, `previous` `null` at 600 ms). A scene of 2 000 ms: 1 000 ms. A scene of 1 999 ms: 999.5 ms. A scene of 1 ms (the shortest the format allows) at the story's end: 0.5 ms, and at the end its still alone.
   - Memory Reveal as the first scene: the view is the whole artwork with the overlay at opacity 1 from time 0, no `previous`.
   - Two Cinematic Focus scenes in a row: the second scene's `previous` has the first region, its still the second.
   - Two Memory Reveal scenes in a row on two assets: during the second scene's fade `previous` has the first asset's overlay at opacity 1 and the still the second asset's; after the fade only the second is left (the exception to 004 FR-012 that FR-020 names).
   - `docs/HLD.md` §6.7 (no test; the owner's answer of 2026-12-01): the "Motion" row of the table says that a Memory Reveal shows its archival image for the whole scene.
   - Captions: the scene's own caption from its start, `null` for a scene without one, also during the fade.
   - Times below 0 and beyond the end give the frames at 0 and at the end; at the end the still is the last scene's, without `previous`.
-  - Seek equals playback (SC-004): the frames at 14 times across scenes, boundaries and fades are the same taken in rising, falling and shuffled order.
+  - Seek equals playback (SC-004): the frames at 14 times across scenes, boundaries and fades are the same taken while playing (one reading per millisecond from 0 to the end) and in falling and shuffled order.
   - The result is a new object each time and the story is not changed; the merged tests of `canvas.test.ts` pass unchanged.
   Files: `packages/story-runtime/src/reduced-motion.ts`, `packages/story-runtime/src/canvas.ts`, `packages/story-runtime/src/index.ts`, `tests/story-runtime/reduced-motion.test.ts`, `docs/HLD.md`
   FR-019, FR-020, FR-021 (seek equals playback), FR-022 · SC-004 · AC-08, AC-13

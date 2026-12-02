@@ -152,7 +152,7 @@ Focus regions use relative coordinates (0–1). Rule: **contain with a 5% safe m
 
 | | Reduced Motion (`prefers-reduced-motion` or user option) | Static Mode (MVP-1) |
 |---|---|---|
-| Motion | No pan/zoom/camera; each scene shows the effect's final view | Static view |
+| Motion | No pan/zoom/camera; each scene shows the effect's final view (a Memory Reveal shows its archival image for the whole scene) | Static view |
 | Scene change | Crossfade, following the timeline | Visitor presses Next/Previous |
 | Audio | Narration kept | No autoplay |
 | Text | Captions unchanged | Caption + matching transcript excerpt |

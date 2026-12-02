@@ -24,34 +24,43 @@ function endViewOf(effect: Effect, startView: Rect): Rect {
   }
 }
 
+// Spec 004 FR-009–FR-011: the view each scene ends on; the first scene starts from the whole artwork.
+// The moving picture (`createStoryCanvas`) and the still one (`reducedFrameAt`) both end each scene on these views.
+export const sceneEndViews = (story: Story): Rect[] =>
+  story.scenes.reduce<Rect[]>((views, scene) => [...views, endViewOf(scene.effect, views.at(-1) ?? WHOLE)], []);
+
+/** The archival image a Memory Reveal shows, at the given opacity; `null` for every other effect. */
+export const overlayOf = (effect: Effect, opacity: number): Overlay | null =>
+  effect.type === EffectType.MemoryReveal
+    ? { assetId: effect.params.assetId, placement: effect.params.placement, opacity }
+    : null;
+
 // Spec 004 FR-007–FR-012, FR-015, FR-016: what the picture shows at a story time (HLD §6.5).
 // One paused GSAP timeline over a plain object, seeked to the time; the frame depends only on the story and the time.
 export function createStoryCanvas(story: Story): StoryCanvas {
   const state = { ...WHOLE, opacity: 0 };
   const timeline = gsap.timeline({ paused: true });
   const starts = sceneStartsMs(story);
+  const endViews = sceneEndViews(story);
 
   // Every tween is a fromTo with both ends known now, so the result does not depend on the order of seeks.
-  let view: Rect = WHOLE;
   story.scenes.forEach((scene, index) => {
     const at = starts[index]! / 1000;
     const duration = scene.durationMs / 1000;
     const effect = scene.effect;
-    const end = endViewOf(effect, view);
     const viewTween = {
-      ...end,
+      ...endViews[index]!,
       duration,
       ease: effect.type === EffectType.MemoryReveal ? "none" : VIEW_EASE,
       immediateRender: false,
     };
-    timeline.fromTo(state, { ...view }, viewTween, at);
+    timeline.fromTo(state, { ...(endViews[index - 1] ?? WHOLE) }, viewTween, at);
     if (effect.type === EffectType.MemoryReveal) {
       const fade = (scene.durationMs < SHORT_SCENE_MS ? scene.durationMs / 4 : LONG_FADE_MS) / 1000;
       const fadeOptions = { duration: fade, ease: "none", immediateRender: false };
       timeline.fromTo(state, { opacity: 0 }, { opacity: 1, ...fadeOptions }, at);
       timeline.fromTo(state, { opacity: 1 }, { opacity: 0, ...fadeOptions }, at + duration - fade);
     }
-    view = end;
   });
 
   // GSAP's ticker keeps a timer alive for as long as the page lives; asleep, seeks still render at once.
@@ -63,13 +72,9 @@ export function createStoryCanvas(story: Story): StoryCanvas {
       timeline.time(position.timeMs / 1000, false);
       gsap.ticker.sleep();
       const scene = story.scenes[position.sceneIndex]!;
-      const effect = scene.effect;
       return {
         view: { x: state.x, y: state.y, width: state.width, height: state.height },
-        overlay:
-          effect.type === EffectType.MemoryReveal
-            ? { assetId: effect.params.assetId, placement: effect.params.placement, opacity: state.opacity }
-            : null,
+        overlay: overlayOf(scene.effect, state.opacity),
         caption: scene.caption ?? null,
       };
     },
