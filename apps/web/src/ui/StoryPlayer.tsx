@@ -13,7 +13,7 @@ export type StoryPlayerArtwork = { url: string; width: number; height: number; t
 export type StoryPlayerProps = {
   story: Story;
   artwork: StoryPlayerArtwork;
-  /** The story's archival images: asset id to address. */
+  /** The story's assets (its narration and archival images): asset id to address. */
   assets: Record<string, string>;
   onClose: () => void;
 };
@@ -26,11 +26,24 @@ const PLAY_PAUSE_KEYS = {
 } as const satisfies Record<ClockStatus, string>;
 
 // One player for the Visitor page and, later, the story editor's preview (spec 004 FR-026): it knows a story,
-// its images and what to do on close, and nothing about the page that opens it.
+// its images and narration and what to do on close, and nothing about the page that opens it.
 export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProps) => {
   const { t } = useTranslation();
-  const { status, playback, caption, archivalIds, lengthMs, elements, togglePlaying, skip, seek, seekWithKey } =
-    useStoryPlayer({ story, artwork, assets });
+  const {
+    status,
+    playback,
+    caption,
+    archivalIds,
+    hasNarration,
+    lengthMs,
+    elements,
+    togglePlaying,
+    skip,
+    seek,
+    seekWithKey,
+  } = useStoryPlayer({ story, artwork, assets });
+  // Spec 005 FR-007: the clock waits for the narration's data.
+  const isWaiting = status === PlayerStatus.Ready && playback === ClockStatus.Buffering;
 
   const handleSeekKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (!isSeekKey(event.key)) return;
@@ -67,6 +80,8 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
       ) : null}
       {status === PlayerStatus.Loading ? <p role="status">{t("player.loading")}</p> : null}
       {status === PlayerStatus.Failed ? <p role="alert">{t("player.cannotBePlayed")}</p> : null}
+      {isWaiting ? <p role="status">{t("player.waiting")}</p> : null}
+      {hasNarration ? <audio ref={elements.audioRef} preload="auto" /> : null}
       {caption ? <p className="story-caption">{caption}</p> : null}
       <div className="story-controls">
         {status === PlayerStatus.Ready ? (

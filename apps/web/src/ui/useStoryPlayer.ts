@@ -1,8 +1,9 @@
-import type { Size, StoryClock } from "@musespace/story-runtime";
+import type { Size, StoryPlayback } from "@musespace/story-runtime";
 import {
   ClockStatus,
   createStoryCanvas,
   createStoryClock,
+  createStoryPlayback,
   fitView,
   overlayBox,
   stageSize,
@@ -16,7 +17,7 @@ import { keySeekTargetMs, skipTargetMs } from "./player-seek.js";
 type UseStoryPlayerOptions = {
   story: Story;
   artwork: Size & { url: string };
-  /** The story's archival images: asset id to address. */
+  /** The story's assets (its narration and archival images): asset id to address. */
   assets: Record<string, string>;
 };
 
@@ -28,6 +29,8 @@ type StoryPlayerElements = {
   closeRef: RefObject<HTMLButtonElement | null>;
   playPauseRef: RefObject<HTMLButtonElement | null>;
   sliderRef: RefObject<HTMLInputElement | null>;
+  /** The narration's sound element, rendered only when the story has narration. */
+  audioRef: RefObject<HTMLAudioElement | null>;
   setArchivalElement: (assetId: string, element: HTMLImageElement | null) => void;
 };
 
@@ -37,6 +40,7 @@ type StoryPlayerControls = {
   caption: string | null;
   /** The story's archival asset ids, one image element each. */
   archivalIds: readonly string[];
+  hasNarration: boolean;
   lengthMs: number;
   elements: StoryPlayerElements;
   togglePlaying: () => void;
@@ -47,11 +51,11 @@ type StoryPlayerControls = {
 };
 
 // Buffering (spec 003b) is playing while the narration catches up: the control pauses, as while playing.
-const TOGGLE_ACTIONS: Record<ClockStatus, (clock: StoryClock) => void> = {
-  [ClockStatus.Playing]: (clock) => clock.pause(),
-  [ClockStatus.Buffering]: (clock) => clock.pause(),
-  [ClockStatus.Finished]: (clock) => clock.restart(),
-  [ClockStatus.Paused]: (clock) => clock.play(),
+const TOGGLE_ACTIONS: Record<ClockStatus, (storyPlayback: StoryPlayback) => void> = {
+  [ClockStatus.Playing]: (storyPlayback) => storyPlayback.pause(),
+  [ClockStatus.Buffering]: (storyPlayback) => storyPlayback.pause(),
+  [ClockStatus.Finished]: (storyPlayback) => storyPlayback.restart(),
+  [ClockStatus.Paused]: (storyPlayback) => storyPlayback.play(),
 };
 
 function loadImage(url: string): Promise<Size> {
@@ -63,8 +67,9 @@ function loadImage(url: string): Promise<Size> {
   });
 }
 
-// The player's playback: it loads the images, runs the clock and the frame loop, and draws each frame into the
-// elements the component attaches. The component only renders what this returns.
+// The player's playback: it loads the images and the narration, runs the clock through the narration control and the
+// frame loop, and draws each frame into the elements the component attaches. The component only renders what this
+// returns.
 export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions): StoryPlayerControls => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const clipRef = useRef<HTMLDivElement>(null);
@@ -73,10 +78,16 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
   const closeRef = useRef<HTMLButtonElement>(null);
   const playPauseRef = useRef<HTMLButtonElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
-  const clockRef = useRef<StoryClock | null>(null);
+  const audioRef = useRef<HTMLAudioElement>(null);
+  const storyPlaybackRef = useRef<StoryPlayback | null>(null);
   const renderRef = useRef<(() => void) | null>(null);
   const archivalSizes = useRef(new Map<string, Size>());
-  const [status, setStatus] = useState<PlayerStatus>(PlayerStatus.Loading);
+  const narrationUrl = story.narration ? assets[story.narration.assetId] : undefined;
+  const hasNarration = narrationUrl !== undefined;
+  const [areImagesLoaded, setAreImagesLoaded] = useState(false);
+  // Spec 005 FR-009: the story starts when its narration can start playing too; a story without one needs none.
+  const [isNarrationLoaded, setIsNarrationLoaded] = useState(!hasNarration);
+  const [hasFailed, setHasFailed] = useState(false);
   const [playback, setPlayback] = useState<ClockStatus>(ClockStatus.Playing);
   const [caption, setCaption] = useState<string | null>(null);
   // Stable between renders: the image-loading effect depends on this list, and a new one at each render would
@@ -84,25 +95,28 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
   const archivalIds = useMemo(() => archivalAssetIds(story), [story]);
   const lengthMs = totalDurationMs(story);
   const { url: artworkUrl, width: artworkWidth, height: artworkHeight } = artwork;
+  const isLoaded = areImagesLoaded && isNarrationLoaded;
+  const status = hasFailed ? PlayerStatus.Failed : isLoaded ? PlayerStatus.Ready : PlayerStatus.Loading;
 
-  // A command on the clock, drawn at once; nothing before the clock exists (the controls are disabled then).
-  const command = (action: (clock: StoryClock) => void): void => {
-    const clock = clockRef.current;
-    if (!clock) return;
-    action(clock);
+  // A command on the story's playback, drawn at once; nothing before it exists (the controls are disabled then).
+  const command = (action: (storyPlayback: StoryPlayback) => void): void => {
+    const storyPlayback = storyPlaybackRef.current;
+    if (!storyPlayback) return;
+    action(storyPlayback);
     renderRef.current?.();
   };
 
-  const togglePlaying = (): void => command((clock) => TOGGLE_ACTIONS[playback](clock));
+  const togglePlaying = (): void => command((storyPlayback) => TOGGLE_ACTIONS[playback](storyPlayback));
 
-  const skip = (): void => command((clock) => clock.seek(skipTargetMs(story, clock.read().sceneIndex)));
+  const skip = (): void =>
+    command((storyPlayback) => storyPlayback.seek(skipTargetMs(story, storyPlayback.read().sceneIndex)));
 
-  const seek = (timeMs: number): void => command((clock) => clock.seek(timeMs));
+  const seek = (timeMs: number): void => command((storyPlayback) => storyPlayback.seek(timeMs));
 
   const seekWithKey = (key: string): void =>
-    command((clock) => {
-      const target = keySeekTargetMs(key, clock.read().timeMs, lengthMs);
-      if (target !== undefined) clock.seek(target);
+    command((storyPlayback) => {
+      const target = keySeekTargetMs(key, storyPlayback.read().timeMs, lengthMs);
+      if (target !== undefined) storyPlayback.seek(target);
     });
 
   const elements: StoryPlayerElements = {
@@ -112,6 +126,7 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
     closeRef,
     playPauseRef,
     sliderRef,
+    audioRef,
     setArchivalElement: (assetId, element) => {
       if (element) archivalRefs.current.set(assetId, element);
       else archivalRefs.current.delete(assetId);
@@ -130,10 +145,10 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
         if (cancelled) return;
         // `sizes[0]` is the artwork; the archival images follow in the order of `archivalIds`.
         archivalIds.forEach((id, index) => archivalSizes.current.set(id, sizes[index + 1]!));
-        setStatus(PlayerStatus.Ready);
+        setAreImagesLoaded(true);
       },
       () => {
-        if (!cancelled) setStatus(PlayerStatus.Failed);
+        if (!cancelled) setHasFailed(true);
       },
     );
     return () => {
@@ -144,9 +159,11 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
   useEffect(() => {
     if (status !== PlayerStatus.Ready) return;
     const clock = createStoryClock(story, () => performance.now());
+    // Without narration `audioRef` holds no element, and the playback passes everything to the clock.
+    const storyPlayback = createStoryPlayback(story, clock, audioRef.current);
     const canvas = createStoryCanvas(story);
-    clockRef.current = clock;
-    clock.play();
+    storyPlaybackRef.current = storyPlayback;
+    storyPlayback.play();
     // Only a focus still on Close moves: it started there while the images loaded (FR-024).
     if (document.activeElement === closeRef.current) playPauseRef.current?.focus();
     let shownCaption: string | null = null;
@@ -154,7 +171,7 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
     let frameRequest = 0;
 
     const render = (): void => {
-      const reading = clock.read();
+      const reading = storyPlayback.read();
       const frame = canvas.frameAt(reading.timeMs);
       // Measured from the dialog: the window's size includes a scrollbar the dialog does not cover.
       const windowSize = { width: dialogRef.current?.clientWidth ?? 0, height: dialogRef.current?.clientHeight ?? 0 };
@@ -196,19 +213,45 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
     };
     loop();
 
+    // On close or failure the narration is silenced and the playback is used no more: a reading or a command after
+    // `dispose()` could start the element again (spec 005 FR-008). The progress bar goes back to 0, as after a failure
+    // before the start.
     return () => {
       cancelAnimationFrame(frameRequest);
+      if (sliderRef.current) sliderRef.current.value = "0";
+      storyPlayback.dispose();
       canvas.dispose();
-      clockRef.current = null;
+      storyPlaybackRef.current = null;
       renderRef.current = null;
     };
   }, [status, story, artworkWidth, artworkHeight]);
 
+  // The narration's file is loaded when the player opens and given up when it closes (spec 005 FR-008, FR-009). This
+  // effect comes after the one above, so on close `dispose()` has removed the playback's listeners before `load()`
+  // empties the element. The address is set here and not in the markup, so a second run of the effect loads it again.
+  useEffect(() => {
+    const audio = audioRef.current;
+    if (!audio || narrationUrl === undefined) return;
+    const handleCanPlay = (): void => setIsNarrationLoaded(true);
+    const handleError = (): void => setHasFailed(true);
+    audio.addEventListener("canplay", handleCanPlay);
+    audio.addEventListener("error", handleError);
+    audio.src = narrationUrl;
+    return () => {
+      audio.removeEventListener("canplay", handleCanPlay);
+      audio.removeEventListener("error", handleError);
+      audio.removeAttribute("src");
+      audio.load();
+    };
+  }, [narrationUrl]);
+
   return {
     status,
     playback,
-    caption,
+    // A failure during the story leaves no caption of a picture no longer shown, as a failure before the start.
+    caption: status === PlayerStatus.Ready ? caption : null,
     archivalIds,
+    hasNarration,
     lengthMs,
     elements,
     togglePlaying,

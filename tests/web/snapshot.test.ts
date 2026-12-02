@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
+import narratedJson from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import { isSnapshotAnswer, readSnapshot } from "../../apps/web/src/visitor-experience/snapshot.js";
 import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
 
@@ -375,5 +376,30 @@ describe("the sample exhibition", () => {
     for (const url of urls) {
       expect(url.startsWith("/snapshots/media/")).toBe(true);
     }
+  });
+});
+
+// Spec 005 FR-028: the narrated sample carries the whole reference story and its sound file.
+describe("the narrated sample", () => {
+  const narratedUrl = "https://muse.example/e/sample-narrated";
+
+  test("should pass the snapshot check", () => {
+    expect(readSnapshot(narratedJson, narratedUrl)).toMatchObject({ ok: true });
+  });
+
+  test("should carry the reference story as a whole, with its narration and transcript", () => {
+    expect(narratedJson.artworks).toHaveLength(1);
+    expect(narratedJson.artworks[0]?.story).toEqual(referenceJson);
+  });
+
+  test("should resolve the narration and the archival image to media addresses of the app", () => {
+    expect(narratedJson.assets).toEqual({
+      "reference-narration": { url: "/snapshots/media/the-chair-by-the-window-narration.mp3" },
+      "reference-archival-photo": { url: "/snapshots/media/her-reading-letters.svg" },
+    });
+  });
+
+  test("should name the same artwork image as the sample of 004", () => {
+    expect(narratedJson.artworks[0]?.image).toEqual(sample().artworks[0]?.image);
   });
 });

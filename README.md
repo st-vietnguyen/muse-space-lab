@@ -67,7 +67,7 @@ pnpm format      # fix formatting
 pnpm lint:fix    # apply ESLint autofixes (import and export order), then fix formatting
 ```
 
-To start the web app, run `pnpm -C apps/web dev`; the sample exhibition is at `/e/sample-exhibition`. `pnpm test:e2e` builds the app and serves it on port 4173 by itself.
+To start the web app, run `pnpm -C apps/web dev`; the sample exhibition is at `/e/sample-exhibition`, and the same story with its narration and transcript at `/e/sample-narrated`. `pnpm test:e2e` builds the app and serves it on port 4173 by itself.
 
 `pnpm test:e2e` downloads the Chromium of the installed Playwright version on its first run. The system libraries Chromium needs are part of the dev container image (`.devcontainer/Dockerfile`); on another Linux machine, `pnpm exec playwright install-deps chromium` installs them.
 

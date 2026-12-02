@@ -8,6 +8,7 @@
   },
   "player": {
     "loading": "Loading story…",
+    "waiting": "Loading…",
     "cannotBePlayed": "This story cannot be played",
     "pause": "Pause",
     "play": "Play",

@@ -1,66 +1,41 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import {
+  artworkOf,
+  CAPTION_1,
   collectRequests,
+  countFrames,
+  dialogOf,
   expectNoScriptRan,
+  frameCalls,
   holdBack,
   MARKUP,
+  openPage,
   originOf,
   sample,
   serveSnapshot,
+  sliderOf,
   START,
+  startStory,
+  toolOf,
+  transformOf,
 } from "./support.js";
 
 const ARTWORK_URL = "**/snapshots/media/the-chair-by-the-window.svg";
 const ARCHIVAL_URL = "**/snapshots/media/her-reading-letters.svg";
-const TITLE = "The Chair by the Window";
-const CAPTION_1 = "Morning light on the chair by the window.";
 const REGION = { x: 0.38, y: 0.42, width: 0.3, height: 0.4 };
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __rafCalls: number };
-    w.__rafCalls = 0;
-    const original = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (callback: FrameRequestCallback) => {
-      w.__rafCalls += 1;
-      return original(callback);
-    };
-  });
+  await countFrames(page);
 });
 
-function dialogOf(page: Page): Locator {
-  return page.getByRole("dialog");
-}
-function sliderOf(page: Page): Locator {
-  return dialogOf(page).getByRole("slider", { name: "Progress" });
-}
-function artworkOf(page: Page): Locator {
-  return dialogOf(page).getByRole("img", { name: TITLE, exact: true });
-}
 function archivalOf(page: Page): Locator {
   return dialogOf(page).locator('img[src$="her-reading-letters.svg"]');
 }
 async function progress(page: Page): Promise<number> {
   return Number(await sliderOf(page).inputValue());
-}
-async function transformOf(locator: Locator): Promise<string> {
-  return locator.evaluate((el) => getComputedStyle(el).transform);
-}
-async function rafCalls(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { __rafCalls: number }).__rafCalls);
-}
-async function openPage(page: Page): Promise<void> {
-  await page.goto("/e/sample-exhibition");
-  await expect(page.getByRole("button", START)).toBeVisible();
-}
-async function startStory(page: Page): Promise<void> {
-  await openPage(page);
-  await page.getByRole("button", START).click();
-  await expect(dialogOf(page)).toBeVisible();
-  await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
 }
 async function pauseAt(page: Page, ms: number): Promise<void> {
   await dialogOf(page).getByRole("button", { name: "Pause" }).click();
@@ -240,8 +215,8 @@ test.describe("story player", () => {
       page,
     }) => {
       await startStory(page);
-      const framesBefore = await rafCalls(page);
-      await expect.poll(() => rafCalls(page)).toBeGreaterThan(framesBefore);
+      const framesBefore = await frameCalls(page);
+      await expect.poll(() => frameCalls(page)).toBeGreaterThan(framesBefore);
       await sliderOf(page).fill("30000");
       await expect.poll(() => progress(page)).toBeGreaterThanOrEqual(30000);
 
@@ -251,9 +226,9 @@ test.describe("story player", () => {
       await expect(dialogOf(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
       await expect(page.getByRole("button", START)).toBeFocused();
-      const calls = await rafCalls(page);
+      const calls = await frameCalls(page);
       await page.waitForTimeout(500);
-      expect(await rafCalls(page)).toBe(calls);
+      expect(await frameCalls(page)).toBe(calls);
 
       await page.getByRole("button", START).click();
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
@@ -530,7 +505,6 @@ test.describe("story player seek, skip and end", () => {
   const CAPTION_3 = "The whole room, and the empty chair.";
   const LENGTH = 65000;
   const opacityOf = async (page: Page) => Number(await archivalOf(page).evaluate((el) => getComputedStyle(el).opacity));
-  const toolOf = (page: Page, name: string) => dialogOf(page).getByRole("button", { name, exact: true });
   async function tabTo(page: Page, control: Locator): Promise<void> {
     for (let i = 0; i < 10 && !(await control.evaluate((el) => el === document.activeElement)); i += 1) {
       await page.keyboard.press("Tab");
@@ -938,9 +912,9 @@ test.describe("story player seek, skip and end", () => {
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
-    const calls = await rafCalls(page);
+    const calls = await frameCalls(page);
     await page.waitForTimeout(500);
-    expect(await rafCalls(page)).toBe(calls);
+    expect(await frameCalls(page)).toBe(calls);
 
     const origin = originOf(baseURL);
     expect(requests.length).toBeGreaterThan(2);
