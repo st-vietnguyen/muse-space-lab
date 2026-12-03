@@ -7,6 +7,7 @@ import {
   MARKUP,
   originOf,
   sample,
+  SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
   SNAPSHOT_PATTERN,
   START,
@@ -151,7 +152,16 @@ test.describe("exhibition page", () => {
     const first = sample.artworks[0]!;
     await serveSnapshot(page, {
       ...sample,
-      artworks: [first, { id: "no-story", title: "Silent Piece", image: first.image }],
+      artworks: [
+        first,
+        {
+          id: "no-story",
+          title: "Silent Piece",
+          slotId: "left-1",
+          image: first.image,
+          galleryImage: first.galleryImage,
+        },
+      ],
     });
 
     await page.goto("/e/sample-exhibition");
@@ -175,5 +185,48 @@ test.describe("exhibition page", () => {
     await expect(page.getByText(`Art ${MARKUP}`)).toBeVisible();
     await expect(page.locator('img[src="x"]')).toHaveCount(0);
     await expectNoScriptRan(page);
+  });
+
+  // Spec 006 FR-011, FR-014: the list shows the gallery images; a story-size image waits for the story.
+  test("should show each artwork of the sample in the list with its loaded gallery image", async ({ page }) => {
+    await page.goto("/e/sample-exhibition");
+
+    for (const { title, galleryImage } of sample.artworks) {
+      await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+      await expectImageLoaded(page, title);
+      const source = await page.getByRole("img", { name: title }).evaluate((el) => (el as HTMLImageElement).currentSrc);
+      expect(new URL(source).pathname).toBe(galleryImage.url);
+    }
+  });
+
+  test("should request no story-size image before Start Story and the first artwork's after it", async ({ page }) => {
+    const requests = collectRequests(page);
+    const requestedPaths = () => requests.map((request) => new URL(request.url()).pathname);
+
+    await page.goto("/e/sample-exhibition");
+    for (const { title } of sample.artworks) await expectImageLoaded(page, title);
+    await page.waitForLoadState("networkidle");
+
+    expect(requestedPaths().filter((path) => SAMPLE_STORY_SIZE_IMAGES.includes(path))).toEqual([]);
+
+    await page.getByRole("button", START).click();
+
+    await expect.poll(requestedPaths).toContain(sample.artworks[0]?.image.url);
+  });
+
+  test("should show This exhibition cannot be shown and no list for a snapshot with two artworks in one slot", async ({
+    page,
+  }) => {
+    const first = sample.artworks[0];
+    await serveSnapshot(page, {
+      ...sample,
+      artworks: [first, { ...first, id: "same-slot", title: "In the Same Slot" }],
+    });
+
+    await page.goto("/e/sample-exhibition");
+
+    await expect(page.getByText("This exhibition cannot be shown")).toBeVisible();
+    await expect(page.getByRole("img")).toHaveCount(0);
+    await expect(page.getByRole("button", START)).toHaveCount(0);
   });
 });

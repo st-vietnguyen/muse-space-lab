@@ -1,8 +1,11 @@
 import { describe, expect, test } from "vitest";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
-import { isSnapshotAnswer, readSnapshot } from "../../apps/web/src/visitor-experience/snapshot.js";
+import { SnapshotReason } from "../../apps/web/src/enums/index.js";
+import { isSnapshotAnswer, readSnapshot, sceneOf } from "../../apps/web/src/visitor-experience/snapshot.js";
+import type { Snapshot } from "../../packages/contracts/src/snapshot.js";
 import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
+import { minimal } from "../gallery-layout/rooms.js";
 
 // Spec 004 FR-003, FR-004, FR-005 (missing snapshot), AC-11, AC-13.
 // Result shape (decided by the tests): { ok: true, snapshot } | { ok: false, reason }, with reason one of
@@ -11,23 +14,29 @@ import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" wit
 const pageUrl = "https://muse.example/e/sample-exhibition";
 
 type Obj = Record<string, unknown>;
-type ArtworkDraft = { id: unknown; title: unknown; image: Obj; story?: unknown };
+type ArtworkDraft = { id: unknown; title: unknown; slotId: unknown; image: Obj; galleryImage: Obj; story?: unknown };
 type Draft = {
   snapshotVersion: unknown;
   exhibition: Obj;
+  template: Obj;
   artworks: ArtworkDraft[];
   assets: Record<string, Obj>;
   [key: string]: unknown;
 };
 type SampleFile = {
   exhibition: { title: string };
+  template: { id: string; version: number };
   artworks: {
-    image: { url: string };
+    title: string;
+    slotId: string;
+    image: { url: string; width: number; height: number };
+    galleryImage: { url: string; width: number; height: number };
     story: { scenes: { id: string }[]; narration?: unknown; transcript?: unknown };
   }[];
   assets: Record<string, { url: string }>;
 };
-const sample = (): SampleFile => sampleJson;
+// A cast: only the first artwork of the sample has a story, which a JSON import types as a union of two shapes.
+const sample = (): SampleFile => sampleJson as SampleFile;
 const fixture = (): { scenes: unknown[] } => referenceJson;
 
 const story = {
@@ -51,13 +60,23 @@ function revealStory(assetId: string) {
     ],
   };
 }
+// Each artwork id the tests use hangs in its own slot of minimal@1 (spec 006 FR-011).
+const SLOT_OF_ARTWORK: Record<string, string> = { a1: "back-2", a2: "left-1", a3: "right-1" };
 function artwork(id: string): ArtworkDraft {
-  return { id, title: "Art", image: { url: "/img/a.svg", width: 1600, height: 1000 }, story };
+  return {
+    id,
+    title: "Art",
+    slotId: SLOT_OF_ARTWORK[id],
+    image: { url: "/img/a.svg", width: 1600, height: 1000 },
+    galleryImage: { url: "/img/a-gallery.svg", width: 800, height: 500 },
+    story,
+  };
 }
 function base(): Draft {
   return {
     snapshotVersion: 1,
     exhibition: { title: "Show", lang: "en" },
+    template: { id: "minimal", version: 1 },
     artworks: [artwork("a1")],
     assets: {},
   };
@@ -369,5 +388,255 @@ describe("the sample exhibition", () => {
     for (const url of urls) {
       expect(url.startsWith("/snapshots/media/")).toBe(true);
     }
+  });
+});
+
+// Spec 006 FR-011: the room of the snapshot, and each artwork's slot and gallery image.
+describe("readSnapshot, the room and the slots", () => {
+  // Two artworks; the one at `changedIndex` gets the gallery image address `url`.
+  const withGalleryAddress = (url: string, changedIndex: number): Draft => ({
+    ...base(),
+    artworks: [artwork("a1"), artwork("a2")].map((art, index) =>
+      index === changedIndex ? { ...art, galleryImage: { ...art.galleryImage, url } } : art,
+    ),
+  });
+
+  test("should accept the sample and return its room, and each artwork's slot and gallery image", () => {
+    const input = sample();
+    const result = readSnapshot(input, pageUrl);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.snapshot.template).toEqual({ id: "minimal", version: 1 });
+    expect(result.snapshot.artworks.map(({ slotId }) => slotId)).toEqual(["back-2", "left-1", "right-1"]);
+    expect(result.snapshot.artworks.map(({ galleryImage }) => galleryImage)).toEqual(
+      input.artworks.map(({ galleryImage }) => galleryImage),
+    );
+  });
+
+  describe("a field of the room or of an artwork that is missing or of the wrong type", () => {
+    const cases: [string, (s: Draft) => void][] = [
+      ["template missing", (s) => Reflect.deleteProperty(s, "template")],
+      ["template not an object", (s) => (s.template = "minimal@1" as unknown as Obj)],
+      ["template.id missing", (s) => Reflect.deleteProperty(s.template, "id")],
+      ["template.id a number", (s) => (s.template.id = 1)],
+      ["template.version missing", (s) => Reflect.deleteProperty(s.template, "version")],
+      ['template.version "1"', (s) => (s.template.version = "1")],
+      ["template.version 1.5", (s) => (s.template.version = 1.5)],
+      ["template.version 0", (s) => (s.template.version = 0)],
+      ["slotId missing", (s) => Reflect.deleteProperty(first(s), "slotId")],
+      ["slotId a number", (s) => (first(s).slotId = 2)],
+      ["galleryImage missing", (s) => Reflect.deleteProperty(first(s), "galleryImage")],
+      ["galleryImage.url missing", (s) => Reflect.deleteProperty(first(s).galleryImage, "url")],
+      ["galleryImage.url a number", (s) => (first(s).galleryImage.url = 42)],
+      ["galleryImage.width missing", (s) => Reflect.deleteProperty(first(s).galleryImage, "width")],
+      ["galleryImage.width 0", (s) => (first(s).galleryImage.width = 0)],
+      ["galleryImage.width 1.5", (s) => (first(s).galleryImage.width = 1.5)],
+      ['galleryImage.width "800"', (s) => (first(s).galleryImage.width = "800")],
+      ["galleryImage.height missing", (s) => Reflect.deleteProperty(first(s).galleryImage, "height")],
+      ["galleryImage.height 0", (s) => (first(s).galleryImage.height = 0)],
+      ["galleryImage.height 1.5", (s) => (first(s).galleryImage.height = 1.5)],
+      ['galleryImage.height "500"', (s) => (first(s).galleryImage.height = "500")],
+    ];
+    test.each(cases)("should reject %s as an invalid field", (_name, change) => {
+      const draft = base();
+      change(draft);
+      expect(reason(draft)).toBe(SnapshotReason.InvalidField);
+    });
+  });
+
+  test.each([
+    [2049, 1000],
+    [1000, 2049],
+  ])("should reject a gallery image of %i × %i, whose long edge is above 2048", (width, height) => {
+    const draft = base();
+    first(draft).galleryImage = { url: "/img/a-gallery.svg", width, height };
+    expect(reason(draft)).toBe(SnapshotReason.InvalidField);
+  });
+
+  test.each([
+    [2048, 1280],
+    [1280, 2048],
+  ])("should accept a gallery image of %i × %i, whose long edge is 2048", (width, height) => {
+    const draft = base();
+    first(draft).galleryImage = { url: "/img/a-gallery.svg", width, height };
+    expect(reason(draft)).toBe("accepted");
+  });
+
+  test("should reject an unknown field in the template", () => {
+    const draft = base();
+    expect(reason(draft)).toBe("accepted");
+    draft.template.extra = 1;
+    expect(reason(draft)).toBe(SnapshotReason.UnknownField);
+  });
+
+  test("should reject an unknown field in a gallery image", () => {
+    const draft = base();
+    expect(reason(draft)).toBe("accepted");
+    first(draft).galleryImage.extra = 1;
+    expect(reason(draft)).toBe(SnapshotReason.UnknownField);
+  });
+
+  test.each([
+    ["minimal", 2],
+    ["dark", 1],
+    ["__proto__", 1],
+  ])("should reject the room %s in version %i as unknown", (id, version) => {
+    expect(reason({ ...base(), template: { id, version } })).toBe(SnapshotReason.UnknownTemplate);
+  });
+
+  describe("the placements", () => {
+    test("should reject a second artwork in the first one's slot", () => {
+      expect(reason(withSecond({ ...artwork("a2"), slotId: "back-2" }))).toBe(SnapshotReason.BadLayout);
+    });
+
+    test("should reject three artworks of which the first and the third share a slot", () => {
+      const three = { ...base(), artworks: [artwork("a1"), artwork("a2"), { ...artwork("a3"), slotId: "back-2" }] };
+      expect(reason(three)).toBe(SnapshotReason.BadLayout);
+    });
+
+    test.each(["back-4", "__proto__"])("should reject the slot %s, which the room does not have", (slotId) => {
+      const draft = base();
+      first(draft).slotId = slotId;
+      expect(reason(draft)).toBe(SnapshotReason.BadLayout);
+    });
+
+    test("should accept five artworks in the five slots of the room", () => {
+      const slots = ["left-1", "back-1", "back-2", "back-3", "right-1"];
+      const five = { ...base(), artworks: slots.map((slotId) => ({ ...artwork(`on-${slotId}`), slotId })) };
+      expect(reason(five)).toBe("accepted");
+    });
+
+    test("should accept an exhibition with no artwork", () => {
+      expect(reason({ ...base(), artworks: [] })).toBe("accepted");
+    });
+  });
+
+  describe("the address of a gallery image", () => {
+    const badAddresses: [string, string][] = [
+      ["javascript:", "javascript:alert(1)"],
+      ["data:", "data:image/svg+xml,<svg onload=alert(1)>"],
+      ["javascript: in upper case", "JAVASCRIPT:alert(1)"],
+      ["file: after leading spaces", "   file:///etc/passwd"],
+    ];
+    test.each(badAddresses)("should reject a gallery image address with %s in the first artwork", (_name, url) => {
+      expect(reason(withGalleryAddress(url, 0))).toBe(SnapshotReason.BadAddress);
+    });
+
+    test.each(badAddresses)("should reject a gallery image address with %s in a later artwork", (_name, url) => {
+      expect(reason(withGalleryAddress(url, 1))).toBe(SnapshotReason.BadAddress);
+    });
+
+    test("should accept an https gallery image address and a same-site one", () => {
+      expect(reason(withGalleryAddress("https://cdn.example/a-gallery.jpg", 1))).toBe("accepted");
+      expect(reason(withGalleryAddress("/snapshots/media/a-gallery.svg", 1))).toBe("accepted");
+    });
+  });
+});
+
+// Spec 006 FR-012.
+describe("the sample exhibition's room", () => {
+  test("should name the room minimal in version 1", () => {
+    expect(sample().template).toEqual({ id: "minimal", version: 1 });
+  });
+
+  test("should hang three artworks, each in its own slot of minimal@1", () => {
+    expect(sample().artworks.map(({ title, slotId }) => [title, slotId])).toEqual([
+      ["The Chair by the Window", "back-2"],
+      ["Harbour at Dawn", "left-1"],
+      ["Three Pears", "right-1"],
+    ]);
+  });
+
+  test("should have a gallery image wider than tall and one taller than wide", () => {
+    const shapes = sample().artworks.map(({ galleryImage }) => Math.sign(galleryImage.width - galleryImage.height));
+    expect(shapes).toContain(1);
+    expect(shapes).toContain(-1);
+  });
+
+  test("should give each artwork a gallery image under /snapshots/media/, other than its story-size image, of at most 2048 px", () => {
+    const { artworks } = sample();
+    expect(artworks).toHaveLength(3);
+    for (const { image, galleryImage } of artworks) {
+      expect(galleryImage.url.startsWith("/snapshots/media/")).toBe(true);
+      expect(galleryImage.url).not.toBe(image.url);
+      expect(Math.max(galleryImage.width, galleryImage.height)).toBeLessThanOrEqual(2048);
+    }
+  });
+
+  test("should give a story only to the first artwork", () => {
+    expect(sample().artworks.map((artworkOfSample) => artworkOfSample.story !== undefined)).toEqual([
+      true,
+      false,
+      false,
+    ]);
+  });
+});
+
+// Spec 006 FR-005, FR-013: the room the 3D view draws, with each artwork hung by its gallery image.
+describe("sceneOf", () => {
+  const sampleSnapshot = (): Snapshot => {
+    const result = readSnapshot(sample(), pageUrl);
+    if (!result.ok) throw new Error("the sample is refused");
+    return result.snapshot;
+  };
+
+  test("should give the room of minimal@1 for the sample", () => {
+    expect(sceneOf(sampleSnapshot())?.template).toBe(minimal());
+  });
+
+  test("should hang the sample's three artworks in its order, in their slots, at their gallery images' proportions", () => {
+    expect(sceneOf(sampleSnapshot())?.artworks).toEqual([
+      {
+        artworkId: "the-chair-by-the-window",
+        slotId: "back-2",
+        width: expect.closeTo(2.4),
+        height: expect.closeTo(1.5),
+        center: { x: 0, y: 1.6, z: -4 },
+        normal: { x: 0, y: 0, z: 1 },
+        imageUrl: "/snapshots/media/the-chair-by-the-window-gallery.svg",
+      },
+      {
+        artworkId: "harbour-at-dawn",
+        slotId: "left-1",
+        width: expect.closeTo(9 / 7),
+        height: expect.closeTo(1.8),
+        center: { x: -6, y: 1.6, z: 0 },
+        normal: { x: 1, y: 0, z: 0 },
+        imageUrl: "/snapshots/media/harbour-at-dawn-gallery.svg",
+      },
+      {
+        artworkId: "three-pears",
+        slotId: "right-1",
+        width: expect.closeTo(1.8),
+        height: expect.closeTo(1.8),
+        center: { x: 6, y: 1.6, z: 0 },
+        normal: { x: -1, y: 0, z: 0 },
+        imageUrl: "/snapshots/media/three-pears-gallery.svg",
+      },
+    ]);
+  });
+
+  test("should size each artwork by its gallery image, not by its story-size image", () => {
+    const snapshot = sampleSnapshot();
+    const artworks = snapshot.artworks.map((art) => ({ ...art, image: { ...art.image, width: 1000, height: 1000 } }));
+    expect(sceneOf({ ...snapshot, artworks })?.artworks.map(({ width, height }) => ({ width, height }))).toEqual([
+      { width: expect.closeTo(2.4), height: expect.closeTo(1.5) },
+      { width: expect.closeTo(9 / 7), height: expect.closeTo(1.8) },
+      { width: expect.closeTo(1.8), height: expect.closeTo(1.8) },
+    ]);
+  });
+
+  test.each([
+    ["dark", 1],
+    ["minimal", 2],
+  ])("should give null for the room %s@%i, which the lookup does not know", (id, version) => {
+    expect(sceneOf({ ...sampleSnapshot(), template: { id, version } })).toBeNull();
+  });
+
+  test("should give null for two artworks in one slot", () => {
+    const snapshot = sampleSnapshot();
+    expect(
+      sceneOf({ ...snapshot, artworks: snapshot.artworks.map((art) => ({ ...art, slotId: "back-2" })) }),
+    ).toBeNull();
   });
 });

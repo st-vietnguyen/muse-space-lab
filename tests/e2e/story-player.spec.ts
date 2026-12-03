@@ -2,7 +2,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import {
   collectRequests,
+  countFrames,
   expectNoScriptRan,
+  frameCalls,
   holdBack,
   MARKUP,
   originOf,
@@ -20,15 +22,7 @@ const REGION = { x: 0.38, y: 0.42, width: 0.3, height: 0.4 };
 test.use({ viewport: { width: 1920, height: 1080 } });
 
 test.beforeEach(async ({ page }) => {
-  await page.addInitScript(() => {
-    const w = window as unknown as { __rafCalls: number };
-    w.__rafCalls = 0;
-    const original = window.requestAnimationFrame.bind(window);
-    window.requestAnimationFrame = (callback: FrameRequestCallback) => {
-      w.__rafCalls += 1;
-      return original(callback);
-    };
-  });
+  await countFrames(page);
 });
 
 function dialogOf(page: Page): Locator {
@@ -48,9 +42,6 @@ async function progress(page: Page): Promise<number> {
 }
 async function transformOf(locator: Locator): Promise<string> {
   return locator.evaluate((el) => getComputedStyle(el).transform);
-}
-async function rafCalls(page: Page): Promise<number> {
-  return page.evaluate(() => (window as unknown as { __rafCalls: number }).__rafCalls);
 }
 async function openPage(page: Page): Promise<void> {
   await page.goto("/e/sample-exhibition");
@@ -240,8 +231,8 @@ test.describe("story player", () => {
       page,
     }) => {
       await startStory(page);
-      const framesBefore = await rafCalls(page);
-      await expect.poll(() => rafCalls(page)).toBeGreaterThan(framesBefore);
+      const framesBefore = await frameCalls(page);
+      await expect.poll(() => frameCalls(page)).toBeGreaterThan(framesBefore);
       await sliderOf(page).fill("30000");
       await expect.poll(() => progress(page)).toBeGreaterThanOrEqual(30000);
 
@@ -251,9 +242,9 @@ test.describe("story player", () => {
       await expect(dialogOf(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
       await expect(page.getByRole("button", START)).toBeFocused();
-      const calls = await rafCalls(page);
+      const calls = await frameCalls(page);
       await page.waitForTimeout(500);
-      expect(await rafCalls(page)).toBe(calls);
+      expect(await frameCalls(page)).toBe(calls);
 
       await page.getByRole("button", START).click();
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
@@ -938,9 +929,9 @@ test.describe("story player seek, skip and end", () => {
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
-    const calls = await rafCalls(page);
+    const calls = await frameCalls(page);
     await page.waitForTimeout(500);
-    expect(await rafCalls(page)).toBe(calls);
+    expect(await frameCalls(page)).toBe(calls);
 
     const origin = originOf(baseURL);
     expect(requests.length).toBeGreaterThan(2);

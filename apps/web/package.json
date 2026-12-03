@@ -9,6 +9,8 @@
   },
   "dependencies": {
     "@musespace/contracts": "workspace:*",
+    "@musespace/gallery-engine": "workspace:*",
+    "@musespace/gallery-layout": "workspace:*",
     "@musespace/story-runtime": "workspace:*",
     "@musespace/story-schema": "workspace:*",
     "i18next": "27.0.1",

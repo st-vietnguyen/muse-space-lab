@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <title>Three pears on a green cloth</title>
+  <rect width="1200" height="1200" fill="#2e5e3a"/>
+  <rect y="760" width="1200" height="440" fill="#24492e"/>
+  <g fill="#e3c84b">
+    <circle cx="330" cy="740" r="150"/>
+    <circle cx="330" cy="560" r="90"/>
+    <circle cx="620" cy="700" r="170"/>
+    <circle cx="620" cy="500" r="100"/>
+    <circle cx="900" cy="760" r="140"/>
+    <circle cx="900" cy="590" r="85"/>
+  </g>
+  <g fill="#5e432b">
+    <rect x="322" y="430" width="14" height="60"/>
+    <rect x="612" y="360" width="16" height="70"/>
+    <rect x="893" y="465" width="14" height="56"/>
+  </g>
+  <ellipse cx="560" cy="650" rx="40" ry="70" fill="#f3e08a" opacity="0.6"/>
+</svg>
