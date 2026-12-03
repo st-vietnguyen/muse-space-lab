@@ -25,7 +25,7 @@ function cross(first: Point3, second: Point3): Point3 {
   };
 }
 
-function normalised(vector: Point3): Point3 {
+export function normalised(vector: Point3): Point3 {
   const length = Math.sqrt(dot(vector, vector));
   return { x: vector.x / length, y: vector.y / length, z: vector.z / length };
 }

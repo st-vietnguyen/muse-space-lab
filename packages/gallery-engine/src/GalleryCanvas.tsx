@@ -10,7 +10,7 @@ import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, useEffect, useRef, useState } from "react";
 import { type Camera, Quaternion, type Texture, TextureLoader, Vector3 } from "three";
 
-import { MOVE_MS, poseDuring } from "./camera-move.js";
+import { directionOf, MOVE_MS, poseDuring } from "./camera-move.js";
 import { GalleryStatus } from "./enums/index.js";
 
 export type GalleryArtwork = HungArtwork & { imageUrl: string };
@@ -194,8 +194,10 @@ const CameraRig = ({ template, artworks, viewedArtworkId, onMovingChange, onStat
     const now = performance.now();
     running.startedAt ??= now;
     const elapsed = now - running.startedAt;
-    const goal = viewedPose({ template, artworks, viewedArtworkId, aspect: size.width / size.height });
-    pose.current = placeCamera(camera, poseDuring(running.from, goal, elapsed));
+    const frameAspect = size.width / size.height;
+    const goal = viewedPose({ template, artworks, viewedArtworkId, aspect: frameAspect });
+    const through = directionOf(overviewPose(template, frameAspect));
+    pose.current = placeCamera(camera, poseDuring({ from: running.from, to: goal, elapsedMs: elapsed, through }));
     if (elapsed < MOVE_MS) {
       invalidate();
       return;

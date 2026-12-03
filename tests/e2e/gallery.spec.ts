@@ -38,7 +38,9 @@ import {
   recordBusy,
   recordInputs,
   recordKeyPresses,
+  type Rgb,
   sampleArtworkOf,
+  type ScreenPoint,
   screenPointOf,
   screenRectOf,
   statusOf,
@@ -65,7 +67,7 @@ import {
 } from "./support.js";
 
 // Spec 006, T007: the room on the exhibition page, its loading and failure states, and drawing only on change.
-// T008: moving between artworks with the mouse and the keyboard.
+// T008: moving between artworks with the mouse and the keyboard. T009: the view turns during a move instead of flipping.
 
 const BACK_ARTWORK = "the-chair-by-the-window";
 const SIDE_ARTWORKS = ["harbour-at-dawn", "three-pears"];
@@ -98,6 +100,12 @@ const MID_MOVE_MS = 400;
 // about 960 × 400. A shape (width ÷ height) above FLAT_SHAPE is clearly no longer 16:9 (about 1.78).
 const LOW_WINDOW = { width: 1280, height: 500 };
 const FLAT_SHAPE = 2.2;
+// On the way between the two side walls the camera faces the back wall about half way through the move, for some tens
+// of milliseconds only; the page's clock is stopped and moved on in steps of CLOCK_STEP_MS, and the middle of the canvas
+// is read at each step from MIDDLE_FROM_MS to MIDDLE_TO_MS after the move is asked for.
+const CLOCK_STEP_MS = 20;
+const MIDDLE_FROM_MS = 400;
+const MIDDLE_TO_MS = 800;
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -197,11 +205,15 @@ async function expectArtworkAt(
   }
 }
 
+/** The middle of the canvas's box, on the page. */
+function middleOf({ x, y, width, height }: CanvasView["box"]): ScreenPoint {
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
 /** Waits until the middle of the canvas shows a sample's artwork's middle colour. */
 async function expectMiddleColour(page: Page, artworkId: string): Promise<void> {
   await expect(async () => {
-    const box = await canvasBoxOf(page);
-    const colours = await coloursAt(page, [{ x: box.x + box.width / 2, y: box.y + box.height / 2 }]);
+    const colours = await coloursAt(page, [middleOf(await canvasBoxOf(page))]);
     expect(colours).toEqual([colourOf(artworkId).middle]);
   }).toPass({ timeout: 5000 });
 }
@@ -246,6 +258,26 @@ function busyFor(changes: readonly BusyChange[]): number {
 async function canvasShapeOf(page: Page): Promise<number> {
   const { width, height } = await canvasBoxOf(page);
   return width / height;
+}
+
+/**
+ * Stops the page's clock, does `action` and moves the clock on in steps of CLOCK_STEP_MS up to MIDDLE_TO_MS; gives the
+ * colour at the middle of the canvas at each step from MIDDLE_FROM_MS on, then lets the clock run again. The page's
+ * clock must have been installed (`page.clock.install()`) before the page loaded.
+ */
+async function middleColoursDuringMove(page: Page, action: () => Promise<void>): Promise<Rgb[]> {
+  const middle = middleOf(await canvasBoxOf(page));
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + CLOCK_STEP_MS);
+  await action();
+  const steps = Array.from({ length: MIDDLE_TO_MS / CLOCK_STEP_MS }, (_, step) => (step + 1) * CLOCK_STEP_MS);
+  const colours: Rgb[] = [];
+  for (const elapsed of steps) {
+    await page.clock.runFor(CLOCK_STEP_MS);
+    if (elapsed >= MIDDLE_FROM_MS) colours.push(...(await coloursAt(page, [middle])));
+  }
+  await page.clock.resume();
+  return colours;
 }
 
 /** Clicks a point of the room where the overview shows it. */
@@ -455,8 +487,8 @@ test.describe("3D gallery, moving between artworks", () => {
     await viewBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center), BACK_ARTWORK);
 
     await expectNothingChanges(page, async () => {
-      const box = await canvasBoxOf(page);
-      await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
+      const middle = middleOf(await canvasBoxOf(page));
+      await page.mouse.click(middle.x, middle.y);
     });
   });
 
@@ -611,6 +643,29 @@ test.describe("3D gallery, moving between artworks", () => {
     expect(during.some((picture) => isSamePicture(picture, firstAtRest))).toBe(false);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await expectOverview(page);
+  });
+
+  test("should face the back wall's artwork on the way from the last artwork to the first with Next and back with Previous, and rest with each wholly in the middle", async ({
+    page,
+  }) => {
+    await page.clock.install();
+    await openRoom(page);
+    await recordBusy(page);
+    await viewBy(page, () => controlOf(page, PREVIOUS_ARTWORK).click(), THIRD_ARTWORK);
+
+    for (const { control, artworkId } of [
+      { control: NEXT_ARTWORK, artworkId: FIRST_ARTWORK },
+      { control: PREVIOUS_ARTWORK, artworkId: THIRD_ARTWORK },
+    ]) {
+      let during: Rgb[] = [];
+      await moveBy(page, async () => {
+        during = await middleColoursDuringMove(page, () => controlOf(page, control).click());
+      });
+
+      expect(during).toContainEqual(colourOf(BACK_ARTWORK).middle);
+      await expect(statusOf(page)).toHaveText(viewingInSample(artworkId));
+      await expectViewing(page, artworkId);
+    }
   });
 
   test("should reach the region and its three buttons with Tab, each named and outlined, and work with Enter and Space", async ({
