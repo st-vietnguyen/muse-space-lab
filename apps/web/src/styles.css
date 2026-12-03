@@ -32,6 +32,7 @@ html:has(dialog[open]) {
 }
 
 .story-player {
+  --player-background: #000;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -42,14 +43,16 @@ html:has(dialog[open]) {
   padding: 0;
   border: 0;
   overflow: hidden;
-  background: #000;
+  background: var(--player-background);
   color: #eee;
 }
 
+/* Opaque, so a layer fading in covers the picture underneath evenly, also where it draws nothing (005 FR-020). */
 .story-stage {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  background: var(--player-background);
 }
 
 .story-clip {

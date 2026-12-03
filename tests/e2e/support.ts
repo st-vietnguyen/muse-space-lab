@@ -26,6 +26,32 @@ export async function serveSnapshot(page: Page, snapshot: unknown): Promise<void
   );
 }
 
+/** The archival images of the story `serveTwoPhotos` serves, as the browser shows their addresses. */
+export const FIRST_PHOTO = "/snapshots/media/her-reading-letters.svg";
+export const SECOND_PHOTO = "/snapshots/media/the-chair-by-the-window.svg?as=second";
+
+/** Serves the sample with a story of two Memory Reveal scenes of 15 000 ms ("one", "two") on two assets, beside. */
+export async function serveTwoPhotos(page: Page): Promise<void> {
+  const [artwork] = sample.artworks;
+  if (!artwork) throw new Error("the sample has no artwork");
+  const reveal = (id: string, assetId: string) => ({
+    id,
+    durationMs: 15000,
+    caption: id,
+    effect: { type: "memory-reveal", params: { assetId, placement: "beside" } },
+  });
+  await serveSnapshot(page, {
+    ...sample,
+    artworks: [
+      {
+        ...artwork,
+        story: { schemaVersion: 1, scenes: [reveal("one", "first-photo"), reveal("two", "second-photo")] },
+      },
+    ],
+    assets: { "first-photo": { url: FIRST_PHOTO }, "second-photo": { url: SECOND_PHOTO } },
+  });
+}
+
 /** Holds back answers of a URL until `release` is called. */
 export async function holdBack(page: Page, url: string): Promise<() => void> {
   let release: () => void = () => {};
@@ -99,11 +125,14 @@ export async function transformOf(locator: Locator): Promise<string> {
   return locator.evaluate((element) => getComputedStyle(element).transform);
 }
 
+/** Whether `locator` has the focus; false while it is not in the page. */
+export const isFocused = (locator: Locator): Promise<boolean> =>
+  locator.evaluate((element) => element === document.activeElement).catch(() => false);
+
 /** Presses Tab until `control` has the focus, at most `presses` times; fails if it never does. */
 export async function tabTo(page: Page, control: Locator, presses = 10): Promise<void> {
   await expect(control).toBeVisible();
-  const isFocused = () => control.evaluate((element) => element === document.activeElement).catch(() => false);
-  for (let press = 0; press < presses && !(await isFocused()); press += 1) await page.keyboard.press("Tab");
+  for (let press = 0; press < presses && !(await isFocused(control)); press += 1) await page.keyboard.press("Tab");
   await expect(control).toBeFocused();
 }
 
@@ -129,6 +158,77 @@ export async function startStory(page: Page, path = SAMPLE_PAGE): Promise<void> 
   await page.getByRole("button", START).click();
   await expect(dialogOf(page)).toBeVisible();
   await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+}
+
+/** The story time the progress bar shows. */
+export async function progressOf(page: Page): Promise<number> {
+  return Number(await sliderOf(page).inputValue());
+}
+
+/** Seeks with the progress bar and waits until it shows `timeMs`; the story is expected to be paused. */
+export async function seekTo(page: Page, timeMs: number): Promise<void> {
+  await sliderOf(page).fill(String(timeMs));
+  await expect.poll(() => progressOf(page)).toBe(timeMs);
+}
+
+/** Pauses the playing story and seeks it to `timeMs`. */
+export async function pauseAt(page: Page, timeMs: number): Promise<void> {
+  await toolOf(page, "Pause").click();
+  await expect(toolOf(page, "Play")).toBeVisible();
+  await seekTo(page, timeMs);
+}
+
+/** The narrated sample's page, its narration's start `S` and the widest gap the browser tests allow (spec 005). */
+export const NARRATED_PAGE = "/e/sample-narrated";
+export const NARRATION_START_MS = 5000;
+export const GAP_LIMIT_MS = 250;
+
+export type SoundReading = { progressMs: number; positionMs: number; isPaused: boolean };
+
+/** The progress bar and the dialog's sound element read together, in one turn of the page. */
+export async function readSound(page: Page): Promise<SoundReading> {
+  return dialogOf(page).evaluate((dialog) => {
+    const audio = dialog.querySelector("audio");
+    const slider = dialog.querySelector<HTMLInputElement>('input[type="range"]');
+    if (!audio || !slider) throw new Error("the dialog has no sound element or no progress bar");
+    return { progressMs: Number(slider.value), positionMs: audio.currentTime * 1000, isPaused: audio.paused };
+  });
+}
+
+/** |progress − (S + the narration's position)|. */
+export const gapOf = (reading: SoundReading): number =>
+  Math.abs(reading.progressMs - (NARRATION_START_MS + reading.positionMs));
+
+/** Reads until `isWanted` holds, and returns that reading; fails after `timeoutMs`. */
+export async function firstReadingWhere(
+  page: Page,
+  isWanted: (reading: SoundReading) => boolean,
+  timeoutMs = 2000,
+): Promise<SoundReading> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const reading = await readSound(page);
+    if (isWanted(reading)) return reading;
+  }
+  throw new Error("no reading matched in time");
+}
+
+/** Seeks while playing and waits until the sound element plays. */
+export async function playFrom(page: Page, timeMs: number): Promise<SoundReading> {
+  await sliderOf(page).fill(String(timeMs));
+  return firstReadingWhere(page, (reading) => !reading.isPaused);
+}
+
+/**
+ * Plays the narrated sample from 11 000 ms until the narration runs out of the first part `serveNarrationInParts`
+ * gives and the player shows that it waits.
+ */
+export async function playIntoTheStall(page: Page): Promise<void> {
+  await startStory(page, NARRATED_PAGE);
+  await playFrom(page, 11000);
+  // Past the seek target (6 s), so the short wait of the seek itself is not taken for the stall.
+  await firstReadingWhere(page, (reading) => reading.positionMs > 6500);
+  await expect(dialogOf(page).getByRole("status")).toHaveText("Loading…", { timeout: 6000 });
 }
 
 /** The narrated sample's sound file (spec 005 FR-028). */

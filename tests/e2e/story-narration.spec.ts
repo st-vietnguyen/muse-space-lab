@@ -9,18 +9,27 @@ import {
   dialogOf,
   expectFocusOutline,
   expectNoScriptRan,
+  firstReadingWhere,
   frameCalls,
+  GAP_LIMIT_MS,
+  gapOf,
   holdBack,
   isNarrationRequest,
   MARKUP,
+  NARRATED_PAGE,
   NARRATION_PATH,
+  NARRATION_START_MS,
   NARRATION_URL,
   openPage,
   originOf,
+  playFrom,
+  playIntoTheStall,
+  readSound,
   sample,
   serveNarrationInParts,
   serveSnapshot,
   sliderOf,
+  type SoundReading,
   START,
   startStory,
   tabTo,
@@ -32,9 +41,6 @@ import {
 // Spec 005 FR-001–FR-009, FR-028 (the narrated sample), AC-06, AC-07 (wider limits than the unit tests, HLD §13.1),
 // AC-11. "The element" is the dialog's <audio>; "the gap" is |progress − (S + its position)|.
 
-const NARRATED_PAGE = "/e/sample-narrated";
-const NARRATION_START_MS = 5000;
-const GAP_LIMIT_MS = 250;
 /** How far the progress may move across a pause (spec 005 FR-004, AC-07). */
 const PAUSE_DRIFT_LIMIT_MS = 50;
 /** How far the progress may move once the narration waits for data (spec 005 FR-025, AC-07). */
@@ -45,21 +51,6 @@ test.use({ viewport: { width: 1280, height: 720 } });
 test.beforeEach(async ({ page }) => {
   await countFrames(page);
 });
-
-type SoundReading = { progressMs: number; positionMs: number; isPaused: boolean };
-
-/** The progress bar and the element read together, in one turn of the page. */
-async function readSound(page: Page): Promise<SoundReading> {
-  return dialogOf(page).evaluate((dialog) => {
-    const audio = dialog.querySelector("audio");
-    const slider = dialog.querySelector<HTMLInputElement>('input[type="range"]');
-    if (!audio || !slider) throw new Error("the dialog has no sound element or no progress bar");
-    return { progressMs: Number(slider.value), positionMs: audio.currentTime * 1000, isPaused: audio.paused };
-  });
-}
-
-const gapOf = (reading: SoundReading): number =>
-  Math.abs(reading.progressMs - (NARRATION_START_MS + reading.positionMs));
 
 /**
  * The gap left once the clock has taken the element's report: rounding only (about 2e-12 ms). It is far below the
@@ -73,35 +64,6 @@ const ROUNDING_GAP_MS = 1e-6;
  * S + the element's position.
  */
 const hasClockTheReport = (reading: SoundReading): boolean => gapOf(reading) <= ROUNDING_GAP_MS;
-
-/** Reads until `isWanted` holds, and returns that reading; fails after `timeoutMs`. */
-async function firstReadingWhere(
-  page: Page,
-  isWanted: (reading: SoundReading) => boolean,
-  timeoutMs = 2000,
-): Promise<SoundReading> {
-  const deadline = Date.now() + timeoutMs;
-  while (Date.now() < deadline) {
-    const reading = await readSound(page);
-    if (isWanted(reading)) return reading;
-  }
-  throw new Error("no reading matched in time");
-}
-
-/** Seeks while playing and waits until the element plays. */
-async function playFrom(page: Page, timeMs: number): Promise<SoundReading> {
-  await sliderOf(page).fill(String(timeMs));
-  return firstReadingWhere(page, (reading) => !reading.isPaused);
-}
-
-/** Plays from 11 000 ms until the narration runs out of its first part and the player shows that it waits. */
-async function playIntoTheStall(page: Page): Promise<void> {
-  await startStory(page, NARRATED_PAGE);
-  await playFrom(page, 11000);
-  // Past the seek target (6 s), so the short wait of the seek itself is not taken for the stall.
-  await firstReadingWhere(page, (reading) => reading.positionMs > 6500);
-  await expect(dialogOf(page).getByRole("status")).toHaveText("Loading…", { timeout: 6000 });
-}
 
 /** The transcript's button and its region (spec 005 FR-015–FR-017). */
 const transcriptButtonOf = (page: Page): Locator => toolOf(page, "Transcript");

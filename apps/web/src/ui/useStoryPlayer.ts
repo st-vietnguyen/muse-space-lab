@@ -1,4 +1,4 @@
-import type { Size, StoryPlayback } from "@musespace/story-runtime";
+import type { ReducedFrame, Size, Still, StoryPlayback } from "@musespace/story-runtime";
 import {
   ClockStatus,
   createStoryCanvas,
@@ -6,10 +6,11 @@ import {
   createStoryPlayback,
   fitView,
   overlayBox,
+  reducedFrameAt,
   stageSize,
 } from "@musespace/story-runtime";
 import { archivalAssetIds, type Story, totalDurationMs } from "@musespace/story-schema";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { PlayerStatus } from "../enums/index.js";
 import { keySeekTargetMs, skipTargetMs } from "./player-seek.js";
@@ -19,19 +20,31 @@ type UseStoryPlayerOptions = {
   artwork: Size & { url: string };
   /** The story's assets (its narration and archival images): asset id to address. */
   assets: Record<string, string>;
+  /** Spec 005 FR-019, FR-020: the still pictures instead of the moving one, from the next frame on. */
+  isReducedMotion: boolean;
+};
+
+/** The elements of one picture the frame loop draws into: its stage, the clipped artwork and the archival images. */
+export type PictureLayerElements = {
+  stageRef: RefObject<HTMLDivElement | null>;
+  clipRef: RefObject<HTMLDivElement | null>;
+  artworkRef: RefObject<HTMLImageElement | null>;
+  archivalRefs: RefObject<Map<string, HTMLImageElement>>;
+  setArchivalElement: (assetId: string, element: HTMLImageElement | null) => void;
 };
 
 /** The elements the hook draws into and moves the focus between; the component attaches them. */
 type StoryPlayerElements = {
   dialogRef: RefObject<HTMLDialogElement | null>;
-  clipRef: RefObject<HTMLDivElement | null>;
-  artworkRef: RefObject<HTMLImageElement | null>;
+  /** The picture shown; with Reduced Motion on, the still of the scene the story time is in. */
+  picture: PictureLayerElements;
+  /** With Reduced Motion on, the still of the scene before, underneath during a fade; rendered only then. */
+  previousPicture: PictureLayerElements;
   closeRef: RefObject<HTMLButtonElement | null>;
   playPauseRef: RefObject<HTMLButtonElement | null>;
   sliderRef: RefObject<HTMLInputElement | null>;
   /** The narration's sound element, rendered only when the story has narration. */
   audioRef: RefObject<HTMLAudioElement | null>;
-  setArchivalElement: (assetId: string, element: HTMLImageElement | null) => void;
 };
 
 type StoryPlayerControls = {
@@ -58,6 +71,60 @@ const TOGGLE_ACTIONS: Record<ClockStatus, (storyPlayback: StoryPlayback) => void
   [ClockStatus.Paused]: (storyPlayback) => storyPlayback.play(),
 };
 
+type DrawPictureOptions = {
+  layer: PictureLayerElements;
+  picture: Still;
+  /** The layer's opacity: 1, or how far a Reduced Motion fade is. */
+  opacity: number;
+  windowSize: Size;
+  artworkSize: Size;
+  archivalSizes: ReadonlyMap<string, Size>;
+};
+
+// One picture into one layer, for the moving picture and for both still ones: the artwork placed on its stage
+// (spec 004 FR-013, FR-014) and clipped to it, and the archival image the picture names beside or over it.
+function drawPicture({ layer, picture, opacity, windowSize, artworkSize, archivalSizes }: DrawPictureOptions): void {
+  const stage = stageSize(windowSize, picture.overlay);
+  const placement = fitView(picture.view, artworkSize, stage);
+  if (layer.stageRef.current) layer.stageRef.current.style.opacity = String(opacity);
+  // The artwork is drawn only in the stage: beside an archival image nothing of it shows in the right part.
+  if (layer.clipRef.current) layer.clipRef.current.style.width = `${stage.width}px`;
+  const artworkImage = layer.artworkRef.current;
+  if (artworkImage) {
+    artworkImage.style.transform = `translate(${placement.left}px, ${placement.top}px) scale(${placement.scale})`;
+  }
+  for (const [id, archival] of layer.archivalRefs.current) {
+    const size = archivalSizes.get(id);
+    if (picture.overlay?.assetId === id && size) {
+      const box = overlayBox(windowSize, picture.overlay, size);
+      archival.style.left = `${box.left}px`;
+      archival.style.top = `${box.top}px`;
+      archival.style.width = `${box.width}px`;
+      archival.style.height = `${box.height}px`;
+      archival.style.opacity = String(picture.overlay.opacity);
+    } else {
+      archival.style.opacity = "0";
+    }
+  }
+}
+
+const usePictureLayer = (): PictureLayerElements => {
+  const stageRef = useRef<HTMLDivElement>(null);
+  const clipRef = useRef<HTMLDivElement>(null);
+  const artworkRef = useRef<HTMLImageElement>(null);
+  const archivalRefs = useRef(new Map<string, HTMLImageElement>());
+  return {
+    stageRef,
+    clipRef,
+    artworkRef,
+    archivalRefs,
+    setArchivalElement: (assetId, element) => {
+      if (element) archivalRefs.current.set(assetId, element);
+      else archivalRefs.current.delete(assetId);
+    },
+  };
+};
+
 function loadImage(url: string): Promise<Size> {
   return new Promise((resolve, reject) => {
     const image = new Image();
@@ -70,11 +137,15 @@ function loadImage(url: string): Promise<Size> {
 // The player's playback: it loads the images and the narration, runs the clock through the narration control and the
 // frame loop, and draws each frame into the elements the component attaches. The component only renders what this
 // returns.
-export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions): StoryPlayerControls => {
+export const useStoryPlayer = ({
+  story,
+  artwork,
+  assets,
+  isReducedMotion,
+}: UseStoryPlayerOptions): StoryPlayerControls => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const clipRef = useRef<HTMLDivElement>(null);
-  const artworkRef = useRef<HTMLImageElement>(null);
-  const archivalRefs = useRef(new Map<string, HTMLImageElement>());
+  const picture = usePictureLayer();
+  const previousPicture = usePictureLayer();
   const closeRef = useRef<HTMLButtonElement>(null);
   const playPauseRef = useRef<HTMLButtonElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
@@ -82,6 +153,8 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
   const storyPlaybackRef = useRef<StoryPlayback | null>(null);
   const renderRef = useRef<(() => void) | null>(null);
   const archivalSizes = useRef(new Map<string, Size>());
+  // Read by the frame loop, which runs on across a switch: the clock and the story time stay (spec 005 FR-021).
+  const isReducedMotionRef = useRef(isReducedMotion);
   const narrationUrl = story.narration ? assets[story.narration.assetId] : undefined;
   const hasNarration = narrationUrl !== undefined;
   const [areImagesLoaded, setAreImagesLoaded] = useState(false);
@@ -121,22 +194,25 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
 
   const elements: StoryPlayerElements = {
     dialogRef,
-    clipRef,
-    artworkRef,
+    picture,
+    previousPicture,
     closeRef,
     playPauseRef,
     sliderRef,
     audioRef,
-    setArchivalElement: (assetId, element) => {
-      if (element) archivalRefs.current.set(assetId, element);
-      else archivalRefs.current.delete(assetId);
-    },
   };
 
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
   }, []);
+
+  // Drawn in the commit that switches, before the page can be painted or read: the layer underneath, mounted by it,
+  // is never shown unplaced, and the other mode's picture is there at once (spec 005 FR-018, FR-021).
+  useLayoutEffect(() => {
+    isReducedMotionRef.current = isReducedMotion;
+    renderRef.current?.();
+  }, [isReducedMotion]);
 
   useEffect(() => {
     let cancelled = false;
@@ -162,6 +238,7 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
     // Without narration `audioRef` holds no element, and the playback passes everything to the clock.
     const storyPlayback = createStoryPlayback(story, clock, audioRef.current);
     const canvas = createStoryCanvas(story);
+    const artworkSize = { width: artworkWidth, height: artworkHeight };
     storyPlaybackRef.current = storyPlayback;
     storyPlayback.play();
     // Only a focus still on Close moves: it started there while the images loaded (FR-024).
@@ -170,31 +247,27 @@ export const useStoryPlayer = ({ story, artwork, assets }: UseStoryPlayerOptions
     let shownPlayback: ClockStatus = ClockStatus.Playing;
     let frameRequest = 0;
 
+    // Spec 005 FR-019 to FR-021: with Reduced Motion on, the still pictures at the story time; otherwise the moving
+    // picture, alone and fully shown. Both from the same reading of the one clock.
+    const frameAt = (timeMs: number): ReducedFrame => {
+      if (isReducedMotionRef.current) return reducedFrameAt(story, timeMs);
+      const frame = canvas.frameAt(timeMs);
+      return { still: frame, previous: null, mix: 1, caption: frame.caption };
+    };
+
     const render = (): void => {
       const reading = storyPlayback.read();
-      const frame = canvas.frameAt(reading.timeMs);
+      const frame = frameAt(reading.timeMs);
       // Measured from the dialog: the window's size includes a scrollbar the dialog does not cover.
       const windowSize = { width: dialogRef.current?.clientWidth ?? 0, height: dialogRef.current?.clientHeight ?? 0 };
-      const stage = stageSize(windowSize, frame.overlay);
-      const placement = fitView(frame.view, { width: artworkWidth, height: artworkHeight }, stage);
-      // The artwork is drawn only in the stage: beside an archival image nothing of it shows in the right part.
-      if (clipRef.current) clipRef.current.style.width = `${stage.width}px`;
-      const artworkImage = artworkRef.current;
-      if (artworkImage) {
-        artworkImage.style.transform = `translate(${placement.left}px, ${placement.top}px) scale(${placement.scale})`;
-      }
-      for (const [id, archival] of archivalRefs.current) {
-        const size = archivalSizes.current.get(id);
-        if (frame.overlay?.assetId === id && size) {
-          const box = overlayBox(windowSize, frame.overlay, size);
-          archival.style.left = `${box.left}px`;
-          archival.style.top = `${box.top}px`;
-          archival.style.width = `${box.width}px`;
-          archival.style.height = `${box.height}px`;
-          archival.style.opacity = String(frame.overlay.opacity);
-        } else {
-          archival.style.opacity = "0";
-        }
+      const drawInto = (layer: PictureLayerElements, shown: Still, opacity: number): void =>
+        drawPicture({ layer, picture: shown, opacity, windowSize, artworkSize, archivalSizes: archivalSizes.current });
+      drawInto(picture, frame.still, frame.mix);
+      // The still of the scene before stays fully shown underneath during a fade (spec 005 FR-020).
+      const previousStage = previousPicture.stageRef.current;
+      if (previousStage) {
+        previousStage.hidden = frame.previous === null;
+        if (frame.previous) drawInto(previousPicture, frame.previous, 1);
       }
       if (sliderRef.current) sliderRef.current.value = String(reading.timeMs);
       if (reading.status !== shownPlayback) {

@@ -4,8 +4,10 @@ import { type ChangeEvent, type KeyboardEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { PlayerStatus } from "../enums/index.js";
+import { PictureLayer } from "./PictureLayer.js";
 import { isSeekKey } from "./player-seek.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
+import { useReducedMotion } from "./useReducedMotion.js";
 import { useStoryPlayer } from "./useStoryPlayer.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };
@@ -30,6 +32,7 @@ const PLAY_PAUSE_KEYS = {
 // its images and narration and what to do on close, and nothing about the page that opens it.
 export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProps) => {
   const { t } = useTranslation();
+  const { isReducedMotion, toggleReducedMotion } = useReducedMotion();
   const {
     status,
     playback,
@@ -42,7 +45,7 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
     skip,
     seek,
     seekWithKey,
-  } = useStoryPlayer({ story, artwork, assets });
+  } = useStoryPlayer({ story, artwork, assets, isReducedMotion });
   // Spec 005 FR-017: whether the transcript is shown is the player's UI state only; the playback never reads it.
   const [isTranscriptShown, setIsTranscriptShown] = useState(false);
   const transcriptId = useId();
@@ -61,28 +64,18 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
 
   return (
     <dialog ref={elements.dialogRef} className="story-player" aria-label={artwork.title} onClose={onClose}>
+      {/* Spec 005 FR-020: during a Reduced Motion fade the still of the scene before lies under the one fading in. */}
+      {status === PlayerStatus.Ready && isReducedMotion ? (
+        <PictureLayer
+          layer={elements.previousPicture}
+          artwork={artwork}
+          archivalIds={archivalIds}
+          assets={assets}
+          isHiddenFromAssistiveTechnology
+        />
+      ) : null}
       {status === PlayerStatus.Ready ? (
-        <div className="story-stage">
-          <div ref={elements.clipRef} className="story-clip">
-            <img
-              ref={elements.artworkRef}
-              className="story-artwork"
-              src={artwork.url}
-              alt={artwork.title}
-              width={artwork.width}
-              height={artwork.height}
-            />
-          </div>
-          {archivalIds.map((id) => (
-            <img
-              key={id}
-              ref={(element) => elements.setArchivalElement(id, element)}
-              className="story-archival"
-              src={assets[id]}
-              alt=""
-            />
-          ))}
-        </div>
+        <PictureLayer layer={elements.picture} artwork={artwork} archivalIds={archivalIds} assets={assets} />
       ) : null}
       {status === PlayerStatus.Loading ? <p role="status">{t("player.loading")}</p> : null}
       {status === PlayerStatus.Failed ? <p role="alert">{t("player.cannotBePlayed")}</p> : null}
@@ -116,6 +109,11 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
             onChange={handleSeekChange}
             onKeyDown={handleSeekKeyDown}
           />
+          {status === PlayerStatus.Ready ? (
+            <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
+              {t("player.reducedMotion")}
+            </button>
+          ) : null}
           {/* Last in the row and followed by its panel, so the shown panel is the next Tab stop after the button. */}
           {transcript === undefined ? null : (
             <button

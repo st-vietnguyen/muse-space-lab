@@ -7,13 +7,18 @@ import {
   countFrames,
   dialogOf,
   expectNoScriptRan,
+  FIRST_PHOTO,
   frameCalls,
   holdBack,
   MARKUP,
   openPage,
   originOf,
+  pauseAt,
+  progressOf,
   sample,
+  SECOND_PHOTO,
   serveSnapshot,
+  serveTwoPhotos,
   sliderOf,
   START,
   startStory,
@@ -33,15 +38,6 @@ test.beforeEach(async ({ page }) => {
 
 function archivalOf(page: Page): Locator {
   return dialogOf(page).locator('img[src$="her-reading-letters.svg"]');
-}
-async function progress(page: Page): Promise<number> {
-  return Number(await sliderOf(page).inputValue());
-}
-async function pauseAt(page: Page, ms: number): Promise<void> {
-  await dialogOf(page).getByRole("button", { name: "Pause" }).click();
-  await expect(dialogOf(page).getByRole("button", { name: "Play" })).toBeVisible();
-  await sliderOf(page).fill(String(ms));
-  await expect.poll(() => progress(page)).toBe(ms);
 }
 async function focusRegion(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
   const box = await artworkOf(page).boundingBox();
@@ -83,7 +79,7 @@ test.describe("story player", () => {
     await startStory(page);
     const first = await transformOf(artworkOf(page));
 
-    await expect.poll(() => progress(page), { timeout: 2000 }).toBeGreaterThan(0);
+    await expect.poll(() => progressOf(page), { timeout: 2000 }).toBeGreaterThan(0);
     await expect.poll(() => transformOf(artworkOf(page)), { timeout: 2000 }).not.toBe(first);
   });
 
@@ -113,13 +109,13 @@ test.describe("story player", () => {
     page,
   }) => {
     await startStory(page);
-    await expect.poll(() => progress(page)).toBeGreaterThan(300);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(300);
     await dialogOf(page).getByRole("button", { name: "Pause" }).click();
     await expect(dialogOf(page).getByRole("button", { name: "Play" })).toBeVisible();
     await expect(dialogOf(page).getByRole("button", { name: "Pause" })).toHaveCount(0);
 
     const read = async () => ({
-      progress: await progress(page),
+      progress: await progressOf(page),
       transform: await transformOf(artworkOf(page)),
       caption: await dialogOf(page).getByText(CAPTION_1).count(),
     });
@@ -130,9 +126,9 @@ test.describe("story player", () => {
 
     await dialogOf(page).getByRole("button", { name: "Play" }).click();
     await expect(dialogOf(page).getByRole("button", { name: "Pause" })).toBeVisible();
-    const firstAfterResume = await progress(page);
+    const firstAfterResume = await progressOf(page);
     expect(firstAfterResume).toBeLessThan(before.progress + 500);
-    await expect.poll(() => progress(page)).toBeGreaterThan(before.progress);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(before.progress);
   });
 
   test("should freeze the archival image opacity and progress while paused in the middle of its fade-in", async ({
@@ -143,11 +139,11 @@ test.describe("story player", () => {
     const opacityOf = async () => Number(await archivalOf(page).evaluate((el) => getComputedStyle(el).opacity));
 
     await expect.poll(opacityOf).toBeGreaterThan(0);
-    const first = { opacity: await opacityOf(), progress: await progress(page) };
+    const first = { opacity: await opacityOf(), progress: await progressOf(page) };
     expect(first.opacity).toBeLessThan(1);
     await page.waitForTimeout(500);
 
-    expect({ opacity: await opacityOf(), progress: await progress(page) }).toEqual(first);
+    expect({ opacity: await opacityOf(), progress: await progressOf(page) }).toEqual(first);
   });
 
   for (const key of ["Space", "Enter"]) {
@@ -168,13 +164,13 @@ test.describe("story player", () => {
 
     await page.keyboard.press(key);
     await expect(dialogOf(page).getByRole("button", { name: "Play", exact: true })).toBeFocused();
-    const frozen = await progress(page);
+    const frozen = await progressOf(page);
     await page.waitForTimeout(300);
-    expect(await progress(page)).toBe(frozen);
+    expect(await progressOf(page)).toBe(frozen);
 
     await page.keyboard.press(key);
     await expect(dialogOf(page).getByRole("button", { name: "Pause", exact: true })).toBeFocused();
-    await expect.poll(() => progress(page)).toBeGreaterThan(frozen);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(frozen);
   }
 
   for (const size of [
@@ -206,7 +202,7 @@ test.describe("story player", () => {
     await expectRegionInsideViewport(page);
     expect(await artworkOf(page).boundingBox()).not.toEqual(boxBefore);
     expect(await transformOf(artworkOf(page))).not.toBe(before);
-    expect(await progress(page)).toBe(14990);
+    expect(await progressOf(page)).toBe(14990);
     await expect(dialogOf(page).getByRole("button", { name: "Play" })).toBeVisible();
   });
 
@@ -218,7 +214,7 @@ test.describe("story player", () => {
       const framesBefore = await frameCalls(page);
       await expect.poll(() => frameCalls(page)).toBeGreaterThan(framesBefore);
       await sliderOf(page).fill("30000");
-      await expect.poll(() => progress(page)).toBeGreaterThanOrEqual(30000);
+      await expect.poll(() => progressOf(page)).toBeGreaterThanOrEqual(30000);
 
       if (how === "Escape") await page.keyboard.press("Escape");
       else await dialogOf(page).getByRole("button", { name: "Close" }).click();
@@ -232,7 +228,7 @@ test.describe("story player", () => {
 
       await page.getByRole("button", START).click();
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
-      expect(await progress(page)).toBeLessThan(1500);
+      expect(await progressOf(page)).toBeLessThan(1500);
     });
   }
 
@@ -306,8 +302,8 @@ test.describe("story player", () => {
 
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await expect(page.getByText("Loading story…")).toHaveCount(0);
-    expect(await progress(page)).toBeLessThan(1000);
-    await expect.poll(() => progress(page)).toBeGreaterThan(0);
+    expect(await progressOf(page)).toBeLessThan(1000);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
   });
 
   test("should open one dialog and one artwork image and play at normal speed after a double click", async ({
@@ -321,7 +317,7 @@ test.describe("story player", () => {
     await expect(dialogOf(page)).toHaveCount(1);
     await expect(artworkOf(page)).toHaveCount(1);
     await page.waitForTimeout(1000);
-    const value = await progress(page);
+    const value = await progressOf(page);
     expect(value).toBeGreaterThan(600);
     expect(value).toBeLessThan(1600);
   });
@@ -397,7 +393,7 @@ test.describe("story player", () => {
     await page.getByRole("button", START).click();
 
     await expect(dialogOf(page).getByText("Focus caption.")).toBeVisible();
-    await expect.poll(() => progress(page)).toBeGreaterThan(0);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
     await expect(dialogOf(page).getByRole("img")).toHaveCount(1);
     await expect(dialogOf(page).locator("img")).toHaveCount(1);
 
@@ -407,8 +403,6 @@ test.describe("story player", () => {
     await expect(dialogOf(page).locator(".story-caption")).toHaveCount(0);
   });
 
-  const FIRST_PHOTO = "/snapshots/media/her-reading-letters.svg";
-  const SECOND_PHOTO = "/snapshots/media/the-chair-by-the-window.svg?as=second";
   /** The address of every archival image the Visitor can see (opacity above 0), as the browser shows it. */
   const visibleArchival = (page: Page) =>
     dialogOf(page)
@@ -423,24 +417,6 @@ test.describe("story player", () => {
             return url.pathname + url.search;
           }),
       );
-  async function serveTwoPhotos(page: Page): Promise<void> {
-    const reveal = (id: string, assetId: string) => ({
-      id,
-      durationMs: 15000,
-      caption: id,
-      effect: { type: "memory-reveal", params: { assetId, placement: "beside" } },
-    });
-    await serveSnapshot(page, {
-      ...sample,
-      artworks: [
-        {
-          ...sample.artworks[0]!,
-          story: { schemaVersion: 1, scenes: [reveal("one", "first-photo"), reveal("two", "second-photo")] },
-        },
-      ],
-      assets: { "first-photo": { url: FIRST_PHOTO }, "second-photo": { url: SECOND_PHOTO } },
-    });
-  }
 
   test("should show only the archival image of each Memory Reveal scene when two scenes use two assets", async ({
     page,
@@ -512,9 +488,9 @@ test.describe("story player seek, skip and end", () => {
     await expect(control).toBeFocused();
   }
   async function expectFrozenAt(page: Page, value: number): Promise<void> {
-    await expect.poll(() => progress(page)).toBe(value);
+    await expect.poll(() => progressOf(page)).toBe(value);
     await page.waitForTimeout(500);
-    expect(await progress(page)).toBe(value);
+    expect(await progressOf(page)).toBe(value);
   }
 
   test("should seek to the middle on a mouse click, show scene 2 with the archival image beside, and keep playing", async ({
@@ -527,10 +503,10 @@ test.describe("story player seek, skip and end", () => {
     await page.mouse.click(box.x + box.width / 2, box.y + box.height / 2);
 
     await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
-    const first = await progress(page);
+    const first = await progressOf(page);
     expect(first).toBeGreaterThan(30500);
     expect(first).toBeLessThan(35000);
-    await expect.poll(() => progress(page)).toBeGreaterThan(first);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(first);
     await expect(toolOf(page, "Pause")).toBeVisible();
     await expect.poll(() => opacityOf(page)).toBe(1);
     const view = page.viewportSize()!;
@@ -656,18 +632,18 @@ test.describe("story player seek, skip and end", () => {
     await page.mouse.down();
     await page.mouse.move(at(0.5), y, { steps: 10 });
     // Mid-drag: near 50% of 65 000 ms (the time that passes while Playwright reads is small).
-    const middle = await progress(page);
+    const middle = await progressOf(page);
     expect(middle).toBeGreaterThan(0.5 * LENGTH - 500);
     expect(middle).toBeLessThan(0.5 * LENGTH + 1500);
     await page.mouse.move(at(0.75), y, { steps: 10 });
     await page.mouse.up();
 
     // Tolerance: a few hundred ms for the pixel rounding of the thumb, up to 1.5 s of playing since the release.
-    const released = await progress(page);
+    const released = await progressOf(page);
     expect(released).toBeGreaterThan(0.75 * LENGTH - 500);
     expect(released).toBeLessThan(0.75 * LENGTH + 1500);
     await expect(toolOf(page, "Pause")).toBeVisible();
-    await expect.poll(() => progress(page)).toBeGreaterThan(released);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(released);
   });
 
   test("should keep the page behind at its scroll position for the wheel and the scrolling keys while open, and scroll again after Close", async ({
@@ -755,13 +731,13 @@ test.describe("story player seek, skip and end", () => {
     });
 
     await sliderOf(page).fill("14000");
-    await expect.poll(() => progress(page)).toBe(14000);
+    await expect.poll(() => progressOf(page)).toBe(14000);
     const forward = await read();
 
     await sliderOf(page).fill("30000");
     await expect.poll(() => transformOf(artworkOf(page))).not.toBe(forward.transform);
     await sliderOf(page).fill("14000");
-    await expect.poll(() => progress(page)).toBe(14000);
+    await expect.poll(() => progressOf(page)).toBe(14000);
     await expect.poll(async () => (await read()).transform).toBe(forward.transform);
     const back = await read();
 
@@ -797,15 +773,15 @@ test.describe("story player seek, skip and end", () => {
   test("should keep playing after one ArrowRight on the focused progress bar while playing", async ({ page }) => {
     await startStory(page);
     await sliderOf(page).focus();
-    const before = await progress(page);
+    const before = await progressOf(page);
 
     await page.keyboard.press("ArrowRight");
 
     await expect(toolOf(page, "Pause")).toBeVisible();
-    const after = await progress(page);
+    const after = await progressOf(page);
     expect(after).toBeGreaterThan(before + 4000);
     expect(after).toBeLessThan(before + 7000);
-    await expect.poll(() => progress(page)).toBeGreaterThan(after);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(after);
   });
 
   test("should reach the end by itself, then show Replay, the last caption and a still picture", async ({ page }) => {
@@ -827,13 +803,13 @@ test.describe("story player seek, skip and end", () => {
 
     await toolOf(page, "Skip").click();
     await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
-    const second = await progress(page);
+    const second = await progressOf(page);
     expect(second).toBeGreaterThanOrEqual(15000);
     expect(second).toBeLessThan(16500);
 
     await toolOf(page, "Skip").click();
     await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
-    const third = await progress(page);
+    const third = await progressOf(page);
     expect(third).toBeGreaterThanOrEqual(40000);
     expect(third).toBeLessThan(41500);
 
@@ -848,8 +824,8 @@ test.describe("story player seek, skip and end", () => {
     await tabTo(page, toolOf(page, "Skip"));
     await page.keyboard.press("Enter");
     await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
-    expect(await progress(page)).toBeGreaterThanOrEqual(15000);
-    expect(await progress(page)).toBeLessThan(16500);
+    expect(await progressOf(page)).toBeGreaterThanOrEqual(15000);
+    expect(await progressOf(page)).toBeLessThan(16500);
 
     await tabTo(page, toolOf(page, "Close"));
     await page.keyboard.press("Enter");
@@ -874,8 +850,8 @@ test.describe("story player seek, skip and end", () => {
     await toolOf(page, "Replay").click();
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await expect(toolOf(page, "Pause")).toBeVisible();
-    expect(await progress(page)).toBeLessThan(1500);
-    await expect.poll(() => progress(page)).toBeGreaterThan(0);
+    expect(await progressOf(page)).toBeLessThan(1500);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
 
     await sliderOf(page).fill(String(LENGTH));
     await expect(toolOf(page, "Replay")).toBeVisible();
@@ -890,16 +866,16 @@ test.describe("story player seek, skip and end", () => {
     const requests = collectRequests(page);
 
     await startStory(page);
-    const first = await progress(page);
-    await expect.poll(() => progress(page)).toBeGreaterThan(first);
+    const first = await progressOf(page);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(first);
     const moving = await transformOf(artworkOf(page));
     await expect.poll(() => transformOf(artworkOf(page))).not.toBe(moving);
 
     await toolOf(page, "Pause").click();
     await expect(toolOf(page, "Play")).toBeVisible();
-    const frozen = { progress: await progress(page), transform: await transformOf(artworkOf(page)) };
+    const frozen = { progress: await progressOf(page), transform: await transformOf(artworkOf(page)) };
     await page.waitForTimeout(500);
-    expect({ progress: await progress(page), transform: await transformOf(artworkOf(page)) }).toEqual(frozen);
+    expect({ progress: await progressOf(page), transform: await transformOf(artworkOf(page)) }).toEqual(frozen);
 
     await sliderOf(page).fill("30000");
     await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
@@ -907,7 +883,7 @@ test.describe("story player seek, skip and end", () => {
 
     await toolOf(page, "Skip").click();
     await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
-    expect(await progress(page)).toBeGreaterThanOrEqual(40000);
+    expect(await progressOf(page)).toBeGreaterThanOrEqual(40000);
 
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
