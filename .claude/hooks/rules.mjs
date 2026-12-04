@@ -90,7 +90,10 @@ const CHANGE_HOOKS = [
   [/\blefthook\s+uninstall\b/, "lefthook uninstall"],
 ];
 
-// Only the owner merges and approves issues (CLAUDE.md §2.1).
+// The agent never merges by a command of its own, never pushes to main and never approves an issue (CLAUDE.md §2.1).
+// A pull request is merged by the owner, or by the merge gate (.claude/skills/review-round/merge-gate.mjs), which
+// starts `gh pr merge` as a child process of its own once its conditions hold. That is not a tool call: the guard
+// sees only `node …/merge-gate.mjs`, so nothing here makes an exception for the gate.
 // `gh pr merge` is matched with single-quoted text removed (it never runs), so `-m '... gh pr merge ...'` is fine;
 // double quotes can run `$(...)`. The others are matched on the raw command, because refs, queries and labels are often
 // quoted; `[^;&|\n]` keeps them in one command (line continuations are joined first).
@@ -100,7 +103,8 @@ const MERGE = [
   /\bgh\s+api\b[^;&|\n]*(\/merges?\b|mergePullRequest|enablePullRequestAutoMerge|git\/refs\/heads\/main\b)/,
   new RegExp(git("push") + String.raw`[^;&|\n]*(\s--all\b|(\s|:|heads/)["']?main["']?(?![\w./-]))`),
 ];
-const MERGE_REASON = "Blocked: only the owner merges PRs and pushes to main (CLAUDE.md §2.1).";
+const MERGE_REASON =
+  "Blocked: the agent merges a pull request only by running the merge gate as the skill review-round says, never in any other way (another script, a copy of the gate, the API); when the gate refuses or does not apply, the owner merges. Only the owner pushes to main (CLAUDE.md §2.1).";
 // GitHub matches label names case-insensitively; a label list may have spaces after commas.
 const READY_LABEL = [
   /\bgh\s[^;&|\n]*\b(issue|pr)\s[^;&|\n]*\b(create|edit)\b[^;&|\n]*(--add-label|--label|\s-l)[=\s]+["']?([^\s"',]*,\s*)*ready(?![\w-])/i,

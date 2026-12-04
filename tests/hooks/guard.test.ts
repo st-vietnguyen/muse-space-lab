@@ -79,8 +79,21 @@ describe("agent guard blocks", () => {
     "gh api \\\n  -X PUT repos/o/r/pulls/1/merge",
     "gh api -X POST repos/o/r/merges -f base=main -f head=x",
     "gh api graphql -f query='mutation { mergePullRequest(input: {pullRequestId: \"x\"}) { clientMutationId } }'",
+    // What the merge gate runs once its conditions hold (.claude/skills/review-round/merge-gate.mjs): typed by the
+    // agent, it stays blocked.
+    "gh pr merge 5 --merge --match-head-commit 14b7467e192b2f4843bf83210de693835cff3a14",
+    // Naming the gate, or running it first, does not make a direct merge one of its own: on the same line, on the
+    // next one, or through the API.
+    "node .claude/skills/review-round/merge-gate.mjs . 5 || gh pr merge 5 --merge",
+    "node .claude/skills/review-round/merge-gate.mjs . 5\ngh pr merge 5 --merge",
+    "node .claude/skills/review-round/merge-gate.mjs . 5 && gh api -X PUT repos/o/r/pulls/5/merge",
+    "gh pr merge 5 --merge # as merge-gate.mjs would",
+    "MERGE_GATE=merge-gate.mjs gh pr merge 5 --merge",
   ])("merging or pushing to main: %s", (command) => {
-    expect(bash(command)).toMatch(/owner merges/);
+    // The reason says the one way the agent merges, who merges otherwise, and who pushes to main (CLAUDE.md §2.1).
+    expect(bash(command)).toMatch(
+      /^Blocked: the agent merges a pull request only by running the merge gate.*never in any other way.*the owner merges\. Only the owner pushes to main/,
+    );
   });
 
   test.each([
@@ -278,6 +291,9 @@ describe("agent guard allows", () => {
     "gh issue list -l ready",
     "ls -l ready.txt",
     "git push -u origin 002-x\ngit switch main",
+    // The merge gate (CLAUDE.md §2.1): the guard reads the commands the agent types, and the gate starts its merge
+    // as a child process, which is not a tool call. Its conditions are tested in merge-gate.test.mjs.
+    "node /workspaces/muse-space-lab/.claude/skills/review-round/merge-gate.mjs /workspaces/muse-space-lab 52 --merge",
     // The guard code is reviewed in the PR like any code; only hook registration and config are owner-only.
     "echo '' > .claude/hooks/rules.mjs",
   ])("%s", (command) => {
