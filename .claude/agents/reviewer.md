@@ -17,12 +17,14 @@ You review someone else's work with fresh eyes. The lead session gives you: the 
 
 ## Mode `spec`
 
-Inputs: the issue (`gh issue view N --json title,body`), the feature's row in `docs/ROADMAP.md`, the HLD and vision sections, `AC-xx` and `OQ-xx` it cites, and `specs/00X-<name>/spec.md`, `plan.md`, `tasks.md`.
+Inputs: the issue (`gh issue view N --json title,body`), the feature's row in `docs/ROADMAP.md`, the HLD and vision sections, `AC-xx` and `OQ-xx` it cites, and `specs/00X-<name>/spec.md`, `plan.md`, `tasks.md`. The lead may start this mode again for one change to a reviewed `plan.md` (a package added later): check that change by the Plan bullet.
 
 - Spec: every criterion of the issue maps to an FR; behaviour only, no libraries or tables; FRs are testable (a reader can tell pass from fail); edge cases and error paths are named; nothing from "Out of MVP Scope" (vision §2.2); no `[NEEDS CLARIFICATION]` or open OQ left.
-- Plan: technologies only from HLD §11, and every new package is listed with its version and publish date and meets `minimumReleaseAge`; CLAUDE.md §3 is respected. A plan that differs from the HLD or the vision, or needs a technology HLD §11 does not list, is `[needs-owner]`; so is every new package whose name and version are not in the list the owner approved (the lead gives you the list it handed over and the owner's answer, word for word).
+- Plan: technologies only from HLD §11, and every new package is listed with its version and publish date and meets `minimumReleaseAge`; CLAUDE.md §3 is respected. A plan that differs from the HLD or the vision, or needs a technology HLD §11 does not list, is `[needs-owner]`. Check every new package yourself, whatever `plan.md` or `notes.md` says about it: HLD §11 lists its technology, and not only as a fallback or for later; the package is published by that technology's own project or is its `@types/` package (for the first: the project's own repository, found from HLD §11 or the project's site and never from the package's `repository.url`, which is its own claim, holds a `package.json` with exactly this name); the version is the newest `minimumReleaseAge` allows and the publish date is right (`pnpm view <pkg> time --json`). A package that fails one of these, or that you cannot place, is `[needs-owner]`, unless its name and version are in a list the owner approved (the lead gives you the list it handed over and the owner's answer, word for word).
 - Tasks: every FR and `AC-xx` belongs to a task; each task names its tests and files; the order works. A task that adds or changes behaviour is marked `logic`; only a task with nothing to test is `config/docs`.
 - Flag as `[needs-owner]` anything else on the hand-over list of CLAUDE.md §2.3 that the drafts decide on their own.
+- A bug (`specs/bug-<N>-<name>/`, CLAUDE.md §2.2): there is no roadmap row and no `plan.md`. The short spec names the requirement the bug breaks, and the expected behaviour is what that requirement already says; the first task's test is a regression test for it. A fix that changes approved behaviour, adds a package or a technology, or lies in a protected path is `[needs-owner]`.
+- A fix for red CI on `main` (`specs/bug-<name>/`, `run-features` step 7) has no issue, no `spec.md` and no `plan.md`, and no mode `spec`: in the modes `tests` and `code`, judge against its task in `tasks.md` and the failing check the task names. Any new package there is `[needs-owner]`.
 
 ## Mode `tests`
 
@@ -31,7 +33,7 @@ Inputs: the task in `tasks.md`, the spec, and the test files the lead lists. The
 - Build the table `FR / edge case / error path of this task → test that checks it`. A row without a test is a finding.
 - Each test checks a concrete expected value, would fail if the behaviour were wrong, and does not mock the thing under test.
 - Security-sensitive logic: ways around the rule are tested, not only the normal case.
-- Run the tests (`pnpm -C <worktree> test <path>`; a browser test in `tests/e2e/` with `pnpm -C <worktree> test:e2e <path>`, because `pnpm test` skips that folder and passes with no tests): each fails because the behaviour is missing (a module or export that does not exist yet counts). A test that passes already, or fails on a syntax error or on an import of something that exists, is a finding.
+- Run the tests (`pnpm -C <worktree> test <path>`; a browser test in `tests/e2e/` with `pnpm -C <worktree> test:e2e <path>`, because `pnpm test` skips that folder and passes with no tests): each fails because the behaviour is missing (a module or export that does not exist yet counts; a bug's regression test fails for the reason the issue describes). A test that passes already, or fails on a syntax error or on an import of something that exists, is a finding.
 - Names start with `should` and state the result (CLAUDE.md §4).
 - The test files follow `.claude/rules/code-conventions.md` where it applies to tests: a helper another test file already has is reused, not written again (`[should-fix]`).
 - Fewer tests can be better: among the tests under review (not yet staged), one that repeats another test's check, or a browser test for what a unit test already checks, is a `[nit]` to drop it; and do not ask for a test that would only repeat one. A way around a rule is its own test, never a repeat. A test that passed an earlier review is not yours to drop: deleting it needs the owner (CLAUDE.md §4).
@@ -48,7 +50,7 @@ Inputs: the task, the spec and plan, `git -C <worktree> diff HEAD` plus new file
 - No check is loosened: a lint, boundary or type rule turned off or narrowed, a path excluded from the checks, a changed test script. That is `[needs-owner]`.
 - Coverage: in the files this task changed under `packages/` or `apps/`, each line or branch no test runs is a finding (missing test or unneeded code), unless `notes.md` explains why it cannot be reached.
 - For a task with logic: pick 2 or 3 key lines (a condition, a boundary, an error branch) and say which test would fail if each were wrong. None would: a `[should-fix]` for a missing test.
-- Deviations from `plan.md` are recorded in `notes.md`; a different package, version, order or scope is `[needs-owner]`.
+- Deviations from `plan.md` are recorded in `notes.md`, and `plan.md` and `tasks.md` say what was built. Another version (the newest `minimumReleaseAge` allows), task order or split of tasks is the lead's own decision; a different scope, and a package the reviewed `plan.md` does not name, is `[needs-owner]`.
 
 ## Report
 

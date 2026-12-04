@@ -1,0 +1,7 @@
+# Paths a feature branch never changes without the owner (CLAUDE.md §2.3): the control plane and the sources of truth
+# in docs/. One extended regular expression on one line, matched ignoring case (as the guard matches HOOK_FILE in
+# rules.mjs) against a path from the repo root; Lefthook also reads .toml and .json configs.
+# Read by .claude/skills/do-task/agent-check.sh and .claude/skills/review-round/merge-gate.mjs, so write it in the
+# syntax grep -E and JavaScript share, with nothing after it on the line. Lines that start with # are comments.
+# A folder is matched as the entry itself too ("(/|$)"): git lists a link or a file of that name as one path.
+(^|/)\.claude(/|$)|(^|/)\.devcontainer(\.json)?(/|$)|^\.github(/|$)|^docs(/|$)|(^|/)(CLAUDE(\.local)?\.md|\.?lefthook(-local)?\.(ya?ml|toml|jsonc?)|\.gitleaks[^/]*|\.mcp\.json|pnpm-workspace\.yaml|\.npmrc)$

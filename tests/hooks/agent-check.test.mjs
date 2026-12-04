@@ -3,48 +3,28 @@
 // tests pin what it must print and when it must fail instead of printing a clean answer.
 // (.mjs because the repo has no Node.js type definitions for node:child_process in TypeScript.)
 import { spawnSync } from "node:child_process";
-import { chmodSync, mkdirSync, mkdtempSync, realpathSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
-import { dirname, join } from "node:path";
+import { mkdirSync, readFileSync, rmSync, symlinkSync } from "node:fs";
+import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
 import { afterEach, describe, expect, test } from "vitest";
 
+import { parseProtectedPattern } from "../../.claude/skills/review-round/merge-gate-rules.mjs";
+import { envWithToolsFirst, git, initMainCheckout, removeTempDirs, tempDir, write, writeTool } from "./git-repos.mjs";
+import { brokenLists, FREE_PATH_EXAMPLES, PROTECTED_PATH_EXAMPLES } from "./protected-path-examples.mjs";
+
 const SCRIPT = fileURLToPath(new URL("../../.claude/skills/do-task/agent-check.sh", import.meta.url));
+const PROTECTED_PATHS_FILE = fileURLToPath(new URL("../../.claude/hooks/protected-paths.txt", import.meta.url));
 const NONE = "(none)";
-const temps = [];
 
-afterEach(() => temps.splice(0).forEach((dir) => rmSync(dir, { recursive: true })));
-
-function git(cwd, ...args) {
-  // An identity for the commits of the throwaway repos only; no config file is written.
-  const result = spawnSync("git", ["-c", "user.name=test", "-c", "user.email=test@example.com", ...args], {
-    cwd,
-    encoding: "utf8",
-  });
-  if (result.status !== 0) throw new Error(`git ${args.join(" ")} failed: ${result.stderr}`);
-  return result.stdout;
-}
-
-function write(root, path, content) {
-  mkdirSync(dirname(join(root, path)), { recursive: true });
-  writeFileSync(join(root, path), content);
-}
+afterEach(removeTempDirs);
 
 // A main checkout on `main` with one commit, `origin/main` pointing at it, and a worktree on the branch `feature`.
 function checkouts() {
-  const base = realpathSync(mkdtempSync(join(tmpdir(), "agent-check-")));
-  temps.push(base);
+  const base = tempDir("agent-check-");
   const repo = join(base, "repo");
   const worktree = join(base, "worktree");
-  mkdirSync(repo);
-  git(repo, "init", "--quiet", "--initial-branch=main");
-  write(repo, "CLAUDE.md", "rules\n");
-  write(repo, "docs/HLD.md", "design\n");
-  write(repo, "apps/web/src/page.ts", "export const page = 1;\n");
-  write(repo, "tests/web/page.test.ts", 'test("should show the page", () => {});\n');
-  git(repo, "add", ".");
-  git(repo, "commit", "--quiet", "-m", "first");
+  initMainCheckout(repo, { "tests/web/page.test.ts": 'test("should show the page", () => {});\n' });
   git(repo, "update-ref", "refs/remotes/origin/main", "HEAD");
   git(repo, "worktree", "add", "--quiet", "-b", "feature", worktree);
   return { repo, worktree };
@@ -56,12 +36,9 @@ function check(repo, worktree, ...testFiles) {
 
 // Runs the script with a tool of that name first on the PATH that always fails with the given status.
 function checkWithBroken(tool, status, repo, worktree) {
-  const bin = realpathSync(mkdtempSync(join(tmpdir(), "agent-check-bin-")));
-  temps.push(bin);
-  writeFileSync(join(bin, tool), `#!/bin/sh\nexit ${status}\n`);
-  chmodSync(join(bin, tool), 0o755);
-  const env = { ...globalThis.process.env, PATH: `${bin}:${globalThis.process.env.PATH}` };
-  return spawnSync("bash", [SCRIPT, repo, worktree], { encoding: "utf8", env });
+  const bin = tempDir("agent-check-bin-");
+  writeTool(bin, tool, [`exit ${status}`]);
+  return spawnSync("bash", [SCRIPT, repo, worktree], { encoding: "utf8", env: envWithToolsFirst(bin) });
 }
 
 // The lines printed under the heading that starts with `title`, up to the next heading.
@@ -245,8 +222,7 @@ describe("agent-check.sh when it cannot look", () => {
 
   test("should fail when the first argument is not a git checkout", () => {
     const { worktree } = checkouts();
-    const folder = realpathSync(mkdtempSync(join(tmpdir(), "agent-check-plain-")));
-    temps.push(folder);
+    const folder = tempDir("agent-check-plain-");
 
     const result = check(folder, worktree);
 
@@ -298,34 +274,7 @@ describe("agent-check.sh when it cannot look", () => {
 });
 
 describe("agent-check.sh protected paths (CLAUDE.md §2.3)", () => {
-  test.each([
-    ["an edited source of truth", "docs/HLD.md"],
-    ["a new file under docs", "docs/new.md"],
-    ["a file under docs with a space in its name", "docs/a b.md"],
-    ["a file under docs with a non-ASCII name", "docs/kiến-trúc.md"],
-    ["the rules file", "CLAUDE.md"],
-    ["a nested rules file", "apps/web/CLAUDE.md"],
-    ["a local rules file", "CLAUDE.local.md"],
-    ["an agent rule", ".claude/rules/code-conventions.md"],
-    ["a nested .claude folder", "apps/web/.claude/settings.json"],
-    ["a workflow", ".github/workflows/ci.yml"],
-    ["the dev container folder", ".devcontainer/devcontainer.json"],
-    ["the dev container file at the root", ".devcontainer.json"],
-    ["the Lefthook config", "lefthook.yml"],
-    ["the local Lefthook override", "lefthook-local.yml"],
-    ["a hidden Lefthook config with the long extension", ".lefthook.yaml"],
-    ["a Lefthook config in TOML", "lefthook.toml"],
-    ["a local Lefthook override in JSON", "lefthook-local.json"],
-    ["a Lefthook config in JSONC", ".lefthook.jsonc"],
-    ["a docs folder written with a capital", "Docs/x.md"],
-    ["the rules file in lower case", "claude.md"],
-    ["the gitleaks config", ".gitleaks.toml"],
-    ["the gitleaks ignore list", ".gitleaksignore"],
-    ["the MCP config", ".mcp.json"],
-    ["the workspace file", "pnpm-workspace.yaml"],
-    ["the npm config", ".npmrc"],
-    ["a nested npm config", "apps/web/.npmrc"],
-  ])("should list %s when it is changed and not committed", (_what, path) => {
+  test.each(PROTECTED_PATH_EXAMPLES)("should list %s when it is changed and not committed", (_what, path) => {
     const { repo, worktree } = checkouts();
     write(worktree, path, "changed\n");
 
@@ -374,13 +323,7 @@ describe("agent-check.sh protected paths (CLAUDE.md §2.3)", () => {
     expect(section(result.stdout, "protected paths")).toEqual(["docs/HLD.md"]);
   });
 
-  test.each([
-    ["a source file", "apps/web/src/page.ts"],
-    ["a test", "tests/web/page.test.ts"],
-    ["a spec folder", "specs/005-player-audio/notes.md"],
-    ["a folder that only ends in docs", "apps/web/docs/readme.md"],
-    ["a file that only contains the rules file's name", "apps/web/src/NOT-CLAUDE.md.ts"],
-  ])("should not list %s", (_what, path) => {
+  test.each(FREE_PATH_EXAMPLES)("should not list %s", (_what, path) => {
     const { repo, worktree } = checkouts();
     write(worktree, path, "changed\n");
 
@@ -629,4 +572,35 @@ describe("agent-check.sh main checkout", () => {
 
     expect(section(result.stdout, "main checkout")).toEqual([head, "?? .claude/skills/do-task/agent-check.sh"]);
   });
+});
+
+describe("agent-check.sh the list of protected paths (.claude/hooks/protected-paths.txt)", () => {
+  const REAL_LIST = readFileSync(PROTECTED_PATHS_FILE, "utf8");
+
+  // Runs a copy of the script that finds `list` where the real one finds the real list; null: no list there.
+  function checkWithList(list) {
+    const { repo, worktree } = checkouts();
+    const claude = tempDir("agent-check-list-");
+    write(claude, "skills/do-task/agent-check.sh", readFileSync(SCRIPT));
+    if (list !== null) write(claude, "hooks/protected-paths.txt", list);
+    return spawnSync("bash", [join(claude, "skills/do-task/agent-check.sh"), repo, worktree], { encoding: "utf8" });
+  }
+
+  test("should work from a copy that has the real list next to it", () => {
+    const result = checkWithList(REAL_LIST);
+
+    expect(result.status).toBe(0);
+    expect(section(result.stdout, "protected paths")).toEqual([NONE]);
+  });
+
+  test.each(brokenLists(parseProtectedPattern(REAL_LIST)))(
+    "should print CHECK FAILED and nothing else when the list %s",
+    (_what, list) => {
+      const result = checkWithList(list);
+
+      expect(result.status).toBe(1);
+      expect(result.stderr).toMatch(/CHECK FAILED/);
+      expect(result.stdout).toBe("");
+    },
+  );
 });
