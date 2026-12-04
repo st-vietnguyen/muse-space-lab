@@ -6,8 +6,10 @@ import { useTranslation } from "react-i18next";
 import { PlayerStatus } from "../enums/index.js";
 import { PictureLayer } from "./PictureLayer.js";
 import { isSeekKey } from "./player-seek.js";
+import { SoundControls } from "./SoundControls.js";
 import { TranscriptPanel } from "./TranscriptPanel.js";
 import { useReducedMotion } from "./useReducedMotion.js";
+import { useSoundLevel } from "./useSoundLevel.js";
 import { useStoryPlayer } from "./useStoryPlayer.js";
 
 export type StoryPlayerArtwork = { url: string; width: number; height: number; title: string };
@@ -48,6 +50,7 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
   } = useStoryPlayer({ story, artwork, assets, isReducedMotion });
   // Spec 005 FR-017: whether the transcript is shown is the player's UI state only; the playback never reads it.
   const [isTranscriptShown, setIsTranscriptShown] = useState(false);
+  const { volume, isMuted, setVolume, toggleMuted } = useSoundLevel(elements.audioRef);
   const transcriptId = useId();
   // Spec 005 FR-007: the clock waits for the narration's data.
   const isWaiting = status === PlayerStatus.Ready && playback === ClockStatus.Buffering;
@@ -109,6 +112,9 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
             onChange={handleSeekChange}
             onKeyDown={handleSeekKeyDown}
           />
+          {status === PlayerStatus.Ready && hasNarration ? (
+            <SoundControls volume={volume} isMuted={isMuted} onVolumeChange={setVolume} onMuteToggle={toggleMuted} />
+          ) : null}
           {status === PlayerStatus.Ready ? (
             <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
               {t("player.reducedMotion")}

@@ -155,6 +155,11 @@ html:has(dialog[open]) {
   flex: 1;
 }
 
+/* The progress bar takes the row's free width; the volume slider keeps a width of its own. */
+.story-controls input.story-volume {
+  flex: 0 0 8rem;
+}
+
 button:focus,
 input:focus,
 .story-transcript:focus,

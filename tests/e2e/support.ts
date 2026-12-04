@@ -29,7 +29,10 @@ export async function serveSnapshot(page: Page, snapshot: unknown): Promise<void
   );
 }
 
-/** The archival images of the story `serveTwoPhotos` serves, as the browser shows their addresses. */
+/**
+ * The archival images of the story `serveTwoPhotos` serves, as the browser shows their addresses; the first is also
+ * the samples' own archival image.
+ */
 export const FIRST_PHOTO = "/snapshots/media/her-reading-letters.svg";
 export const SECOND_PHOTO = "/snapshots/media/the-chair-by-the-window.svg?as=second";
 

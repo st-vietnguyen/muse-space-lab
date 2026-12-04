@@ -9,6 +9,7 @@ import {
   dialogOf,
   expectFocusOutline,
   expectNoScriptRan,
+  expectOnlyOwnGets,
   firstReadingWhere,
   frameCalls,
   GAP_LIMIT_MS,
@@ -342,10 +343,14 @@ test.describe("story player with narration", () => {
     await expect(sliderOf(page)).toHaveValue("0");
     await expect(toolOf(page, "Pause")).toHaveCount(0);
     await expect(transcriptButtonOf(page)).toHaveCount(0);
+    await expect(muteOf(page)).toHaveCount(0);
+    await expect(volumeOf(page)).toHaveCount(0);
 
     release();
 
     await expect(toolOf(page, "Pause")).toBeVisible();
+    await expect(muteOf(page)).toBeVisible();
+    await expect(volumeOf(page)).toBeVisible();
     await expect(page.getByText("Loading story…")).toHaveCount(0);
     expect((await readSound(page)).progressMs).toBeLessThan(1000);
     await expect.poll(async () => (await readSound(page)).progressMs).toBeGreaterThan(0);
@@ -367,6 +372,8 @@ test.describe("story player with narration", () => {
       await page.waitForTimeout(500);
       await expect(sliderOf(page)).toHaveValue("0");
       await expect(transcriptButtonOf(page)).toHaveCount(0);
+      await expect(muteOf(page)).toHaveCount(0);
+      await expect(volumeOf(page)).toHaveCount(0);
       await toolOf(page, "Close").click();
       await expect(dialogOf(page)).toHaveCount(0);
     });
@@ -380,6 +387,8 @@ test.describe("story player with narration", () => {
     await playIntoTheStall(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await showTranscript(page);
+    await expect(muteOf(page)).toBeVisible();
+    await expect(volumeOf(page)).toBeVisible();
 
     parts.failRest();
 
@@ -391,6 +400,8 @@ test.describe("story player with narration", () => {
     await expect(toolOf(page, "Play")).toHaveCount(0);
     await expect(transcriptButtonOf(page)).toHaveCount(0);
     await expect(transcriptOf(page)).toHaveCount(0);
+    await expect(muteOf(page)).toHaveCount(0);
+    await expect(volumeOf(page)).toHaveCount(0);
     await expect
       .poll(() =>
         page
@@ -705,4 +716,287 @@ test.describe("story player transcript", () => {
 
     await expect(transcriptButtonOf(page)).toHaveAttribute("aria-expanded", "false");
   });
+});
+
+// Spec 005 FR-012–FR-014, AC-06 (volume and mute). Shape decided by the tests: a button "Mute" whose `aria-pressed`
+// says whether the narration is muted and which is named "Unmute" while it is; a slider "Volume" from 0 to 1 in steps
+// of 0.05 whose `aria-valuetext` gives the level in percent; "Volume" is the next Tab stop after the mute button.
+
+type SoundLevel = { volume: number; isMuted: boolean };
+
+const muteOf = (page: Page): Locator => toolOf(page, "Mute");
+const unmuteOf = (page: Page): Locator => toolOf(page, "Unmute");
+const volumeOf = (page: Page): Locator => dialogOf(page).getByRole("slider", { name: "Volume", exact: true });
+
+/** The dialog's sound element's level and whether it is muted. */
+async function soundLevelOf(page: Page): Promise<SoundLevel> {
+  return dialogOf(page)
+    .locator("audio")
+    .evaluate((audio) => ({ volume: (audio as HTMLMediaElement).volume, isMuted: (audio as HTMLMediaElement).muted }));
+}
+
+/** Waits at most 250 ms (at once, a few frames) until the sound element has `volume` and `isMuted`. */
+async function expectSoundLevel(page: Page, { volume, isMuted }: SoundLevel): Promise<void> {
+  await expect.poll(() => soundLevelOf(page), { timeout: 250 }).toEqual({ volume: expect.closeTo(volume, 6), isMuted });
+}
+
+/** The volume slider shows `percent`, and the sound element plays at that level, not muted. */
+async function expectVolume(page: Page, percent: number): Promise<void> {
+  await expect(volumeOf(page)).toHaveAttribute("aria-valuetext", `${percent}%`);
+  await expectSoundLevel(page, { volume: percent / 100, isMuted: false });
+}
+
+/** Mutes with a click and waits until the button says so. */
+async function mute(page: Page): Promise<void> {
+  await muteOf(page).click();
+  await expect(unmuteOf(page)).toHaveAttribute("aria-pressed", "true");
+}
+
+/** Unmutes with a click and waits until the button says so. */
+async function unmute(page: Page): Promise<void> {
+  await unmuteOf(page).click();
+  await expect(muteOf(page)).toHaveAttribute("aria-pressed", "false");
+}
+
+/** Plays for `durationMs` and checks that the narration and the progress went on together, in step. */
+async function expectNarrationGoesOnFor(page: Page, durationMs: number): Promise<void> {
+  const before = await readSound(page);
+  await page.waitForTimeout(durationMs);
+  const after = await readSound(page);
+  expect(after.isPaused).toBe(false);
+  expect(after.positionMs).toBeGreaterThan(before.positionMs + durationMs / 2);
+  expect(after.progressMs).toBeGreaterThan(before.progressMs + durationMs / 2);
+  expect(gapOf(after)).toBeLessThan(GAP_LIMIT_MS);
+}
+
+test.describe("story player volume and mute", () => {
+  test("should open with Mute not pressed and the volume at 100%, the element at volume 1 and not muted", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+
+    await expect(muteOf(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(volumeOf(page)).toHaveValue("1");
+    await expectVolume(page, 100);
+  });
+
+  test("should set the element's volume to the slider's at once, playing and paused, and to its ends with a click", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    await playFrom(page, 6000);
+
+    await volumeOf(page).fill("0.3");
+    await expectVolume(page, 30);
+    expect((await readSound(page)).isPaused).toBe(false);
+
+    await toolOf(page, "Pause").click();
+    await expect(toolOf(page, "Play")).toBeVisible();
+    await volumeOf(page).fill("0.6");
+    await expectVolume(page, 60);
+
+    const box = await boxOf(volumeOf(page));
+    await volumeOf(page).click({ position: { x: 1, y: box.height / 2 } });
+    await expectVolume(page, 0);
+    await volumeOf(page).click({ position: { x: box.width - 1, y: box.height / 2 } });
+    await expectVolume(page, 100);
+  });
+
+  test("should reach Mute and then Volume with Tab, switch Mute with Space and Enter, step the volume by 5% within 0 and 100%, and show focus outlines", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    await tabTo(page, muteOf(page));
+    await expectFocusOutline(muteOf(page));
+
+    await page.keyboard.press("Space");
+    await expect(unmuteOf(page)).toHaveAttribute("aria-pressed", "true");
+    await expect(unmuteOf(page)).toBeFocused();
+    await expectSoundLevel(page, { volume: 1, isMuted: true });
+    await page.keyboard.press("Enter");
+    await expect(muteOf(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(muteOf(page)).toBeFocused();
+    await expectSoundLevel(page, { volume: 1, isMuted: false });
+
+    await page.keyboard.press("Tab");
+    await expect(volumeOf(page)).toBeFocused();
+    await expectFocusOutline(volumeOf(page));
+    for (const [key, percent] of [
+      ["ArrowRight", 100],
+      ["ArrowLeft", 95],
+      ["ArrowLeft", 90],
+      ["ArrowRight", 95],
+    ] as const) {
+      await page.keyboard.press(key);
+      await expectVolume(page, percent);
+    }
+
+    await volumeOf(page).fill("0.05");
+    await expectVolume(page, 5);
+    for (const percent of [0, 0]) {
+      await page.keyboard.press("ArrowLeft");
+      await expectVolume(page, percent);
+    }
+  });
+
+  test("should mute without changing the volume, position, progress, captions or picture, and unmute to the volume set before", async ({
+    page,
+  }) => {
+    /** The artwork's transform once the paused story stands at `timeMs`. */
+    const pictureAt = async (timeMs: number): Promise<string> => {
+      await sliderOf(page).fill(String(timeMs));
+      await settledProgressOf(page);
+      return transformOf(artworkOf(page));
+    };
+    await startStory(page, NARRATED_PAGE);
+    await playFrom(page, 6000);
+    await volumeOf(page).fill("0.3");
+    await expectVolume(page, 30);
+
+    await mute(page);
+
+    await expectSoundLevel(page, { volume: 0.3, isMuted: true });
+    await expect(volumeOf(page)).toHaveAttribute("aria-valuetext", "30%");
+    await expectNarrationGoesOnFor(page, 2000);
+    await toolOf(page, "Pause").click();
+    await expect(toolOf(page, "Play")).toBeVisible();
+    for (const { timeMs, caption } of CAPTIONS_AT.filter(({ timeMs }) => timeMs > NARRATION_START_MS)) {
+      await sliderOf(page).fill(String(timeMs));
+      await expect(dialogOf(page).locator(".story-caption")).toHaveText(caption);
+    }
+    const startPicture = await pictureAt(0);
+    const mutedPicture = await pictureAt(20000);
+    expect(mutedPicture).not.toBe("none");
+    expect(mutedPicture).not.toBe(startPicture);
+
+    await unmute(page);
+
+    await expectVolume(page, 30);
+    await pictureAt(50000);
+    expect(await pictureAt(20000)).toBe(mutedPicture);
+  });
+
+  test("should play on silently at volume 0 without muting, and stay at volume 0 after mute and unmute", async ({
+    page,
+  }) => {
+    await startStory(page, NARRATED_PAGE);
+    await playFrom(page, 6000);
+
+    await volumeOf(page).fill("0");
+
+    await expectVolume(page, 0);
+    await expect(muteOf(page)).toHaveAttribute("aria-pressed", "false");
+    await expectNarrationGoesOnFor(page, 1000);
+
+    await mute(page);
+    await expectSoundLevel(page, { volume: 0, isMuted: true });
+    await unmute(page);
+    await expectVolume(page, 0);
+  });
+
+  test("should keep the element muted through a seek, a pause and a resume", async ({ page }) => {
+    await startStory(page, NARRATED_PAGE);
+    await playFrom(page, 6000);
+    await mute(page);
+
+    await playFrom(page, 20000);
+    await expectSoundLevel(page, { volume: 1, isMuted: true });
+    await toolOf(page, "Pause").click();
+    await expect(toolOf(page, "Play")).toBeVisible();
+    await expectSoundLevel(page, { volume: 1, isMuted: true });
+    await toolOf(page, "Play").click();
+    await firstReadingWhere(page, (reading) => !reading.isPaused);
+
+    await expectSoundLevel(page, { volume: 1, isMuted: true });
+    await expect(unmuteOf(page)).toHaveAttribute("aria-pressed", "true");
+  });
+
+  test("should start a new opening of the player at volume 100%, not muted", async ({ page }) => {
+    await startStory(page, NARRATED_PAGE);
+    await volumeOf(page).fill("0.3");
+    await mute(page);
+    await toolOf(page, "Close").click();
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    await page.getByRole("button", START).click();
+    await expect(toolOf(page, "Pause")).toBeVisible();
+
+    await expect(muteOf(page)).toHaveAttribute("aria-pressed", "false");
+    await expect(volumeOf(page)).toHaveValue("1");
+    await expectVolume(page, 100);
+  });
+
+  test("should offer neither Mute nor Volume for the story of 004", async ({ page }) => {
+    await startStory(page);
+    await expect(toolOf(page, "Pause")).toBeVisible();
+
+    await expect(muteOf(page)).toHaveCount(0);
+    await expect(unmuteOf(page)).toHaveCount(0);
+    await expect(volumeOf(page)).toHaveCount(0);
+  });
+});
+
+// Spec 005 FR-029, SC-003: the whole scenario on the narrated sample in one test.
+
+test("should play the narrated sample through start, pause, seek, mute, transcript, Reduced Motion and close with only GETs to its own site", async ({
+  page,
+  baseURL,
+}) => {
+  const requests = collectRequests(page);
+  await openPage(page, NARRATED_PAGE);
+  await page.getByRole("button", START).click();
+  await expect(toolOf(page, "Pause")).toBeVisible();
+
+  // The narration starts at S (the lead-in shortened by a seek to 4 500 ms) and grows with the story time.
+  await sliderOf(page).fill("4500");
+  const leadIn = await firstReadingWhere(page, (reading) => reading.progressMs >= 4500 && reading.progressMs < 4900);
+  expect({ isPaused: leadIn.isPaused, positionMs: leadIn.positionMs }).toEqual({ isPaused: true, positionMs: 0 });
+  const started = await firstReadingWhere(page, (reading) => !reading.isPaused && reading.positionMs > 0);
+  expect(started.progressMs).toBeGreaterThanOrEqual(NARRATION_START_MS);
+  await expectNarrationGoesOnFor(page, 1000);
+
+  // Pause: both stand still.
+  await toolOf(page, "Pause").click();
+  await expect(toolOf(page, "Play")).toBeVisible();
+  const paused = await firstReadingWhere(page, (reading) => reading.isPaused && hasClockTheReport(reading));
+  await page.waitForTimeout(1000);
+  const later = await readSound(page);
+  expect({ isPaused: later.isPaused, positionMs: later.positionMs }).toEqual({
+    isPaused: true,
+    positionMs: paused.positionMs,
+  });
+  expect(Math.abs(later.progressMs - paused.progressMs)).toBeLessThanOrEqual(ROUNDING_GAP_MS);
+
+  // Seek inside the span, in scene 1: both at the target.
+  await sliderOf(page).fill("10000");
+  const atTarget = await firstReadingWhere(
+    page,
+    (reading) => Math.abs(reading.positionMs - 5000) <= 50 && Math.abs(reading.progressMs - 10000) <= 50,
+  );
+  expect(atTarget.isPaused).toBe(true);
+
+  await mute(page);
+  await expectSoundLevel(page, { volume: 1, isMuted: true });
+
+  await showTranscript(page);
+  await expect(transcriptOf(page)).toHaveText(NARRATED_TRANSCRIPT);
+
+  // Reduced Motion: scene 1's still (its region) differs from the moving picture at 10 000 ms.
+  const moving = await transformOf(artworkOf(page));
+  await toolOf(page, "Reduced motion").click();
+  await expect(toolOf(page, "Reduced motion")).toHaveAttribute("aria-pressed", "true");
+  await expect.poll(() => transformOf(artworkOf(page))).not.toBe(moving);
+
+  // Close: the narration is silent and gone, and no frame is requested.
+  const element = await dialogOf(page).locator("audio").elementHandle();
+  await toolOf(page, "Close").click();
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveCount(0);
+  expect(await element.evaluate((audio) => (audio as HTMLMediaElement).paused)).toBe(true);
+  const calls = await frameCalls(page);
+  await page.waitForTimeout(500);
+  expect(await frameCalls(page)).toBe(calls);
+
+  expect(requests.some((request) => isNarrationRequest(request.url()))).toBe(true);
+  expectOnlyOwnGets(requests, baseURL, []);
 });

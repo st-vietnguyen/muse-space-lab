@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
 
 import {
   artworkOf,
@@ -46,7 +46,6 @@ type Placement = { scale: number; left: number; top: number };
 type Point = { x: number; y: number };
 
 const ARTWORK_SOURCE = "/snapshots/media/the-chair-by-the-window.svg";
-const ARCHIVAL_SOURCE = "/snapshots/media/her-reading-letters.svg";
 /** Inside the artwork's stage in both stills of a fade (the left 60% of the window beside an archival image). */
 const ARTWORK_POINT = { x: 576, y: 540 };
 /** The centre of the archival image's box beside the stage (`ARCHIVAL_BESIDE`). */
@@ -104,51 +103,81 @@ async function switchReducedMotion(page: Page, isOn: boolean): Promise<void> {
   await expectReducedMotion(page, isOn);
 }
 
+type SourcedImage = { image: HTMLImageElement; source: string };
+
+/**
+ * Calls `use` with every image of the dialog whose address is one of `sources`, shown or not, with that address: path
+ * and query, as the browser shows it; the handle is disposed of after. The one way this file finds an image by its
+ * address.
+ */
+async function withImagesOf<Result>(
+  page: Page,
+  sources: readonly string[],
+  use: (images: JSHandle<SourcedImage[]>) => Promise<Result>,
+): Promise<Result> {
+  const images = await dialogOf(page).evaluateHandle((dialog, sources) => {
+    const sourceOf = (image: HTMLImageElement): string => {
+      const url = new URL(image.src);
+      return `${url.pathname}${url.search}`;
+    };
+    return Array.from(dialog.querySelectorAll("img"))
+      .map((image) => ({ image, source: sourceOf(image) }))
+      .filter(({ source }) => sources.includes(source));
+  }, sources);
+  try {
+    return await use(images);
+  } finally {
+    await images.dispose();
+  }
+}
+
 /**
  * The pictures of the images at `sources` the Visitor can see in the dialog, the upper one at `point` first; a picture
  * that does not reach `point` comes after those that do.
  */
 async function shownPicturesOf(page: Page, sources: readonly string[], point: Point): Promise<Picture[]> {
-  return dialogOf(page).evaluate(
-    (dialog, { sources, point }) => {
-      const opacityOf = (element: Element): number => {
-        let opacity = 1;
-        for (let node: Element | null = element; node && node !== dialog; node = node.parentElement) {
-          opacity *= Number(getComputedStyle(node).opacity);
-        }
-        return opacity;
-      };
-      const sourceOf = (image: HTMLImageElement): string => {
-        const url = new URL(image.src);
-        return `${url.pathname}${url.search}`;
-      };
-      const stack = document.elementsFromPoint(point.x, point.y);
-      const depthOf = (element: Element): number => {
-        const depth = stack.indexOf(element);
-        return depth === -1 ? Number.POSITIVE_INFINITY : depth;
-      };
-      return Array.from(dialog.querySelectorAll("img"))
-        .filter((image) => sources.includes(sourceOf(image)))
-        .map((image) => ({ image, rect: image.getBoundingClientRect(), opacity: opacityOf(image) }))
-        .filter(
-          ({ image, rect, opacity }) =>
-            rect.width > 0 && rect.height > 0 && opacity > 0 && getComputedStyle(image).visibility === "visible",
-        )
-        .sort((one, other) => depthOf(one.image) - depthOf(other.image))
-        .map(({ image, rect, opacity }) => ({
-          source: sourceOf(image),
-          opacity,
-          transform: getComputedStyle(image).transform,
-          box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-          isAtPoint: stack.includes(image),
-        }));
-    },
-    { sources, point },
+  return withImagesOf(page, sources, (images) =>
+    dialogOf(page).evaluate(
+      (dialog, { images, point }) => {
+        const opacityOf = (element: Element): number => {
+          let opacity = 1;
+          for (let node: Element | null = element; node && node !== dialog; node = node.parentElement) {
+            opacity *= Number(getComputedStyle(node).opacity);
+          }
+          return opacity;
+        };
+        const stack = document.elementsFromPoint(point.x, point.y);
+        const depthOf = (element: Element): number => {
+          const depth = stack.indexOf(element);
+          return depth === -1 ? Number.POSITIVE_INFINITY : depth;
+        };
+        return images
+          .map(({ image, source }) => ({
+            image,
+            source,
+            rect: image.getBoundingClientRect(),
+            opacity: opacityOf(image),
+          }))
+          .filter(
+            ({ image, rect, opacity }) =>
+              rect.width > 0 && rect.height > 0 && opacity > 0 && getComputedStyle(image).visibility === "visible",
+          )
+          .sort((one, other) => depthOf(one.image) - depthOf(other.image))
+          .map(({ image, source, rect, opacity }) => ({
+            source,
+            opacity,
+            transform: getComputedStyle(image).transform,
+            box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+            isAtPoint: stack.includes(image),
+          }));
+      },
+      { images, point },
+    ),
   );
 }
 
 const shownArtworksOf = (page: Page) => shownPicturesOf(page, [ARTWORK_SOURCE], ARTWORK_POINT);
-const shownArchivalsOf = (page: Page) => shownPicturesOf(page, [ARCHIVAL_SOURCE], ARCHIVAL_POINT);
+const shownArchivalsOf = (page: Page) => shownPicturesOf(page, [FIRST_PHOTO], ARCHIVAL_POINT);
 
 /** The one artwork picture the Visitor sees outside a fade. */
 async function shownArtworkOf(page: Page): Promise<Picture> {
@@ -192,7 +221,7 @@ const isArtworkAt = async (page: Page, point: Point): Promise<boolean> =>
 /** At `timeMs` (paused) the one picture shown is scene 1's still: the region, fully shown, no archival image. */
 async function expectFirstStillAt(page: Page, timeMs: number): Promise<void> {
   await seekTo(page, timeMs);
-  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, ARCHIVAL_SOURCE], ARTWORK_POINT);
+  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], ARTWORK_POINT);
   expect(pictures).toHaveLength(1);
   expect(pictures[0]?.source).toBe(ARTWORK_SOURCE);
   expect(pictures[0]?.opacity).toBe(1);
@@ -375,14 +404,15 @@ test.describe("Reduced Motion in the story player", () => {
     await openWith(page, "no-preference");
     await expectReducedMotion(page, false);
     await pauseAt(page, 15500);
-    const artworkImages = dialogOf(page).locator(`img[src="${ARTWORK_SOURCE}"]`);
-    await expect(artworkImages).toHaveCount(1);
+    const artworkImageCount = () =>
+      withImagesOf(page, [ARTWORK_SOURCE], (images) => images.evaluate((found) => found.length));
+    await expect.poll(artworkImageCount).toBe(1);
 
     await switchReducedMotion(page, true);
     await expect.poll(async () => (await shownArtworksOf(page)).length).toBe(2);
     await switchReducedMotion(page, false);
 
-    await expect(artworkImages).toHaveCount(1);
+    await expect.poll(artworkImageCount).toBe(1);
   });
 
   test("should switch with the mouse while playing: the still picture at once, the story time going on, the moving one back", async ({
@@ -655,24 +685,26 @@ test.describe("Reduced Motion in the story player", () => {
     await pauseAt(page, 15500);
     const fadeCarriersAt = async (timeMs: number) => {
       await seekTo(page, timeMs);
-      return dialogOf(page).evaluate(
-        (dialog, { source, point }) => {
-          const upper = document
-            .elementsFromPoint(point.x, point.y)
-            .find((element) => element instanceof HTMLImageElement && new URL(element.src).pathname === source);
-          const carriers: { box: Box; background: string }[] = [];
-          for (let node = upper?.parentElement; node && node !== dialog; node = node.parentElement) {
-            const style = getComputedStyle(node);
-            if (Number(style.opacity) !== 0.5) continue;
-            const rect = node.getBoundingClientRect();
-            carriers.push({
-              box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-              background: style.backgroundColor,
-            });
-          }
-          return carriers;
-        },
-        { source: ARTWORK_SOURCE, point: ARTWORK_POINT },
+      return withImagesOf(page, [ARTWORK_SOURCE], (images) =>
+        dialogOf(page).evaluate(
+          (dialog, { images, point }) => {
+            const upper = document
+              .elementsFromPoint(point.x, point.y)
+              .find((element) => images.some(({ image }) => image === element));
+            const carriers: { box: Box; background: string }[] = [];
+            for (let node = upper?.parentElement; node && node !== dialog; node = node.parentElement) {
+              const style = getComputedStyle(node);
+              if (Number(style.opacity) !== 0.5) continue;
+              const rect = node.getBoundingClientRect();
+              carriers.push({
+                box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+                background: style.backgroundColor,
+              });
+            }
+            return carriers;
+          },
+          { images, point: ARTWORK_POINT },
+        ),
       );
     };
     const alphaOf = (color: string): number => {

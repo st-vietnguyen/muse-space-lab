@@ -26,6 +26,10 @@
     "skip": "Skip",
     "close": "Close",
     "progress": "Progress",
+    "mute": "Mute",
+    "unmute": "Unmute",
+    "volume": "Volume",
+    "volumeLevel": "{{percent}}%",
     "reducedMotion": "Reduced motion",
     "transcript": "Transcript"
   },

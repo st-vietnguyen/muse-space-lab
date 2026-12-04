@@ -180,7 +180,7 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
 
 ## US3, US6 — Volume, mute and the whole scenario (after the go, FR-027)
 
-- [ ] **T009** `logic` Volume and mute; the scenario of FR-029.
+- [x] **T009** `logic` Volume and mute; the scenario of FR-029.
   Tests (`tests/e2e/story-narration.spec.ts`):
   - On the narrated sample the controls have a button "Mute" (not pressed) and a slider "Volume" at 100%; the element's `volume` is 1 and `muted` false.
   - The slider set to 0.3 with the mouse: the element's `volume` is 0.3 at once while playing, and again when changed while paused; its `aria-valuetext` reads "30%".
@@ -190,8 +190,9 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
   - Mute, then a seek and a pause and resume: the element stays muted.
   - A new opening of the player starts at volume 1, not muted.
   - The sample of 004: neither control is in the dialog.
+  - Helpers of the browser tests brought to one, with no check changed (`notes.md`, "Outside this feature", from the reviews of T008): `tests/e2e/story-reduced-motion.spec.ts` uses `FIRST_PHOTO` of `tests/e2e/support.ts` and loses its own `ARCHIVAL_SOURCE` for the same address; that file finds an image by its address in one way (`sourceOf`), not two.
   - The scenario of FR-029 in one test: open `/e/sample-narrated`, start, see the narration start at `S` and story time and position grow together, pause and see both still, seek inside the span and see both at the target, mute, show the transcript and read its text, turn Reduced Motion on and see a still picture that differs from the moving one, close, see no `<audio>` element and no frame requested, and every request a GET to the page's own site.
-  Files: `apps/web/src/ui/SoundControls.tsx`, `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/story-narration.spec.ts`
+  Files: `apps/web/src/ui/SoundControls.tsx`, `apps/web/src/ui/useSoundLevel.ts` (the level and mute of one opening), `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/story-narration.spec.ts`, `tests/e2e/story-reduced-motion.spec.ts` and `tests/e2e/support.ts` (the helpers brought to one)
   FR-012–FR-014, FR-029 (the scenario), FR-030 · SC-003 · AC-06, AC-08, AC-14
 
 ## The record (FR-027)
