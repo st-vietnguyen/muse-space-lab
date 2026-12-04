@@ -195,6 +195,32 @@ The first commit on branch `005-player-audio` holds `spec.md`, `plan.md`, this f
   Files: `apps/web/src/ui/SoundControls.tsx`, `apps/web/src/ui/useSoundLevel.ts` (the level and mute of one opening), `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/story-narration.spec.ts`, `tests/e2e/story-reduced-motion.spec.ts` and `tests/e2e/support.ts` (the helpers brought to one)
   FR-012–FR-014, FR-029 (the scenario), FR-030 · SC-003 · AC-06, AC-08, AC-14
 
+## After the first timing results (the owner's answers of 2026-12-04, `notes.md`)
+
+Safari missed the limits of start, pause and seek; Chrome passes. The owner keeps the approach of ADR-010: the cause is found first (T010, then one run in Safari by the owner), the fix is a task written here when the cause is known (asked of the owner first if it needs a change to HLD §6.5, AC-07 or FR-024), and Chrome and Safari are measured again before the pull request. Edge and Firefox are not measured; Safari's stall row stays "not measured".
+
+- [ ] **T010** `logic` The timing check's record (FR-031): what the narration and the clock did at the start, during the pause, at the resume and at each seek, as the last lines of the text to copy (`plan.md`, "The timing check's record").
+  Tests (`tests/web/timing-record.test.ts` for the pure module, `tests/web/timing-measure.test.ts` for the helper taken out of the pause row, `tests/web/timing-run.test.ts` for the run on the simulated sound element, `tests/e2e/timing-check.spec.ts`):
+  - Pure module: a moment written by hand (its command time, base, reports and frames) gives exactly its two lines: the head with the moment's name, the largest gap and its time and "enough of the file" (yes and no), and the entries in time order, a frame as time and element/clock with its mark when the element was seeking, a report as time, name and element/clock before>after. The expected lines are written out in the test.
+  - Pure module: times count from the command and positions from the moment's base, in whole milliseconds (a value of 140.6 reads 141; a position behind the base reads negative).
+  - Pure module: the head's largest gap is the row's: for the start over every frame of the moment, for a seek over the frames not seeking only; a seek whose worst frame was read while seeking shows the largest gap of the frames after it, and that frame is the one listed as the worst.
+  - Pure module: a moment with more than 30 frames lists the first 30, and the frame with the largest gap too when it comes later; a moment with more than 40 reports lists 40 and says that it was cut.
+  - Pure module: the resume's head also has "moved while paused", "off an unbroken continuation" (the two values of the pause row, from the helper of `measure.ts`) and whether the position was set, yes and no.
+  - Pure module: the paused line has the position at the pause, each report until the resume, and the position right before the resume; it has no "enough of the file".
+  - Pure module: a moment the run never reached gives no line; a whole run (start, paused, resume, three seeks) gives at most 40 lines, each moment's name in lower case exactly once in a head line.
+  - The helper of `measure.ts`: the two values of the pause row from the three positions and the resumed time, for a narration that moved while paused and for one that is off an unbroken continuation; the reviewed tests of the pause row stay as they are and pass.
+  - The run: the record holds, per moment, the reports in the order the element fired them, each with the clock's narration position before the control passed it on and after. For a `playing` that comes 140 ms after the start, before reads 140 and after reads 0, and no report stands before it.
+  - The run: an element whose position stands still for 140 ms after `playing` shows in the start's frames: the element's position does not grow while the clock's does.
+  - The run: a frame read while the element is seeking is marked so in its seek's frames.
+  - The run: a seek's moment counts its time from that seek and its positions from that seek's target, and holds the reports of its own 1 500 ms only, none of the seek before.
+  - The run: "enough of the file" is the element's `readyState` at the moment's command: `HAVE_FUTURE_DATA` and more read yes, less reads no (one moment of each in the test).
+  - The run: with an element whose position write sets `seeking` (an element of this test only) and more than 50 ms off the clock at the resume, the record says the position was set; within 50 ms it says it was not.
+  - The run: the paused time holds the element's reports between the run's `pause()` and its `play()`.
+  - The run: the record is in the state from the result that ends the main run on and not before, and the run reports a new state as often as the reviewed tests count today; every result equals the one the reviewed tests of the file expect (their bodies stay as they are and pass; the simulated element gains `readyState`), and after the run every listener of the record is released.
+  - Browser: after the main run the text to copy still starts with the rows as before and then holds head lines for "start", "paused", "resume", "seek 1", "seek 2" and "seek 3", each once; the whole text is shown in the text area without scrolling inside it.
+  Files: `apps/web/src/timing-check/record.ts` (new), `apps/web/src/timing-check/measure.ts` (the pause row's two values as one exported helper), `apps/web/src/timing-check/timing-run.ts`, `apps/web/src/timing-check/useTimingCheck.ts`, `apps/web/src/timing-check/TimingCheck.tsx`, `apps/web/src/locales/en.json`, `README.md` (the paragraph on the timing check, which documents FR-023 and FR-026: serving it from the dev container, copying only after the stall step, the record), `tests/web/timing-record.test.ts` (new), `tests/web/timing-measure.test.ts`, `tests/web/timing-run.test.ts`, `tests/e2e/timing-check.spec.ts`
+  FR-031, FR-023, FR-026, FR-030 · AC-07
+
 ## The record (FR-027)
 
 Not a task for an agent: the owner's results of the timing check in the latest Chrome, Edge, Firefox and Safari on macOS go into `notes.md` ("Timing check results") and the pull request, with the owner's decision.
