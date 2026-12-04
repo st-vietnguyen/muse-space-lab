@@ -333,6 +333,35 @@ test.describe("timing check run", () => {
     });
   });
 
+  // FR-031: the record's lines follow the rows; how they are built is tested in tests/web/timing-record.test.ts.
+  test("should end the text to copy with the record's head lines for start, paused, resume and the three seeks, after the rows as before, and show it all without scrolling", async ({
+    page,
+  }) => {
+    await runMainSteps(page);
+    await button(page, "Skip").click();
+    await expect.poll(async () => (await cellsOf(page, STALL.name)).verdict).toBe("not measured");
+
+    const textBox = page.getByRole("textbox");
+    const lines = (await textBox.inputValue()).split("\n");
+    const rowLines = lines.slice(2, 2 + MAIN_ROWS.length + 1);
+    expect(lines[0]).toBe("Timing check results");
+    expect(lines[1]).toMatch(/^Browser: /);
+    expect(rowLines.map((line) => line.split(":")[0])).toEqual([...MAIN_ROWS, STALL].map(({ name }) => name));
+    const recordLines = lines.slice(2 + rowLines.length);
+    for (const moment of ["start", "paused", "resume", "seek 1", "seek 2", "seek 3"]) {
+      expect(
+        lines.filter((line) => line.startsWith(`${moment}: `)),
+        moment,
+      ).toHaveLength(1);
+      expect(
+        recordLines.filter((line) => line.startsWith(`${moment}: `)),
+        moment,
+      ).toHaveLength(1);
+    }
+    expect(recordLines.length).toBeLessThanOrEqual(40);
+    expect(await textBox.evaluate((area) => area.scrollHeight <= area.clientHeight)).toBe(true);
+  });
+
   test("should leave the stall row not measured when the file is served at full speed and the narration never waits", async ({
     page,
   }) => {

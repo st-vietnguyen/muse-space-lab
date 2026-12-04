@@ -79,6 +79,25 @@
     "report": "Results to copy",
     "reportTitle": "Timing check results",
     "reportBrowser": "Browser: {{browser}}",
-    "reportLine": "{{row}}: {{value}}, limit {{limit}}, {{verdict}}"
+    "reportLine": "{{row}}: {{value}}, limit {{limit}}, {{verdict}}",
+    "record": {
+      "names": {
+        "start": "start",
+        "paused": "paused",
+        "resume": "resume",
+        "seek": "seek {{number}}"
+      },
+      "head": "{{name}}: largest gap {{gap}} at {{at}}, enough of the file {{hasEnoughData}}",
+      "resumeHead": "{{head}}, moved while paused {{moved}}, off an unbroken continuation {{off}}, position set {{isPositionSet}}",
+      "paused": "{{name}}: position at the pause {{pausedAt}}, before the resume {{beforeResume}}, reports {{reports}}",
+      "frame": "{{time}} {{narration}}/{{clock}}",
+      "seekingFrame": "{{time}} {{narration}}/{{clock}} seeking",
+      "report": "{{time}} {{event}} {{narration}}/{{before}}>{{after}}",
+      "cut": "cut: {{more}} more reports",
+      "entries": "  {{entries}}",
+      "separator": "; ",
+      "yes": "yes",
+      "no": "no"
+    }
   }
 }

@@ -67,9 +67,17 @@ const resultOf = (row: TimingRow, valueMs: number | undefined, isRefused = false
 const largestOf = (valuesMs: number[]): number | undefined =>
   valuesMs.length === 0 ? undefined : Math.max(...valuesMs);
 
-/** The largest |story time − (S + narration position)| of the records; `undefined` without records. */
+/** |story time − (S + narration position)| of one record. */
+export const gapMs = ({ storyMs, narrationMs }: TimingRecord, narrationStartMs: number): number =>
+  Math.abs(storyMs - (narrationStartMs + narrationMs));
+
+/** The largest gap of the records; `undefined` without records. */
 export const largestGapMs = (records: TimingRecord[], narrationStartMs: number): number | undefined =>
-  largestOf(records.map(({ storyMs, narrationMs }) => Math.abs(storyMs - (narrationStartMs + narrationMs))));
+  largestOf(records.map((record) => gapMs(record, narrationStartMs)));
+
+/** The records a seek counts: those read after the narration finished seeking (FR-024). */
+export const settledRecords = <Frame extends TimingRecord>(records: Frame[]): Frame[] =>
+  records.filter(({ isSeeking }) => !isSeeking);
 
 type GapInput = { records: TimingRecord[]; narrationStartMs: number };
 
@@ -85,7 +93,7 @@ export const startResult = ({ records, narrationStartMs, isRefused }: GapInput &
 export const inStepResult = ({ records, narrationStartMs }: GapInput): TimingResult =>
   resultOf(TimingRow.InStep, largestGapMs(records, narrationStartMs));
 
-type PauseInput = {
+export type PauseInput = {
   /** The narration's position right after the pause. */
   pausedAtMs: number;
   /** Its position right before the resume. */
@@ -95,21 +103,23 @@ type PauseInput = {
   resumedForMs: number;
 };
 
-/** The larger of how far the narration moved while paused and how far it is from an unbroken continuation. */
-export const pauseResult = ({ pausedAtMs, beforeResumeMs, afterResumeMs, resumedForMs }: PauseInput): TimingResult =>
-  resultOf(
-    TimingRow.Pause,
-    Math.max(Math.abs(beforeResumeMs - pausedAtMs), Math.abs(afterResumeMs - (pausedAtMs + resumedForMs))),
-  );
+/** How far the narration moved while paused, and how far it is from an unbroken continuation after the resume. */
+export const pauseDistancesMs = ({ pausedAtMs, beforeResumeMs, afterResumeMs, resumedForMs }: PauseInput) => ({
+  movedWhilePausedMs: Math.abs(beforeResumeMs - pausedAtMs),
+  offContinuationMs: Math.abs(afterResumeMs - (pausedAtMs + resumedForMs)),
+});
+
+/** The larger of the two distances of `pauseDistancesMs`. */
+export const pauseResult = (input: PauseInput): TimingResult => {
+  const { movedWhilePausedMs, offContinuationMs } = pauseDistancesMs(input);
+  return resultOf(TimingRow.Pause, Math.max(movedWhilePausedMs, offContinuationMs));
+};
 
 /** The largest gap after each seek, counting only records after the narration finished seeking. */
 export const seekResult = ({ seeks, narrationStartMs }: { seeks: TimingRecord[][]; narrationStartMs: number }) => {
   const gapsMs = seeks.flatMap((records) => {
-    const gapMs = largestGapMs(
-      records.filter(({ isSeeking }) => !isSeeking),
-      narrationStartMs,
-    );
-    return gapMs === undefined ? [] : [gapMs];
+    const seekGapMs = largestGapMs(settledRecords(records), narrationStartMs);
+    return seekGapMs === undefined ? [] : [seekGapMs];
   });
   const isEverySeekMeasured = seeks.length >= SEEK_COUNT && gapsMs.length === seeks.length;
   return resultOf(TimingRow.Seek, isEverySeekMeasured ? largestOf(gapsMs) : undefined);

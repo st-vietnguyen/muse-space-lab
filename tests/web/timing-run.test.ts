@@ -1,7 +1,8 @@
 import { describe, expect, test } from "vitest";
 
-import { TimingPhase, TimingRow, TimingVerdict } from "../../apps/web/src/enums/index.js";
+import { SoundEvent, TimingPhase, TimingRow, TimingVerdict } from "../../apps/web/src/enums/index.js";
 import type { TimingResult } from "../../apps/web/src/timing-check/measure.js";
+import type { RecordFrame, RecordReport } from "../../apps/web/src/timing-check/record.js";
 import {
   createTimingRun,
   type TimingAudio,
@@ -35,6 +36,12 @@ const SEEKS_AT = [16_500, 18_000, 19_500] as const; // 1 500 ms after the resume
 const CLOSED_AT = 21_000;
 const MAIN_RUN_ENDS_AT = 21_300; // silent at close and stays so for 300 ms
 
+/** The element's `readyState` values the record tells apart: it can play on from `HAVE_FUTURE_DATA`. */
+const HAVE_METADATA = 1;
+const HAVE_CURRENT_DATA = 2;
+const HAVE_FUTURE_DATA = 3;
+const HAVE_ENOUGH_DATA = 4;
+
 type SoundCall = { call: "play" | "pause" | "position" | "remove-src" | "load"; atMs: number; seconds?: number };
 
 /** A simulated sound element as the run gets it, with every call the run made on it and the address it loads. */
@@ -44,6 +51,8 @@ type TestAudio = TimingAudio & {
   calls: SoundCall[];
   /** Whether the element is seeking; the test sets it, the simulated element has none. */
   seeking: boolean;
+  /** How much of the file the element holds (`HTMLMediaElement.readyState`); the test sets it. */
+  readyState: number;
   /** Fires an event the simulated element does not know (`canplay`, `error`). */
   fire(type: string): void;
 };
@@ -72,6 +81,7 @@ function createTestAudio(url: string, now: () => number): TestAudio {
       return sound.ended;
     },
     seeking: false,
+    readyState: HAVE_ENOUGH_DATA,
     play() {
       note("play");
       return sound.play();
@@ -100,8 +110,11 @@ function createTestAudio(url: string, now: () => number): TestAudio {
   };
 }
 
-/** A run on simulated frames and time; every state it reports is kept with the time it was reported at. */
-function setup() {
+/**
+ * A run on simulated frames and time; every state it reports is kept with the time it was reported at. The sound
+ * elements are `createTestAudio`'s unless a test gives another maker.
+ */
+function setup(createElement: (url: string, now: () => number) => TestAudio = createTestAudio) {
   let nowMs = 0;
   const now = () => nowMs;
   let frame: { request: number; callback: () => void } | undefined;
@@ -110,7 +123,7 @@ function setup() {
   const states: (TimingState & { atMs: number })[] = [];
   const browser: TimingRunBrowser = {
     createAudio: (url) => {
-      const element = createTestAudio(url, now);
+      const element = createElement(url, now);
       elements.push(element);
       return element;
     },
@@ -626,5 +639,347 @@ describe("createTimingRun, dispose", () => {
     expect(timing.elements).toEqual([]);
     expect(timing.states).toEqual([]);
     expect(timing.isFrameRequested()).toBe(false);
+  });
+});
+
+// Spec 005 FR-031, plan "The timing check's record": what the run collects for the record and when it reaches the
+// state. The record's shapes are those of tests/web/timing-record.test.ts; here frames and reports are compared as
+// whole numbers, [time, story time, element position, seeking] and [time, event, element position, story time before,
+// story time after], times as `now()` gives them.
+describe("createTimingRun, the record", () => {
+  /** The frames the narration's position stands still at: the start's command and the 140 ms after it. */
+  const HELD_FRAMES_AT = Array.from({ length: 15 }, (_, index) => NARRATION_STARTS_AT + index * FRAME_MS);
+
+  /** The record in the latest state; fails when there is none. */
+  const recordOf = (timing: ReturnType<typeof setup>) => {
+    const record = timing.states.at(-1)?.record;
+    if (!record) throw new Error("no record in the state");
+    return record;
+  };
+
+  /** A part of the record the run reached; fails when it is not there. */
+  const reached = <Part>(part: Part | undefined): Part => {
+    if (part === undefined) throw new Error("a part of the record is missing");
+    return part;
+  };
+
+  const framesOf = (frames: RecordFrame[]) =>
+    frames.map(({ atMs, storyMs, narrationMs, isSeeking }) => [
+      atMs,
+      Math.round(storyMs),
+      Math.round(narrationMs),
+      isSeeking,
+    ]);
+
+  const reportsOf = (reports: RecordReport[]) =>
+    reports.map(({ atMs, event, narrationMs, storyBeforeMs, storyAfterMs }) => [
+      atMs,
+      event,
+      Math.round(narrationMs),
+      Math.round(storyBeforeMs),
+      Math.round(storyAfterMs),
+    ]);
+
+  /**
+   * The main run with a narration whose position stands still for 140 ms after its start (it moves back after every
+   * frame by the frame's 10 ms) and that then reports `playing` at 0. One report comes in the lead-in, before the start,
+   * and two in the start's first second.
+   */
+  async function lateStart() {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+    await timing.advanceTo(500);
+    audio.fire(SoundEvent.Seeking);
+    for (const atMs of HELD_FRAMES_AT) {
+      await timing.advanceTo(atMs);
+      audio.sound.slip(FRAME_MS);
+    }
+    audio.fire(SoundEvent.Playing);
+    await timing.advanceTo(1_500);
+    audio.fire(SoundEvent.Pause);
+    audio.fire(SoundEvent.Seeking);
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+    return timing;
+  }
+
+  test("should hold the start's reports in the order fired, with the clock before and after the control passed each on", async () => {
+    const start = reached(recordOf(await lateStart()).start);
+
+    expect([start.commandAtMs, start.baseMs]).toEqual([NARRATION_STARTS_AT, 0]);
+    expect(reportsOf(start.reports)).toEqual([
+      [1_140, SoundEvent.Playing, 0, S + 140, S],
+      [1_500, SoundEvent.Pause, 360, S + 360, S + 360],
+      [1_500, SoundEvent.Seeking, 360, S + 360, S + 360],
+    ]);
+  });
+
+  test("should show in the start's frames a narration that stands still while the clock runs, in the start row's frames", async () => {
+    const timing = await lateStart();
+    const start = reached(recordOf(timing).start);
+
+    expect(framesOf(start.frames.slice(0, 16))).toEqual([
+      [1_000, S, 0, false],
+      ...HELD_FRAMES_AT.slice(1).map((atMs) => [atMs, S + atMs - NARRATION_STARTS_AT, 10, false]),
+      [1_150, S + 10, 10, false],
+    ]);
+    // Every frame of the narration's first second, 1 000 to 2 000 ms, as the start row counts them.
+    expect(start.frames).toHaveLength(101);
+    expect(timing.results()[TimingRow.Start]).toEqual(rowOf(TimingRow.Start, 130, TimingVerdict.Fail));
+  });
+
+  test("should mark the frames read while the element was seeking in their seek's frames", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(SEEKS_AT[0]);
+    audio.seeking = true;
+    await timing.advanceTo(SEEKS_AT[0] + 30);
+    audio.seeking = false;
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    const [firstSeek] = recordOf(timing).seeks;
+    expect(
+      reached(firstSeek)
+        .frames.slice(0, 4)
+        .map(({ atMs, isSeeking }) => [atMs, isSeeking]),
+    ).toEqual([
+      [16_510, true],
+      [16_520, true],
+      [16_530, true],
+      [16_540, false],
+    ]);
+  });
+
+  test("should give each seek its own command time, its target as base, and the reports of its own 1 500 ms only", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(17_500);
+    audio.fire(SoundEvent.Seeking);
+    await timing.advanceTo(18_500);
+    audio.fire(SoundEvent.Seeking);
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    const { seeks } = recordOf(timing);
+    expect(seeks.map(({ commandAtMs, baseMs }) => [commandAtMs, baseMs])).toEqual([
+      [SEEKS_AT[0], 20_020],
+      [SEEKS_AT[1], 41_000],
+      [SEEKS_AT[2], 7_500],
+    ]);
+    expect(seeks.map(({ reports }) => reports.map(({ atMs }) => atMs))).toEqual([[17_500], [18_500], []]);
+    expect(seeks.map(({ frames }) => [frames[0]?.atMs, frames.length])).toEqual([
+      [16_510, 150],
+      [18_010, 150],
+      [19_510, 150],
+    ]);
+  });
+
+  test("should say whether the element could play on at each command: yes from HAVE_FUTURE_DATA, no below", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    audio.readyState = HAVE_CURRENT_DATA;
+    await timing.advanceTo(NARRATION_STARTS_AT);
+    audio.readyState = HAVE_ENOUGH_DATA;
+    await timing.advanceTo(SEEKS_AT[0] - FRAME_MS);
+    audio.readyState = HAVE_FUTURE_DATA;
+    await timing.advanceTo(SEEKS_AT[0]);
+    audio.readyState = HAVE_CURRENT_DATA;
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    const { start, resume, seeks } = recordOf(timing);
+    expect([start, resume, ...seeks].map((moment) => reached(moment).hasEnoughData)).toEqual([
+      false,
+      true,
+      true,
+      false,
+      false,
+    ]);
+  });
+
+  test("should hold the paused time's reports between the run's pause and its play, and the resume from the play on", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(11_500);
+    audio.fire(SoundEvent.Seeking); // in step, before the pause
+    await timing.advanceTo(PAUSED_AT);
+    audio.fire(SoundEvent.Pause);
+    await timing.advanceTo(13_000);
+    audio.fire(SoundEvent.Seeking);
+    await timing.advanceTo(RESUMED_AT);
+    audio.fire(SoundEvent.Play);
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    const { paused, resume } = recordOf(timing);
+    const { reports, ...pausedAt } = reached(paused);
+    expect(pausedAt).toEqual({ commandAtMs: PAUSED_AT, pausedAtMs: 11_000, beforeResumeMs: 11_000 });
+    expect(reportsOf(reports)).toEqual([
+      [PAUSED_AT, SoundEvent.Pause, 11_000, 16_000, 16_000],
+      [13_000, SoundEvent.Seeking, 11_000, 16_000, 16_000],
+    ]);
+    const { commandAtMs, baseMs, frames, pause, isPositionSet } = reached(resume);
+    expect({ commandAtMs, baseMs, pause, isPositionSet }).toEqual({
+      commandAtMs: RESUMED_AT,
+      baseMs: 11_000,
+      pause: { pausedAtMs: 11_000, beforeResumeMs: 11_000, afterResumeMs: 12_500, resumedForMs: 1_500 },
+      isPositionSet: false,
+    });
+    expect(reportsOf(reached(resume).reports)).toEqual([[RESUMED_AT, SoundEvent.Play, 11_000, 16_000, 16_000]]);
+    expect([framesOf(frames.slice(0, 1)), frames.length]).toEqual([[[15_010, 16_010, 11_010, false]], 150]);
+  });
+
+  /**
+   * A sound element whose position write acts as a browser's does; this describe's own. The write makes it seek and
+   * hold no more than the file's metadata at once, and both are over by the next frame: only a read in the same frame,
+   * after the write, sees them.
+   */
+  function createSeekingTestAudio(url: string, now: () => number): TestAudio {
+    const audio = createTestAudio(url, now);
+    const position = Object.getOwnPropertyDescriptor(audio, "currentTime");
+    let positionWrittenAtMs: number | undefined;
+    const isPositionJustWritten = () => positionWrittenAtMs === now();
+    return Object.defineProperties(audio, {
+      currentTime: {
+        get: position?.get,
+        set(seconds: number) {
+          positionWrittenAtMs = now();
+          position?.set?.call(audio, seconds);
+        },
+      },
+      seeking: { get: isPositionJustWritten },
+      readyState: { get: () => (isPositionJustWritten() ? HAVE_METADATA : HAVE_ENOUGH_DATA) },
+    });
+  }
+
+  test("should read whether the element could play on before the control writes its position: yes at each seek and at a resume that sets it", async () => {
+    const timing = setup(createSeekingTestAudio);
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(13_000);
+    audio.sound.slip(60); // more than 50 ms off the clock at the resume, so the control writes the position there
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(audio.calls.filter(({ call }) => call === "position").map(({ atMs }) => atMs)).toEqual([
+      RESUMED_AT,
+      ...SEEKS_AT,
+    ]);
+    const { start, resume, seeks } = recordOf(timing);
+    expect([start, resume, ...seeks].map((moment) => reached(moment).hasEnoughData)).toEqual([
+      true,
+      true,
+      true,
+      true,
+      true,
+    ]);
+  });
+
+  test.each([
+    [60, true],
+    [40, false],
+  ])(
+    "should say for an element %s ms off the clock at the resume whether the position was set: %s",
+    async (offMs, isPositionSet) => {
+      const timing = setup(createSeekingTestAudio);
+      timing.start();
+
+      await timing.advanceTo(13_000);
+      timing.element(0).sound.slip(offMs); // the element moves back while paused
+      await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+      const isPositionWritten = timing
+        .element(0)
+        .calls.some(({ call, atMs }) => call === "position" && atMs === RESUMED_AT);
+      expect(isPositionWritten).toBe(isPositionSet);
+      expect(reached(recordOf(timing).resume).isPositionSet).toBe(isPositionSet);
+    },
+  );
+
+  test("should put the record into the state with the result that ends the main run, without an extra state", async () => {
+    const timing = setup();
+
+    await timing.runMainSteps();
+    timing.run.skipStall();
+
+    expect(timing.states.map(({ record }) => record !== undefined)).toEqual([
+      false, // loading
+      false, // running
+      false, // start
+      false, // in step
+      false, // pause
+      false, // seek
+      true, // close
+      true, // stall offered
+      true, // stall skipped
+      true, // done
+    ]);
+    expect(timing.states[6]?.results[TimingRow.Close]).toEqual(rowOf(TimingRow.Close, 0, TimingVerdict.Pass));
+  });
+
+  test("should listen to each of the element's seven events twice during the run, next to the control's own listeners", async () => {
+    const timing = setup();
+    timing.start();
+    await timing.advanceTo(5_000);
+    const typesDuringRun = timing.element(0).sound.listenerTypes();
+
+    // The record's two for every event, and the control's one for the four reports it passes to the clock.
+    expect(
+      Object.fromEntries(
+        Object.values(SoundEvent).map((event) => [event, typesDuringRun.filter((type) => type === event).length]),
+      ),
+    ).toEqual({
+      [SoundEvent.Play]: 2,
+      [SoundEvent.Playing]: 3,
+      [SoundEvent.Pause]: 2,
+      [SoundEvent.Waiting]: 3,
+      [SoundEvent.Seeking]: 2,
+      [SoundEvent.Seeked]: 3,
+      [SoundEvent.TimeUpdate]: 3,
+    });
+  });
+
+  test("should read the clock for a report without the control, so a report makes no call on the element", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(1_500);
+    audio.sound.pause(); // the element stops by itself while the clock wants the narration; the control plays it at the next read
+    const callCount = audio.calls.length;
+    audio.fire(SoundEvent.Pause);
+    const callsOfReport = audio.calls.slice(callCount);
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(callsOfReport).toEqual([]);
+    expect(reached(recordOf(timing).start).reports.map(({ atMs, event }) => [atMs, event])).toEqual([
+      [1_500, SoundEvent.Pause],
+    ]);
+  });
+
+  test("should file no report of the lead-in, the 10 s in step or the close under a moment, and give the start only its first second's", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(500);
+    audio.fire(SoundEvent.Seeking); // the lead-in, before the narration starts
+    await timing.advanceTo(1_500);
+    audio.fire(SoundEvent.Pause); // the start's first second
+    await timing.advanceTo(5_000);
+    audio.fire(SoundEvent.Waiting); // the 10 s in step
+    await timing.advanceTo(CLOSED_AT + 100);
+    audio.fire(SoundEvent.Playing); // after close
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    const { start, paused, resume, seeks } = recordOf(timing);
+    expect(
+      [start, paused, resume, ...seeks].map((part) => reached(part).reports.map(({ atMs, event }) => [atMs, event])),
+    ).toEqual([[[1_500, SoundEvent.Pause]], [], [], [], [], []]);
   });
 });

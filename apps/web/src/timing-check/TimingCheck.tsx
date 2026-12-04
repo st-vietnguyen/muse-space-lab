@@ -2,6 +2,8 @@ import { useTranslation } from "react-i18next";
 
 import { TimingPhase, TimingRow } from "../enums/index.js";
 import { timingReportText, timingResultTexts, timingRowTexts } from "./measure.js";
+import { runRecordLines } from "./record.js";
+import { TimingReport } from "./TimingReport.js";
 import { useTimingCheck } from "./useTimingCheck.js";
 
 /** A control the run offers in a phase: the key of its name, and what it does. */
@@ -27,10 +29,10 @@ const ROWS = Object.values(TimingRow);
 
 // Spec 005 FR-023 to FR-026: the timing check's page. It shows the instructions, the control the run needs next, a
 // table of the measurements with their limits and verdicts, the browser's description, and once the main run has
-// ended, everything as one text to copy.
+// ended, everything as one text to copy, which ends with the run's record (FR-031).
 export const TimingCheck = () => {
   const { t } = useTranslation();
-  const { phase, results, start, continueAfterRefusal, measureStall, skipStall, endStall } = useTimingCheck();
+  const { phase, results, record, start, continueAfterRefusal, measureStall, skipStall, endStall } = useTimingCheck();
   const browser = navigator.userAgent;
   const actions: Record<TimingPhase, Action[]> = {
     [TimingPhase.Ready]: [{ key: "timingCheck.start", onClick: start }],
@@ -46,7 +48,6 @@ export const TimingCheck = () => {
     [TimingPhase.Failed]: [],
     [TimingPhase.RunFailed]: [],
   };
-  const hasMainRunEnded = results[TimingRow.Close] !== undefined;
   const measured = ROWS.flatMap((row) => results[row] ?? []);
 
   return (
@@ -90,11 +91,8 @@ export const TimingCheck = () => {
           })}
         </tbody>
       </table>
-      {hasMainRunEnded && (
-        <label className="timing-report">
-          {t("timingCheck.report")}
-          <textarea readOnly rows={9} value={timingReportText({ browser, results: measured })} />
-        </label>
+      {record !== undefined && (
+        <TimingReport text={[timingReportText({ browser, results: measured }), ...runRecordLines(record)].join("\n")} />
       )}
     </main>
   );

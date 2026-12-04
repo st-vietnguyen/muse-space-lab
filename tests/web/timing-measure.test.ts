@@ -5,6 +5,7 @@ import {
   closeResult,
   inStepResult,
   largestGapMs,
+  pauseDistancesMs,
   pauseResult,
   seekResult,
   stallResult,
@@ -200,6 +201,21 @@ describe("pauseResult", () => {
 
   test("should measure the continuation over the time that really passed since resume", () => {
     expect(pauseOf(0, 0, 1516)).toEqual(pauseRowOf(0, TimingVerdict.Pass));
+  });
+});
+
+// Spec 005 FR-031: the record's resume shows the two values the pause row is the larger of, from one helper.
+describe("pauseDistancesMs", () => {
+  test("should give a narration that moved 45 ms while paused and is 20 ms ahead of its continuation 45 and 20", () => {
+    expect(
+      pauseDistancesMs({ pausedAtMs: 6_300, beforeResumeMs: 6_345, afterResumeMs: 7_820, resumedForMs: 1_500 }),
+    ).toEqual({ movedWhilePausedMs: 45, offContinuationMs: 20 });
+  });
+
+  test("should give a narration that moved 30 ms backwards while paused and is 90 ms behind its continuation 30 and 90", () => {
+    expect(
+      pauseDistancesMs({ pausedAtMs: 6_300, beforeResumeMs: 6_270, afterResumeMs: 7_726, resumedForMs: 1_516 }),
+    ).toEqual({ movedWhilePausedMs: 30, offContinuationMs: 90 });
   });
 });
 

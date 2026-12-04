@@ -192,6 +192,7 @@ input:focus,
 }
 
 .timing-report textarea {
+  box-sizing: border-box;
   width: 100%;
   font-family: ui-monospace, monospace;
 }

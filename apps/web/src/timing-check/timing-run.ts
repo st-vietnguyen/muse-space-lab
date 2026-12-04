@@ -5,36 +5,43 @@ import {
   type NarrationElement,
   NarrationReportType,
   type Reading,
+  type StoryClock,
   type StoryPlayback,
 } from "@musespace/story-runtime";
 
-import { TimingPhase, TimingRow } from "../enums/index.js";
+import { SoundEvent, TimingPhase, TimingRow } from "../enums/index.js";
 import {
   type CloseCheck,
   closeResult,
   inStepResult,
+  type PauseInput,
   pauseResult,
   seekResult,
   stallResult,
   type StallWait,
   startResult,
-  type TimingRecord,
   type TimingResult,
 } from "./measure.js";
 import type { NarratedSample } from "./narrated-sample.js";
+import type { RecordFrame, RecordMoment, RecordReport, RunRecord } from "./record.js";
 
 // Spec 005 FR-023 to FR-025, plan "The timing check's run": the run drives the clock and the narration control the
 // player uses, and reads every step from one frame loop that compares the time with the step's planned time; nothing
 // is scheduled with a timer (CLAUDE.md §3 rule 8). Each frame records one clock reading and the sound element's
 // position; `measure.ts` turns the records into rows. What the run needs from the browser comes in as one parameter,
-// so that the tests drive the frames and the time themselves.
+// so that the tests drive the frames and the time themselves. The run also collects the record of FR-031 from the same
+// frames and the element's own reports, and puts it into the state with the result that ends the main run.
 
 export type TimingResults = Partial<Record<TimingRow, TimingResult>>;
-export type TimingState = { phase: TimingPhase; results: TimingResults };
+export type TimingState = { phase: TimingPhase; results: TimingResults; record?: RunRecord };
 
-/** A sound element of the run: what the narration control uses, whether it seeks, and how its file is given up. */
+/**
+ * A sound element of the run: what the narration control uses, whether it seeks, how much of its file it holds, and
+ * how its file is given up.
+ */
 export type TimingAudio = NarrationElement & {
   readonly seeking: boolean;
+  readonly readyState: number;
   removeAttribute(name: string): void;
   load(): void;
 };
@@ -80,6 +87,19 @@ type Steps = [Step, ...Step[]];
 /** The narration in use: its element, the control that keeps it on the clock, and how the run lets it go. */
 type Narration = { audio: TimingAudio; playback: StoryPlayback; release: () => void };
 
+type Listener = [string, () => void];
+/** The run's listeners on a narration's element: those added before the narration control, and those after it. */
+type NarrationListeners = { before: Listener[]; after: Listener[] };
+
+/** The record's reports: where they go now (`undefined`: nowhere), and its listeners on the element. */
+type ReportLog = {
+  collectInto: (reports: RecordReport[] | undefined) => void;
+  listenersOf: (audio: TimingAudio, clock: StoryClock) => NarrationListeners;
+};
+
+/** The resume's moment from its command on, before its 1 500 ms have passed. */
+type Resumed = RecordMoment & { isPositionSet: boolean };
+
 /** A wait of the stall step: the story time before it, and whether the narration has played again since. */
 type OpenWait = { waitingStoryMs: number; hasPlayedAgain: boolean };
 
@@ -99,7 +119,46 @@ const STALL_STEP_MS = 60_000;
 /** The query that makes the stall step's address one the browser has not loaded before. */
 const STALL_QUERY = "stall";
 
+/** `HTMLMediaElement.HAVE_FUTURE_DATA`: from this `readyState` on, the element can play on. */
+const HAVE_FUTURE_DATA = 3;
+
 const positionMsOf = (audio: TimingAudio): number => audio.currentTime * 1_000;
+const hasEnoughDataOf = (audio: TimingAudio): boolean => audio.readyState >= HAVE_FUTURE_DATA;
+
+// The record's reports (plan "The timing check's record"): for each event one listener added before the narration
+// control, which reads only the clock, and one added after it, which reads the element and the clock again. The
+// browser calls them in the order they were added, so the pair brackets the control's own. Both read the clock
+// through its own `read()`, never through the control's, which could write the position, play or pause.
+const createReportLog = (now: () => number): ReportLog => {
+  let collected: RecordReport[] | undefined;
+  return {
+    collectInto: (reports) => {
+      collected = reports;
+    },
+    listenersOf: (audio, clock) => {
+      const pairs = Object.values(SoundEvent).map((event): [Listener, Listener] => {
+        let storyBeforeMs = 0;
+        const readBefore = (): void => {
+          storyBeforeMs = clock.read().timeMs;
+        };
+        const readAfter = (): void => {
+          collected?.push({
+            atMs: now(),
+            event,
+            narrationMs: positionMsOf(audio),
+            storyBeforeMs,
+            storyAfterMs: clock.read().timeMs,
+          });
+        };
+        return [
+          [event, readBefore],
+          [event, readAfter],
+        ];
+      });
+      return { before: pairs.map(([before]) => before), after: pairs.map(([, after]) => after) };
+    },
+  };
+};
 
 export const createTimingRun = ({
   sample: { story, narrationStartMs, narrationUrl },
@@ -116,7 +175,8 @@ export const createTimingRun = ({
     state = { ...state, ...change };
     onChange(state);
   };
-  const keep = (result: TimingResult): void => update({ results: { ...state.results, [result.row]: result } });
+  const keep = (result: TimingResult, change: Partial<TimingState> = {}): void =>
+    update({ results: { ...state.results, [result.row]: result }, ...change });
 
   const runFrames = (handleFrame: (nowMs: number) => void): void => {
     const loop = (): void => {
@@ -143,12 +203,20 @@ export const createTimingRun = ({
   };
 
   // A narration on a clock of its own; `release` silences it, stops its listeners and gives its file up (FR-008).
-  const openNarration = (url: string, listeners: [string, () => void][]): Narration => {
+  const openNarration = (
+    url: string,
+    listenersOf: (audio: TimingAudio, clock: StoryClock) => NarrationListeners,
+  ): Narration => {
     const audio = browser.createAudio(url);
     const clock = createStoryClock(story, now);
+    const { before, after } = listenersOf(audio, clock);
+    const addListeners = (listeners: Listener[]): void =>
+      listeners.forEach(([type, listener]) => audio.addEventListener(type, listener));
+    addListeners(before);
     const playback = createStoryPlayback(story, clock, audio);
-    const allListeners: [string, () => void][] = [["error", handleError], ...listeners];
-    allListeners.forEach(([type, listener]) => audio.addEventListener(type, listener));
+    const listenersAfter: Listener[] = [["error", handleError], ...after];
+    addListeners(listenersAfter);
+    const allListeners = [...before, ...listenersAfter];
     const release = (): void => {
       allListeners.forEach(([type, listener]) => audio.removeEventListener(type, listener));
       playback.dispose();
@@ -159,53 +227,69 @@ export const createTimingRun = ({
     return narration;
   };
 
-  const mainSteps = ({ audio, playback, release }: Narration): Steps => {
-    const recordOf = (reading: Reading): TimingRecord => ({
+  const mainSteps = ({ audio, playback, release }: Narration, reportLog: ReportLog): Steps => {
+    const record: RunRecord = { narrationStartMs, seeks: [] };
+    const frameOf = (reading: Reading, nowMs: number): RecordFrame => ({
+      atMs: nowMs,
       storyMs: reading.timeMs,
       narrationMs: positionMsOf(audio),
       isSeeking: audio.seeking,
     });
+    /** A moment from its command at `nowMs`; its reports are collected from now on. */
+    const momentFrom = (nowMs: number, baseMs: number, hasEnoughData: boolean): RecordMoment => {
+      const moment: RecordMoment = { commandAtMs: nowMs, baseMs, hasEnoughData, frames: [], reports: [] };
+      reportLog.collectInto(moment.reports);
+      return moment;
+    };
 
     let isRefused = false;
-    let startRecords: TimingRecord[] = [];
+    let startFrames: RecordFrame[] = [];
     let narrationFromMs: number | undefined;
     const start: Step = {
       // After a refusal the clock stands where the control paused it, and "Continue" plays on from there.
       begin: () => {
         if (!isRefused) playback.seek(narrationStartMs - LEAD_IN_MS);
-        startRecords = [];
+        startFrames = [];
         narrationFromMs = undefined;
+        reportLog.collectInto(undefined);
         playback.play();
       },
       isDoneAt: (nowMs) => {
+        // Read before the control acts on this frame's reading, which may be the narration's start.
+        const hasEnoughData = hasEnoughDataOf(audio);
         const reading = playback.read();
         // The control pauses the clock when the browser refuses to start the narration (FR-010).
         if (reading.status === ClockStatus.Paused) {
           isRefused = true;
-          keep(startResult({ records: startRecords, narrationStartMs, isRefused }));
+          keep(startResult({ records: startFrames, narrationStartMs, isRefused }));
           stopFrames();
           update({ phase: TimingPhase.Refused });
           return false;
         }
         if (reading.narrationMs === undefined) return false;
-        narrationFromMs ??= nowMs;
-        startRecords.push(recordOf(reading));
+        if (narrationFromMs === undefined) {
+          narrationFromMs = nowMs;
+          record.start = momentFrom(nowMs, 0, hasEnoughData);
+          startFrames = record.start.frames;
+        }
+        startFrames.push(frameOf(reading, nowMs));
         if (nowMs - narrationFromMs < FIRST_SECOND_MS) return false;
-        keep(startResult({ records: startRecords, narrationStartMs, isRefused }));
+        keep(startResult({ records: startFrames, narrationStartMs, isRefused }));
         return true;
       },
     };
 
-    const inStepRecords: TimingRecord[] = [];
+    const inStepFrames: RecordFrame[] = [];
     let inStepFromMs = 0;
     const inStep: Step = {
       begin: (nowMs) => {
         inStepFromMs = nowMs;
+        reportLog.collectInto(undefined);
       },
       isDoneAt: (nowMs) => {
-        inStepRecords.push(recordOf(playback.read()));
+        inStepFrames.push(frameOf(playback.read(), nowMs));
         if (nowMs - inStepFromMs < IN_STEP_MS) return false;
-        keep(inStepResult({ records: inStepRecords, narrationStartMs }));
+        keep(inStepResult({ records: inStepFrames, narrationStartMs }));
         return true;
       },
     };
@@ -213,40 +297,48 @@ export const createTimingRun = ({
     let pausedFromMs = 0;
     let pausedAtMs = 0;
     let beforeResumeMs = 0;
-    let resumedFromMs: number | undefined;
+    const pausedReports: RecordReport[] = [];
+    let resumed: Resumed | undefined;
     const pause: Step = {
       begin: (nowMs) => {
         playback.pause();
         pausedAtMs = positionMsOf(audio);
         pausedFromMs = nowMs;
+        reportLog.collectInto(pausedReports);
       },
       isDoneAt: (nowMs) => {
-        playback.read();
-        if (resumedFromMs === undefined) {
+        const reading = playback.read();
+        if (resumed === undefined) {
           if (nowMs - pausedFromMs >= PAUSED_MS) {
             beforeResumeMs = positionMsOf(audio);
+            record.paused = { commandAtMs: pausedFromMs, pausedAtMs, beforeResumeMs, reports: pausedReports };
+            const moment = momentFrom(nowMs, pausedAtMs, hasEnoughDataOf(audio));
             playback.play();
-            resumedFromMs = nowMs;
+            // Writing the position makes the element seek at once.
+            resumed = { ...moment, isPositionSet: audio.seeking };
           }
           return false;
         }
-        const resumedForMs = nowMs - resumedFromMs;
+        resumed.frames.push(frameOf(reading, nowMs));
+        const resumedForMs = nowMs - resumed.commandAtMs;
         if (resumedForMs < RESUMED_MS) return false;
-        keep(pauseResult({ pausedAtMs, beforeResumeMs, afterResumeMs: positionMsOf(audio), resumedForMs }));
+        const input: PauseInput = { pausedAtMs, beforeResumeMs, afterResumeMs: positionMsOf(audio), resumedForMs };
+        record.resume = { ...resumed, pause: input };
+        keep(pauseResult(input));
         return true;
       },
     };
 
-    const seeks: TimingRecord[][] = [];
     const targetsMs = [...SEEK_TARGETS_MS];
-    let seekRecords: TimingRecord[] = [];
+    let seekFrames: RecordFrame[] = [];
     let seekFromMs = 0;
     // Seeks to the next target; false when every target is done.
     const seekNext = (nowMs: number): boolean => {
       const targetMs = targetsMs.shift();
       if (targetMs === undefined) return false;
-      seekRecords = [];
-      seeks.push(seekRecords);
+      const moment = momentFrom(nowMs, targetMs, hasEnoughDataOf(audio));
+      record.seeks.push(moment);
+      seekFrames = moment.frames;
       seekFromMs = nowMs;
       playback.seek(narrationStartMs + targetMs);
       return true;
@@ -254,9 +346,9 @@ export const createTimingRun = ({
     const seek: Step = {
       begin: seekNext,
       isDoneAt: (nowMs) => {
-        seekRecords.push(recordOf(playback.read()));
+        seekFrames.push(frameOf(playback.read(), nowMs));
         if (nowMs - seekFromMs < SEEK_STEP_MS || seekNext(nowMs)) return false;
-        keep(seekResult({ seeks, narrationStartMs }));
+        keep(seekResult({ seeks: record.seeks.map(({ frames }) => frames), narrationStartMs }));
         return true;
       },
     };
@@ -279,7 +371,8 @@ export const createTimingRun = ({
         checkSilence(nowMs);
         const result = closeResult({ positionAtCloseMs, checks });
         if (result.valueMs === undefined && nowMs - closedFromMs < CLOSE_LOOK_MS) return false;
-        keep(result);
+        // The record reaches the state once, with the result that ends the main run.
+        keep(result, { record });
         return true;
       },
     };
@@ -315,15 +408,19 @@ export const createTimingRun = ({
   return {
     start: () => {
       update({ phase: TimingPhase.Loading });
+      const reportLog = createReportLog(now);
       const handleCanPlay = (): void => {
         // The element fires `canplay` again after every seek; the run starts once.
         opened.audio.removeEventListener("canplay", handleCanPlay);
-        steps = mainSteps(opened);
+        steps = mainSteps(opened, reportLog);
         update({ phase: TimingPhase.Running });
         steps[0].begin(now());
         runFrames(handleMainFrame);
       };
-      const opened = openNarration(narrationUrl, [["canplay", handleCanPlay]]);
+      const opened = openNarration(narrationUrl, (audio, clock) => {
+        const { before, after } = reportLog.listenersOf(audio, clock);
+        return { before, after: [...after, ["canplay", handleCanPlay]] };
+      });
     },
     continueAfterRefusal: () => {
       update({ phase: TimingPhase.Running });
@@ -347,10 +444,13 @@ export const createTimingRun = ({
         hasPlayed = true;
         if (openWait) openWait.hasPlayedAgain = true;
       };
-      const { playback } = openNarration(url.href, [
-        [NarrationReportType.Waiting, handleWaiting],
-        [NarrationReportType.Playing, handlePlaying],
-      ]);
+      const { playback } = openNarration(url.href, () => ({
+        before: [],
+        after: [
+          [NarrationReportType.Waiting, handleWaiting],
+          [NarrationReportType.Playing, handlePlaying],
+        ],
+      }));
       update({ phase: TimingPhase.Stalling });
       // Played from the tester's click itself, so that a browser that wants a user action for sound accepts it.
       playback.seek(narrationStartMs);
