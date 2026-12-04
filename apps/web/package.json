@@ -13,7 +13,7 @@
     "@musespace/gallery-layout": "workspace:*",
     "@musespace/story-runtime": "workspace:*",
     "@musespace/story-schema": "workspace:*",
-    "i18next": "27.0.1",
+    "i18next": "27.1.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "react-i18next": "18.0.1",
