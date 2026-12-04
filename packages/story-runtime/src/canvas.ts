@@ -35,6 +35,10 @@ export const overlayOf = (effect: Effect, opacity: number): Overlay | null =>
     ? { assetId: effect.params.assetId, placement: effect.params.placement, opacity }
     : null;
 
+// GSAP's ticker keeps a timer alive for as long as the page lives; asleep, seeks still render at once.
+// It sleeps from the moment this module loads (GSAP wakes it when it loads in a page), and again after each use below.
+gsap.ticker.sleep();
+
 // Spec 004 FR-007–FR-012, FR-015, FR-016: what the picture shows at a story time (HLD §6.5).
 // One paused GSAP timeline over a plain object, seeked to the time; the frame depends only on the story and the time.
 export function createStoryCanvas(story: Story): StoryCanvas {
@@ -63,7 +67,6 @@ export function createStoryCanvas(story: Story): StoryCanvas {
     }
   });
 
-  // GSAP's ticker keeps a timer alive for as long as the page lives; asleep, seeks still render at once.
   gsap.ticker.sleep();
 
   return {

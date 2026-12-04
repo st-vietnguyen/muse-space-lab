@@ -9,7 +9,7 @@ Rules: CLAUDE.md §2 Implement. Take the first unchecked task in `tasks.md`, or 
 
 Two lanes, same three steps:
 
-- **Feature lane** (a roadmap feature in its worktree, led by the skill `run-features`): the agent `implementer` writes, the agent `reviewer` reviews, you check and commit. No owner stop; what CLAUDE.md §2.3 lists is handed over (`run-features` step 5). All commands use `git -C <worktree>` / `pnpm -C <worktree>`. Before each task, check the issue still has the label `ready` (`gh issue view N --json labels`); without it, stop work on the feature and tell the owner.
+- **Feature lane** (a roadmap feature or a bug in its worktree, led by the skill `run-features`; a bug's folder is `specs/bug-<N>-<name>/` and has no `plan.md`): the agent `implementer` writes, the agent `reviewer` reviews, you check and commit. No owner stop; what CLAUDE.md §2.3 lists is handed over (`run-features` step 5). All commands use `git -C <worktree>` / `pnpm -C <worktree>`. Before each task, check the issue still has the label `ready` (`gh issue view N --json labels`); without it, stop work on the feature and tell the owner.
 - **Process lane** (a process change, CLAUDE.md §2.2, or any work the owner drives by hand): you write, the owner reviews at each **Stop**; if the owner asks for changes, apply them and stop again at the same step. There is no spec folder: the proposal the owner approved stands in for `tasks.md`, and deviations go into the PR description instead of `notes.md`.
 
 A task with nothing to test (`config/docs`) and a fix from a review round start at step 2.
@@ -45,7 +45,7 @@ For security-sensitive logic (guards, validation, permissions) the tests cover w
 
 ## 2. Code
 
-The minimum code that makes the reviewed tests pass, written to the conventions in `.claude/rules/` (what the task writes is consistent with its neighbours and writes nothing twice). A different package, version, task order or scope is never decided here: feature lane, hand over; process lane, ask first. An implementation detail: update `plan.md`/`tasks.md` and record it in `notes.md`.
+The minimum code that makes the reviewed tests pass, written to the conventions in `.claude/rules/` (what the task writes is consistent with its neighbours and writes nothing twice). A different scope, or a technology HLD §11 does not list, is never decided here: feature lane, hand over; process lane, ask first, and also for another package, version, task order or split of tasks. Feature lane: another version (the newest `minimumReleaseAge` allows), task order or split of tasks is yours to decide, like an implementation detail: update `plan.md`/`tasks.md` in the same commit and record it in `notes.md`. A package the reviewed plan does not name stops the task until it is judged as `start-feature` step 6 says: one you may decide alone goes into `plan.md` and to the `reviewer` in mode `spec` before it is installed; any other, and any package for a bug, is handed over.
 
 - **Feature lane.**
   1. Continue the same `implementer` (phase `code`). It also writes a `config/docs` task.

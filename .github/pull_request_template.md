@@ -14,11 +14,10 @@
 
 > What proves it works beyond the unit tests: commands and their output, a failed CI run for "CI must fail" checks, manual checks. "Unit tests only" when that is all.
 
-#### Self-review
+#### Decided without the owner
 
-> Process lane: what the tasks' self-review (skill `self-review`) found, what was fixed, and what was not and why.
-> Feature lane: the "Review log" table from `notes.md` (breakpoint, round, findings per severity, agent tokens), and what was not fixed and why.
-> After each Claude review round on CI: how many real findings it still found (`[blocker]`/`[should-fix]`/confirmed `[question]`).
+> Feature lane only; otherwise delete this section. Each new package (name, version, publish date, the HLD §11 technology it belongs to), each other version, task order or split of tasks than the plan, each review finding rejected with the reason, each change to the check configuration. "None" when there is none.
+> No review results, "Review log" table or round counts in a PR description: that record is `notes.md`.
 
 #### Known limits
 

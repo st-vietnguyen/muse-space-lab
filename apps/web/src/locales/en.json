@@ -6,6 +6,16 @@
     "pageNotFound": "Page not found",
     "startStory": "Start Story"
   },
+  "gallery": {
+    "regionLabel": "3D gallery",
+    "loading": "Loading gallery…",
+    "cannotBeShown": "The 3D gallery cannot be shown",
+    "viewingWholeRoom": "Viewing the whole room",
+    "viewingArtwork": "Viewing {{title}}, artwork {{number}} of {{total}}",
+    "previousArtwork": "Previous artwork",
+    "nextArtwork": "Next artwork",
+    "wholeRoom": "Whole room"
+  },
   "player": {
     "loading": "Loading story…",
     "waiting": "Loading…",

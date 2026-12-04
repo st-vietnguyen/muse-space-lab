@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 1400" width="1000" height="1400">
+  <title>A small harbour at dawn, with a boat at its mooring and the sun rising over the water</title>
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#1f3a5f"/>
+      <stop offset="1" stop-color="#f2a541"/>
+    </linearGradient>
+  </defs>
+  <rect width="1000" height="820" fill="url(#sky)"/>
+  <circle cx="620" cy="800" r="110" fill="#ffd27a"/>
+  <rect y="800" width="1000" height="600" fill="#2b4c6f"/>
+  <rect x="380" y="860" width="480" height="10" fill="#ffd27a" opacity="0.7"/>
+  <rect x="440" y="920" width="360" height="8" fill="#ffd27a" opacity="0.5"/>
+  <rect x="0" y="760" width="300" height="60" fill="#3a3a3a"/>
+  <rect x="40" y="820" width="24" height="260" fill="#3a3a3a"/>
+  <rect x="220" y="820" width="24" height="260" fill="#3a3a3a"/>
+  <polygon points="300,1000 640,1000 600,1080 340,1080" fill="#8c3b2f"/>
+  <rect x="460" y="760" width="12" height="240" fill="#3a3a3a"/>
+  <polygon points="472,770 600,980 472,980" fill="#f4efe4"/>
+  <line x1="300" y1="1000" x2="64" y2="900" stroke="#3a3a3a" stroke-width="4"/>
+</svg>

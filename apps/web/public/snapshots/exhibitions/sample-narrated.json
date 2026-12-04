@@ -1,11 +1,14 @@
 {
   "snapshotVersion": 1,
   "exhibition": { "title": "Sample Exhibition with Narration", "lang": "en" },
+  "template": { "id": "minimal", "version": 1 },
   "artworks": [
     {
       "id": "the-chair-by-the-window",
       "title": "The Chair by the Window",
+      "slotId": "back-2",
       "image": { "url": "/snapshots/media/the-chair-by-the-window.svg", "width": 1600, "height": 1000 },
+      "galleryImage": { "url": "/snapshots/media/the-chair-by-the-window-gallery.svg", "width": 800, "height": 500 },
       "story": {
         "schemaVersion": 1,
         "narration": { "assetId": "reference-narration", "startAtMs": 5000, "durationMs": 55000 },
