@@ -136,7 +136,44 @@ The file is binary, so a review cannot read it. What can be checked: its size, t
 
 ## Timing check results
 
-(After T005: the owner's results per browser, and the decision.)
+**State on 2026-12-04: two of the four browsers measured, Safari misses three limits, the decision is open.** By FR-027 the work stops (no T009, no pull request) until the owner decides.
+
+Given by the owner in the lead's session on 2026-12-04, measured on the branch at `926105b` (after the merge of `main`), the app served from the dev container with `pnpm -C apps/web preview --host 0.0.0.0 --port 4174`. The texts are the page's "Results to copy", word for word.
+
+Chrome 156 on macOS: every measured row passes.
+
+```text
+Timing check results
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/156.0.0.0 Safari/537.36
+Start: 54.9 ms, limit 100 ms, pass
+In step: 10.4 ms, limit 100 ms, pass
+Pause: 4.4 ms, limit 50 ms, pass
+Seek: 45.5 ms, limit 100 ms, pass
+Close: 0 ms, limit 200 ms, pass
+```
+
+Safari 18.6 on macOS: start, pause and seek fail.
+
+```text
+Timing check results
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15
+Start: 141.3 ms, limit 100 ms, fail
+In step: 1.1 ms, limit 100 ms, pass
+Pause: 90.1 ms, limit 50 ms, fail
+Seek: 141.7 ms, limit 100 ms, fail
+Close: 0 ms, limit 200 ms, pass
+```
+
+What the two texts say and do not say:
+
+- **Safari did not refuse the start:** the start row has a value and no "refused", so the narration started by itself at `S`, against what the plan expected from Safari's documentation.
+- **Safari is in step while it plays undisturbed** (1.1 ms). The three failing rows are the moments after a start, a resume and a seek: there the story time and the narration are 90 to 142 ms apart, about 40 ms over the limits of AC-07 (100 ms after a seek, 50 ms after a pause).
+- **The cause in Safari is not known.** The pause row is the larger of two values (the narration moved while paused; or it is off an unbroken continuation 1 500 ms after the resume) and the text does not say which. Safari cannot run in the dev container, so every look at it is a measurement by the owner.
+- **No text has a stall row:** both were copied when the main run had ended, before "Measure a stall" or "Skip" (the page shows the text from then on). The stall row of FR-025 is not measured in any browser yet.
+- **Edge and Firefox are not measured yet.**
+- **Safari 18.6 may not be the latest Safari** FR-027 asks for; the owner says which version counts.
+
+**The owner's decision:** open.
 
 ## Deviations
 
