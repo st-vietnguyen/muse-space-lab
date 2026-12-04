@@ -44,9 +44,15 @@ matching() {
   printf '%s' "$found"
 }
 
-# CLAUDE.md §2.3: the control plane and the sources of truth in docs/. Matched ignoring case, as the guard does
-# (HOOK_FILE in .claude/hooks/rules.mjs); Lefthook also reads .toml and .json configs.
-PROTECTED='(^|/)\.claude/|(^|/)\.devcontainer(\.json$|/)|^\.github/|^docs/|(^|/)(CLAUDE(\.local)?\.md|\.?lefthook(-local)?\.(ya?ml|toml|jsonc?)|\.gitleaks[^/]*|\.mcp\.json|pnpm-workspace\.yaml|\.npmrc)$'
+# CLAUDE.md §2.3: the control plane and the sources of truth in docs/, matched ignoring case. The list is the one
+# pattern in .claude/hooks/protected-paths.txt, which the merge gate (.claude/skills/review-round/merge-gate.mjs)
+# reads too.
+PROTECTED_PATHS_FILE="$(dirname "${BASH_SOURCE[0]}")/../../hooks/protected-paths.txt"
+[ -r "$PROTECTED_PATHS_FILE" ] || fail "cannot read the list of protected paths: $PROTECTED_PATHS_FILE"
+PROTECTED=$(grep -v -e '^#' -e '^[[:space:]]*$' "$PROTECTED_PATHS_FILE") || fail "no pattern in $PROTECTED_PATHS_FILE"
+case $PROTECTED in
+  *$'\n'*) fail "more than one pattern in $PROTECTED_PATHS_FILE" ;;
+esac
 # Ways to skip, narrow or invert a test in Vitest and Playwright: test.skip, describe.only, it.todo, test.fixme,
 # test.fail, test.fails, skipIf, runIf, the options { skip | only | todo | fails: true }, and test["skip"].
 QUOTE="[\"'\`]"
@@ -58,7 +64,13 @@ SKIP_CALL='\bskip[[:space:]]*\('
 SWITCHED_OFF='@ts-(ignore|expect-error|nocheck)|eslint-disable|/\*[[:space:]]*eslint[[:space:]]|(v8|c8|istanbul) ignore'
 
 # 1. Can we look at all? The tools first: a grep without these patterns would find nothing and look clean.
-printf 'docs/x\n' | grep -aiqE -e "$PROTECTED" || fail "grep cannot match the protected paths"
+# One path per entry of the list (an entry is lost when anything stands before or after the pattern on its line), and
+# a path that must stay free (a pattern that matches everything). The merge gate tests the same paths
+# (parseProtectedPattern in merge-gate-rules.mjs).
+for path in .claude/x .devcontainer/x .github/x docs/x CLAUDE.md; do
+  printf '%s\n' "$path" | grep -aiqE -e "$PROTECTED" || fail "the pattern in $PROTECTED_PATHS_FILE does not match $path"
+done
+! printf 'apps/web/src/page.ts\n' | grep -aiqE -e "$PROTECTED" || fail "the pattern in $PROTECTED_PATHS_FILE matches every path"
 printf 'x.skip(\n' | grep -aqE -e "$SKIPS" || fail "grep cannot match the ways to skip a test"
 printf 'tests/a.ts: skip()\n' | grep -aE -e "$TEST_FILE" | grep -aqE -e "$SKIP_CALL" || fail "grep cannot match a call of skip()"
 printf '// @ts-ignore\n' | grep -aqE -e "$SWITCHED_OFF" || fail "grep cannot match the switched-off checks"
