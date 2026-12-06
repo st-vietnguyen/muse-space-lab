@@ -6,7 +6,7 @@ The first commit on branch `bug-59-page-behind-player-check` holds `spec.md`, th
 
 ## US1 — The check of the page behind the player can be trusted
 
-- [ ] **T001** `logic` The check waits for the room before its first reading.
+- [x] **T001** `logic` The check waits for the room before its first reading.
   Tests (`tests/e2e/story-player.spec.ts`, the reviewed test "should keep the page behind at its scroll position for the wheel and the scrolling keys while open, and scroll again after Close"; it is corrected, and the correction is the whole task: there is no source code to write):
   - Before "Start Story" the test waits until the room's status says the whole room is shown, with the helpers 006 has for it in `tests/e2e/gallery-support.ts` (`statusOf`, `WHOLE_ROOM`); nothing else of the test changes: the window, the check that the page can scroll by more than 300 px, every comparison of the scroll position (still `toBe`), the keys, the part after "Close".
   - The regression proof, a trial that is not committed (its steps and numbers go into the report and `notes.md`): with the room's loading held back so that it finishes after the test's first reading (for example one gallery image of the sample answered late), the test as it is on `main` fails every time with the scroll position 57 px (or the build server's 55 px) further down, and the corrected test passes every time. The corrected test then passes 200 of 200 repeats (`--repeat-each 200`).
