@@ -324,7 +324,7 @@ export const createTimingRun = ({
         if (resumedForMs < RESUMED_MS) return false;
         const input: PauseInput = { pausedAtMs, beforeResumeMs, afterResumeMs: positionMsOf(audio), resumedForMs };
         record.resume = { ...resumed, pause: input };
-        keep(pauseResult(input));
+        keep(pauseResult({ pausedAtMs, beforeResumeMs, records: resumed.frames, narrationStartMs }));
         return true;
       },
     };

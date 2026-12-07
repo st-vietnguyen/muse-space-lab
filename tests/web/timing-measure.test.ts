@@ -149,19 +149,24 @@ describe("inStepResult", () => {
   });
 });
 
+// FR-024 as changed on 2026-12-07: the pause row is the larger of how far the narration moved while paused and the
+// largest gap of the frames read in the 1 500 ms after the resume. Its input is { pausedAtMs, beforeResumeMs, records,
+// narrationStartMs }: the narration's position right after the pause and right before the resume, and the resumed
+// time's frames, every one of them counted.
 describe("pauseResult", () => {
   const PAUSED_AT_MS = 6_300;
 
-  /** A pause whose narration moved `movedMs` while paused and was `offMs` off its unbroken continuation after resume. */
-  const pauseOf = (movedMs: number, offMs: number, resumedForMs = 1500) =>
-    pauseResult({
-      pausedAtMs: PAUSED_AT_MS,
-      beforeResumeMs: PAUSED_AT_MS + movedMs,
-      afterResumeMs: PAUSED_AT_MS + resumedForMs + offMs,
-      resumedForMs,
-    });
+  /** A pause whose narration moved `movedMs` while paused, with the resumed time's frames given. */
+  const pauseWith = (movedMs: number, records: TimingRecord[]) =>
+    pauseResult({ pausedAtMs: PAUSED_AT_MS, beforeResumeMs: PAUSED_AT_MS + movedMs, records, narrationStartMs: S });
 
-  const pauseRowOf = (valueMs: number, verdict: TimingVerdict) =>
+  /** A pause whose narration moved `movedMs` while paused and whose resumed time's frames have the gaps given. */
+  const pauseOf = (movedMs: number, resumedGapsMs: number[]) => pauseWith(movedMs, recordsOf(resumedGapsMs));
+
+  /** Frames of a resumed time in step (gap 0). */
+  const IN_STEP = [0, 0, 0];
+
+  const pauseRowOf = (valueMs: number | undefined, verdict: TimingVerdict) =>
     resultOf({ row: TimingRow.Pause, valueMs, limitMs: 50, verdict });
 
   test.each([
@@ -170,11 +175,11 @@ describe("pauseResult", () => {
     [50.5, TimingVerdict.Fail],
     [51, TimingVerdict.Fail],
   ])("should give a narration that moved %s ms while paused the verdict %s", (movedMs, verdict) => {
-    expect(pauseOf(movedMs, 0)).toEqual(pauseRowOf(movedMs, verdict));
+    expect(pauseOf(movedMs, IN_STEP)).toEqual(pauseRowOf(movedMs, verdict));
   });
 
   test("should count a move backwards while paused", () => {
-    expect(pauseOf(-51, 0)).toEqual(pauseRowOf(51, TimingVerdict.Fail));
+    expect(pauseOf(-51, IN_STEP)).toEqual(pauseRowOf(51, TimingVerdict.Fail));
   });
 
   test.each([
@@ -182,29 +187,59 @@ describe("pauseResult", () => {
     [51, TimingVerdict.Fail],
     [-50, TimingVerdict.Pass],
     [-51, TimingVerdict.Fail],
-  ])("should measure a narration %s ms off its unbroken continuation 1 500 ms after resume as %s", (offMs, verdict) => {
-    expect(pauseOf(0, offMs)).toEqual(pauseRowOf(Math.abs(offMs), verdict));
+  ])("should measure a largest gap of %s ms after the resume (negative: story time behind) as %s", (gapMs, verdict) => {
+    expect(pauseOf(0, [20, gapMs, -20])).toEqual(pauseRowOf(Math.abs(gapMs), verdict));
   });
 
-  test("should take the larger of the two when the distance after resume is larger", () => {
-    expect(pauseOf(20, 45)).toEqual(pauseRowOf(45, TimingVerdict.Pass));
+  test("should count the first frame of the resumed time", () => {
+    expect(pauseOf(0, [51, 0, 0])).toEqual(pauseRowOf(51, TimingVerdict.Fail));
+  });
+
+  test("should fail a largest gap of 50.1 ms after the resume", () => {
+    expect(pauseOf(0, [20, 50.1, -20])).toEqual(pauseRowOf(50.1, TimingVerdict.Fail));
+  });
+
+  test("should take the larger of the two when the largest gap after resume is larger", () => {
+    expect(pauseOf(20, [10, 45, -10])).toEqual(pauseRowOf(45, TimingVerdict.Pass));
   });
 
   test("should take the larger of the two when the move while paused is larger", () => {
-    expect(pauseOf(45, 20)).toEqual(pauseRowOf(45, TimingVerdict.Pass));
+    expect(pauseOf(45, [10, 20, -10])).toEqual(pauseRowOf(45, TimingVerdict.Pass));
   });
 
-  // FR-024: the continuation starts from the paused position, not from where the narration stood at resume.
-  test("should measure the continuation from the position the narration was paused at", () => {
-    expect(pauseOf(30, -30)).toEqual(pauseRowOf(30, TimingVerdict.Pass));
+  // Safari 18.6, 2026-12-07: the narration did not move while paused and made sound again 73 ms after the resume, so
+  // 1 500 ms later it stood 73 ms behind an unbroken continuation; the clock followed it, 48 ms apart at most. Since
+  // 2026-12-07 the distance from an unbroken continuation is not part of the row.
+  test("should give Safari's resume, 73 ms behind an unbroken continuation with a largest gap of 48 ms, 48 and a pass", () => {
+    const resumed: TimingRecord[] = [
+      { storyMs: 11_300, narrationMs: 6_300, isSeeking: false },
+      { storyMs: 11_316, narrationMs: 6_300, isSeeking: false },
+      { storyMs: 11_332, narrationMs: 6_300, isSeeking: false },
+      { storyMs: 11_348, narrationMs: 6_300, isSeeking: false },
+      // The control brings the clock to the narration, which still stands at the paused position.
+      { storyMs: 11_300, narrationMs: 6_300, isSeeking: false },
+      // From 73 ms on the narration plays, and the clock with it.
+      { storyMs: 11_307, narrationMs: 6_307, isSeeking: false },
+      { storyMs: 12_727, narrationMs: 7_727, isSeeking: false },
+    ];
+
+    expect(pauseWith(0, resumed)).toEqual(pauseRowOf(48, TimingVerdict.Pass));
   });
 
-  test("should measure the continuation over the time that really passed since resume", () => {
-    expect(pauseOf(0, 0, 1516)).toEqual(pauseRowOf(0, TimingVerdict.Pass));
+  test("should count a frame of the resumed time read while the narration was seeking", () => {
+    expect(pauseWith(0, withSeekingRecordOff101())).toEqual(pauseRowOf(101, TimingVerdict.Fail));
   });
+
+  test.each([0, 51])(
+    "should give a resumed time without a frame not measured, for a narration that moved %s ms while paused",
+    (movedMs) => {
+      expect(pauseWith(movedMs, [])).toEqual(pauseRowOf(undefined, TimingVerdict.NotMeasured));
+    },
+  );
 });
 
-// Spec 005 FR-031: the record's resume shows the two values the pause row is the larger of, from one helper.
+// Spec 005 FR-031: the record's resume shows the two older values of the pause, "moved while paused" and "off an
+// unbroken continuation" (until 2026-12-07 the pause row was the larger of them), from one helper.
 describe("pauseDistancesMs", () => {
   test("should give a narration that moved 45 ms while paused and is 20 ms ahead of its continuation 45 and 20", () => {
     expect(

@@ -39,7 +39,7 @@ export type RecordMoment = {
 };
 
 export type ResumeMoment = RecordMoment & {
-  /** The pause row's input. */
+  /** The input of the pause's two older values, "moved while paused" and "off an unbroken continuation". */
   pause: PauseInput;
   /** Whether the control set the element's position before it played again. */
   isPositionSet: boolean;

@@ -239,7 +239,7 @@ The record showed the cause (`notes.md`, "Safari 18.6 with the record of T010"):
   Files: `packages/story-runtime/src/playback.ts`, `tests/story-runtime/playback.test.ts`, `tests/story-runtime/simulated-audio.ts` (only if the simulated element needs a way to stand still after a start or a seek), `tests/web/timing-run.test.ts`
   FR-032, FR-002, FR-004, FR-005, FR-011 · SC-001 · AC-07
 
-- [ ] **T012** `logic` The pause row measures picture and narration after the resume (FR-024 as changed on 2026-12-07; `plan.md`, "The timing check's run" and "The timing check's record").
+- [x] **T012** `logic` The pause row measures picture and narration after the resume (FR-024 as changed on 2026-12-07; `plan.md`, "The timing check's run" and "The timing check's record").
   Tests (`tests/web/timing-measure.test.ts`, `tests/web/timing-run.test.ts`, `tests/web/timing-record.test.ts`, `tests/e2e/timing-check.spec.ts`):
   - Pure: the row's value is the larger of "moved while paused" and the largest gap of the resumed time's frames: moved 45 ms and a largest gap of 20 ms give 45; moved 0 and 48 give 48, a pass; moved 0 and 50.1 give a fail; a move backwards while paused counts as its size.
   - Pure: the numbers of Safari's run (moved 0, 73 ms off an unbroken continuation, largest gap 48 ms) give 48 and a pass: the distance from an unbroken continuation is no longer part of the row.

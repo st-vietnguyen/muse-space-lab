@@ -354,6 +354,46 @@ describe("createTimingRun, main run", () => {
     expect(timing.results()[TimingRow.Seek]).toEqual(rowOf(TimingRow.Seek, 50, TimingVerdict.Pass));
   });
 
+  // T012 (FR-024 as changed on 2026-12-07), Safari's record: the narration makes sound again 73 ms after the resume. The
+  // pause row measures picture and narration in step after the resume, not the distance from an unbroken continuation.
+  test("should give a pause row of 50 ms for a narration that resumes 80 ms late and is followed by the clock", async () => {
+    const timing = setup();
+    timing.start();
+
+    await standStill(timing, RESUMED_AT, 8);
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(timing.results()[TimingRow.Pause]).toEqual(rowOf(TimingRow.Pause, 50, TimingVerdict.Pass));
+  });
+
+  // The control writes the position of a narration more than 50 ms off before it plays it again, so the resumed frames
+  // are in step and only the move while paused gives the row its value.
+  test("should give a pause row of 60 ms, a fail, for a narration that moved 60 ms while paused", async () => {
+    const timing = setup();
+    timing.start();
+    const { sound } = timing.element(0);
+
+    await timing.advanceTo(PAUSED_AT + 1_000);
+    sound.slip(60); // 60 ms back while paused, between the pause and the resume
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(timing.results()[TimingRow.Pause]).toEqual(rowOf(TimingRow.Pause, 60, TimingVerdict.Fail));
+  });
+
+  test("should count in the pause row a frame of the resume's last 10 ms, though the narration is in step again at its end", async () => {
+    const timing = setup();
+    timing.start();
+    const { sound } = timing.element(0);
+
+    await timing.advanceTo(RESUMED_AT + 1_480);
+    sound.slip(45); // 45 ms behind at the frame 1 490 ms after the resume, within the 50 ms the control leaves alone
+    await timing.advanceTo(RESUMED_AT + 1_490);
+    sound.slip(-45); // in step again at the resume's last frame, 1 500 ms after it
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(timing.results()[TimingRow.Pause]).toEqual(rowOf(TimingRow.Pause, 45, TimingVerdict.Pass));
+  });
+
   test("should start once when the element says again that it can play", async () => {
     const timing = setup();
 

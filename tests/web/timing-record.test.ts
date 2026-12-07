@@ -18,7 +18,8 @@ import {
 //   passed it on;
 // - a moment (start, resume, each seek) is { commandAtMs, baseMs, hasEnoughData, frames, reports }: when its command
 //   was given, the narration position the command asks for, and whether the element could play on at the command;
-// - the resume adds { pause, isPositionSet }: the pause row's input and whether the control set the position;
+// - the resume adds { pause, isPositionSet }: the input of the pause's two older values ("moved while paused", "off an
+//   unbroken continuation") and whether the control set the position;
 // - the paused time is { commandAtMs, pausedAtMs, beforeResumeMs, reports };
 // - the record is { narrationStartMs, start?, paused?, resume?, seeks }; a part the run never reached is absent.
 // Lines: per moment a head line and one indented line of entries in time order; one line for the paused time. Times
@@ -214,7 +215,7 @@ describe("runRecordLines, the pause", () => {
     isPositionSet,
   });
 
-  test("should give the resume the two values of the pause row and say that the position was set", () => {
+  test("should give the resume the pause's two older values, moved while paused and off an unbroken continuation, and say that the position was set", () => {
     expect(runRecordLines(recordWith({ resume: resumeWith(true) }))).toEqual([
       "resume: largest gap 10 ms at 10 ms, enough of the file yes, moved while paused 30 ms, off an unbroken continuation 90 ms, position set yes",
       "  5 play 0/5>5; 10 0/10",
@@ -224,6 +225,22 @@ describe("runRecordLines, the pause", () => {
   test("should say that the position was not set at the resume", () => {
     expect(runRecordLines(recordWith({ resume: resumeWith(false) }))[0]).toBe(
       "resume: largest gap 10 ms at 10 ms, enough of the file yes, moved while paused 30 ms, off an unbroken continuation 90 ms, position set no",
+    );
+  });
+
+  // FR-031 since 2026-12-07: the resume's largest gap is the pause row's second value, so it counts every frame of the
+  // resumed time, also one read while the element was seeking (a seek's head leaves those out).
+  test("should count a frame read while the element was seeking in the resume's largest gap", () => {
+    const resume = {
+      ...resumeWith(true),
+      frames: [
+        { atMs: 15_010, storyMs: 16_010, narrationMs: 11_000, isSeeking: false },
+        { atMs: 15_020, storyMs: 16_080, narrationMs: 11_000, isSeeking: true },
+      ],
+    };
+
+    expect(runRecordLines(recordWith({ resume }))[0]).toBe(
+      "resume: largest gap 80 ms at 20 ms, enough of the file yes, moved while paused 30 ms, off an unbroken continuation 90 ms, position set yes",
     );
   });
 

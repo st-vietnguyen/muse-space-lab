@@ -103,16 +103,34 @@ export type PauseInput = {
   resumedForMs: number;
 };
 
-/** How far the narration moved while paused, and how far it is from an unbroken continuation after the resume. */
+/** The narration's positions right after the pause and right before the resume. */
+type PausedPositions = Pick<PauseInput, "pausedAtMs" | "beforeResumeMs">;
+
+const movedWhilePausedMsOf = ({ pausedAtMs, beforeResumeMs }: PausedPositions): number =>
+  Math.abs(beforeResumeMs - pausedAtMs);
+
+/**
+ * The record's two values of the pause: how far the narration moved while paused, and how far it is from an unbroken
+ * continuation after the resume (until 2026-12-07 the pause row was the larger of them).
+ */
 export const pauseDistancesMs = ({ pausedAtMs, beforeResumeMs, afterResumeMs, resumedForMs }: PauseInput) => ({
-  movedWhilePausedMs: Math.abs(beforeResumeMs - pausedAtMs),
+  movedWhilePausedMs: movedWhilePausedMsOf({ pausedAtMs, beforeResumeMs }),
   offContinuationMs: Math.abs(afterResumeMs - (pausedAtMs + resumedForMs)),
 });
 
-/** The larger of the two distances of `pauseDistancesMs`. */
-export const pauseResult = (input: PauseInput): TimingResult => {
-  const { movedWhilePausedMs, offContinuationMs } = pauseDistancesMs(input);
-  return resultOf(TimingRow.Pause, Math.max(movedWhilePausedMs, offContinuationMs));
+/** The pause row's input: the paused positions and the frames read in the 1 500 ms after the resume. */
+type PauseRowInput = PausedPositions & GapInput;
+
+/**
+ * The larger of how far the narration moved while paused and the largest gap of the frames after the resume, every
+ * frame counted (FR-024 since 2026-12-07); without a frame after the resume, not measured.
+ */
+export const pauseResult = ({ records, narrationStartMs, ...positions }: PauseRowInput): TimingResult => {
+  const resumedGapMs = largestGapMs(records, narrationStartMs);
+  return resultOf(
+    TimingRow.Pause,
+    resumedGapMs === undefined ? undefined : Math.max(movedWhilePausedMsOf(positions), resumedGapMs),
+  );
 };
 
 /** The largest gap after each seek, counting only records after the narration finished seeking. */
