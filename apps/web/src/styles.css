@@ -47,6 +47,7 @@ html:has(dialog[open]) {
 }
 
 .story-player {
+  --player-background: #000;
   position: fixed;
   inset: 0;
   width: 100%;
@@ -57,14 +58,16 @@ html:has(dialog[open]) {
   padding: 0;
   border: 0;
   overflow: hidden;
-  background: #000;
+  background: var(--player-background);
   color: #eee;
 }
 
+/* Opaque, so a layer fading in covers the picture underneath evenly, also where it draws nothing (005 FR-020). */
 .story-stage {
   position: absolute;
   inset: 0;
   overflow: hidden;
+  background: var(--player-background);
 }
 
 .story-clip {
@@ -88,30 +91,63 @@ html:has(dialog[open]) {
   opacity: 0;
 }
 
+/* The status and the alert lie over the whole stage; the status is always there, often empty, so neither takes the
+   pointer from the picture under it. */
 .story-player > p[role] {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   margin: 0;
+  pointer-events: none;
+}
+
+/* The caption, the controls and the transcript, stacked from the window's bottom: the transcript's lower edge follows
+   the caption's upper edge however many lines the caption has, so the transcript never covers the caption or the
+   controls (spec 005 FR-017). Only what the overlay holds takes the pointer; the stage behind keeps the rest. */
+.story-overlay {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  row-gap: 0.5rem;
+  pointer-events: none;
+}
+
+.story-overlay > * {
+  pointer-events: auto;
 }
 
 .story-caption {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 4.5rem;
   margin: 0;
   padding: 0.5rem 1rem;
   text-align: center;
   background: rgb(0 0 0 / 0.6);
 }
 
+/* Over the left part of the stage, from the top down to the caption at most; a longer text scrolls inside it. It comes
+   after the controls in the page, for the Tab order, and before them on the screen. Opaque enough that light text stays
+   readable over a white picture. No `display` here: the attribute `hidden` hides it. */
+.story-transcript {
+  order: -1;
+  flex: 0 1 auto;
+  min-height: 0;
+  box-sizing: border-box;
+  width: min(28rem, 100% - 2rem);
+  margin: 1rem 1rem auto;
+  padding: 1rem;
+  overflow-y: auto;
+  background: rgb(0 0 0 / 0.85);
+  color: #eee;
+}
+
+.story-transcript-text {
+  margin: 0;
+  white-space: pre-wrap;
+}
+
 .story-controls {
-  position: absolute;
-  left: 0;
-  right: 0;
-  bottom: 0;
   display: flex;
   gap: 1rem;
   align-items: center;
@@ -122,9 +158,44 @@ html:has(dialog[open]) {
   flex: 1;
 }
 
+/* The progress bar takes the row's free width; the volume slider keeps a width of its own. */
+.story-controls input.story-volume {
+  flex: 0 0 8rem;
+}
+
 button:focus,
 input:focus,
+.story-transcript:focus,
 .gallery:focus {
   outline: 3px solid #ffd54a;
   outline-offset: 2px;
+}
+
+/* The timing check (spec 005 FR-023 to FR-026). */
+.timing-actions {
+  display: flex;
+  gap: 1rem;
+  min-height: 2.5rem;
+}
+
+.timing-check table {
+  margin: 1.5rem 0;
+  border-collapse: collapse;
+}
+
+.timing-check th,
+.timing-check td {
+  padding: 0.25rem 1rem 0.25rem 0;
+  text-align: left;
+}
+
+.timing-report {
+  display: grid;
+  gap: 0.5rem;
+}
+
+.timing-report textarea {
+  box-sizing: border-box;
+  width: 100%;
+  font-family: ui-monospace, monospace;
 }

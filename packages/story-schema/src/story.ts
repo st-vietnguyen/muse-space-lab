@@ -100,18 +100,29 @@ function crossFieldErrors(story: Story): RawError[] {
   return errors;
 }
 
+// The rule of an issue in one of these fields of a story, or of a scene. A Map, so a path key is never looked up
+// on an object's prototype.
+const STORY_FIELD_RULES = new Map<PropertyKey | undefined, StoryRule>([
+  // migrate checks the version first; Zod reads it again, so a version that changes between reads ends here.
+  ["schemaVersion", StoryRule.SchemaVersion],
+  ["narration", StoryRule.Narration],
+  ["transcript", StoryRule.Transcript],
+]);
+const SCENE_FIELD_RULES = new Map<PropertyKey | undefined, StoryRule>([
+  ["id", StoryRule.SceneId],
+  ["durationMs", StoryRule.SceneDuration],
+]);
+
 // The rule follows from where Zod found the issue (plan "Error rules").
 function ruleOf(issue: z.core.$ZodIssue): StoryRule {
   const [top, , field, sub, param] = issue.path;
-  // migrate checks the version first; this catches a new step added without updating the schema's version.
-  if (top === "schemaVersion") return StoryRule.SchemaVersion;
-  if (top === "narration") return StoryRule.Narration;
-  if (top === "transcript") return StoryRule.Transcript;
+  const storyFieldRule = STORY_FIELD_RULES.get(top);
+  if (storyFieldRule) return storyFieldRule;
   if (top !== "scenes") return StoryRule.Format;
   if (issue.path.length === 1)
     return issue.code === "too_small" || issue.code === "too_big" ? StoryRule.SceneCount : StoryRule.Format;
-  if (field === "id") return StoryRule.SceneId;
-  if (field === "durationMs") return StoryRule.SceneDuration;
+  const sceneFieldRule = SCENE_FIELD_RULES.get(field);
+  if (sceneFieldRule) return sceneFieldRule;
   if (field !== "effect") return StoryRule.Format;
   if (sub === undefined || sub === "type")
     return issue.code === "unrecognized_keys" ? StoryRule.Format : StoryRule.EffectUnknown;
@@ -149,4 +160,12 @@ export function sceneStartsMs(story: Timed): number[] {
 
 export function totalDurationMs(story: Timed): number {
   return story.scenes.reduce((sum, { durationMs }) => sum + durationMs, 0);
+}
+
+// The assets of the story's archival images: each Memory Reveal asset once, in scene order; not the narration's.
+export function archivalAssetIds(story: Story): string[] {
+  const ids = story.scenes.flatMap(({ effect }) =>
+    effect.type === EffectType.MemoryReveal ? [effect.params.assetId] : [],
+  );
+  return [...new Set(ids)];
 }
