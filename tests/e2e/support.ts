@@ -1,8 +1,8 @@
-import { expect, type Page, type Request } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Request, type Route } from "@playwright/test";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
-// Shared by the browser tests of the exhibition page and of the story player (spec 004).
+// Shared by the browser tests of the exhibition page and of the story player (specs 004 and 005).
 
 export const SNAPSHOT_PATTERN = "**/snapshots/exhibitions/*.json";
 export const START = { name: "Start Story" };
@@ -29,15 +29,48 @@ export async function serveSnapshot(page: Page, snapshot: unknown): Promise<void
   );
 }
 
-/** Holds back answers of a URL until `release` is called. */
-export async function holdBack(page: Page, url: string): Promise<() => void> {
+/**
+ * The archival images of the story `serveTwoPhotos` serves, as the browser shows their addresses; the first is also
+ * the samples' own archival image.
+ */
+export const FIRST_PHOTO = "/snapshots/media/her-reading-letters.svg";
+export const SECOND_PHOTO = "/snapshots/media/the-chair-by-the-window.svg?as=second";
+
+/** Serves the sample with a story of two Memory Reveal scenes of 15 000 ms ("one", "two") on two assets, beside. */
+export async function serveTwoPhotos(page: Page): Promise<void> {
+  const [artwork] = sample.artworks;
+  if (!artwork) throw new Error("the sample has no artwork");
+  const reveal = (id: string, assetId: string) => ({
+    id,
+    durationMs: 15000,
+    caption: id,
+    effect: { type: "memory-reveal", params: { assetId, placement: "beside" } },
+  });
+  await serveSnapshot(page, {
+    ...sample,
+    artworks: [
+      {
+        ...artwork,
+        story: { schemaVersion: 1, scenes: [reveal("one", "first-photo"), reveal("two", "second-photo")] },
+      },
+    ],
+    assets: { "first-photo": { url: FIRST_PHOTO }, "second-photo": { url: SECOND_PHOTO } },
+  });
+}
+
+/** Holds back answers of a URL until `release` is called; then answers them with `answer` (the network's by default). */
+export async function holdBack(
+  page: Page,
+  url: string,
+  answer: (route: Route) => Promise<void> = (route) => route.continue(),
+): Promise<() => void> {
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route(url, async (route) => {
     await gate;
-    await route.continue();
+    await answer(route);
   });
   return release;
 }
@@ -89,6 +122,215 @@ export async function countFrames(page: Page): Promise<void> {
 /** How many frames the page has requested since `countFrames`. */
 export async function frameCalls(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as FrameCounter).__rafCalls);
+}
+
+/** The sample exhibition of 004, without narration. */
+const SAMPLE_PAGE = "/e/sample-exhibition";
+/** The title of the samples' one artwork, and its first caption. */
+export const TITLE = "The Chair by the Window";
+export const CAPTION_1 = "Morning light on the chair by the window.";
+
+export function dialogOf(page: Page): Locator {
+  return page.getByRole("dialog");
+}
+
+/** The story player's progress bar. */
+export function sliderOf(page: Page): Locator {
+  return dialogOf(page).getByRole("slider", { name: "Progress" });
+}
+
+/** The story player's status (spec 005 FR-007, FR-009): "Loading story…", "Loading…" or empty. */
+export function playerStatusOf(page: Page): Locator {
+  return dialogOf(page).getByRole("status");
+}
+
+/** The player's status now; `isStill()` tells whether the status then is still the same element (FR-007). */
+export async function holdPlayerStatus(page: Page): Promise<{ isStill: () => Promise<boolean> }> {
+  const held = await playerStatusOf(page).elementHandle();
+  return { isStill: () => playerStatusOf(page).evaluate((element, status) => element === status, held) };
+}
+
+/** A button of the story player, by its exact name. */
+export function toolOf(page: Page, name: string): Locator {
+  return dialogOf(page).getByRole("button", { name, exact: true });
+}
+
+/** The artwork image inside the story player. */
+export function artworkOf(page: Page): Locator {
+  return dialogOf(page).getByRole("img", { name: TITLE, exact: true });
+}
+
+/** A box on the page, as `boundingBox()` gives it. */
+export type Box = { x: number; y: number; width: number; height: number };
+
+export async function transformOf(locator: Locator): Promise<string> {
+  return locator.evaluate((element) => getComputedStyle(element).transform);
+}
+
+/** Whether `locator` has the focus; false while it is not in the page. */
+export const isFocused = (locator: Locator): Promise<boolean> =>
+  locator.evaluate((element) => element === document.activeElement).catch(() => false);
+
+/** Presses Tab until `control` has the focus, at most `presses` times; fails if it never does. */
+export async function tabTo(page: Page, control: Locator, presses = 10): Promise<void> {
+  await expect(control).toBeVisible();
+  for (let press = 0; press < presses && !(await isFocused(control)); press += 1) await page.keyboard.press("Tab");
+  await expect(control).toBeFocused();
+}
+
+/** Checks that the focused `control` shows a focus outline. */
+export async function expectFocusOutline(control: Locator): Promise<void> {
+  const outline = await control.evaluate((element) => {
+    const style = getComputedStyle(element);
+    return { width: Number.parseFloat(style.outlineWidth), style: style.outlineStyle };
+  });
+  expect(outline.style).not.toBe("none");
+  expect(outline.width).toBeGreaterThan(0);
+}
+
+/** Opens an exhibition page and waits for its Start Story button. */
+export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
+  await page.goto(path);
+  await expect(page.getByRole("button", START)).toBeVisible();
+}
+
+/** Opens an exhibition page, starts the story and waits until it plays its first caption. */
+export async function startStory(page: Page, path = SAMPLE_PAGE): Promise<void> {
+  await openPage(page, path);
+  await page.getByRole("button", START).click();
+  await expect(dialogOf(page)).toBeVisible();
+  await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+}
+
+/** The story time the progress bar shows. */
+export async function progressOf(page: Page): Promise<number> {
+  return Number(await sliderOf(page).inputValue());
+}
+
+/** Seeks with the progress bar and waits until it shows `timeMs`; the story is expected to be paused. */
+export async function seekTo(page: Page, timeMs: number): Promise<void> {
+  await sliderOf(page).fill(String(timeMs));
+  await expect.poll(() => progressOf(page)).toBe(timeMs);
+}
+
+/** Pauses the playing story and seeks it to `timeMs`. */
+export async function pauseAt(page: Page, timeMs: number): Promise<void> {
+  await toolOf(page, "Pause").click();
+  await expect(toolOf(page, "Play")).toBeVisible();
+  await seekTo(page, timeMs);
+}
+
+/** The narrated sample's page, its narration's start `S` and the widest gap the browser tests allow (spec 005). */
+export const NARRATED_PAGE = "/e/sample-narrated";
+export const NARRATION_START_MS = 5000;
+export const GAP_LIMIT_MS = 250;
+
+export type SoundReading = { progressMs: number; positionMs: number; isPaused: boolean };
+
+/** The progress bar and the dialog's sound element read together, in one turn of the page. */
+export async function readSound(page: Page): Promise<SoundReading> {
+  return dialogOf(page).evaluate((dialog) => {
+    const audio = dialog.querySelector("audio");
+    const slider = dialog.querySelector<HTMLInputElement>('input[type="range"]');
+    if (!audio || !slider) throw new Error("the dialog has no sound element or no progress bar");
+    return { progressMs: Number(slider.value), positionMs: audio.currentTime * 1000, isPaused: audio.paused };
+  });
+}
+
+/** |progress − (S + the narration's position)|. */
+export const gapOf = (reading: SoundReading): number =>
+  Math.abs(reading.progressMs - (NARRATION_START_MS + reading.positionMs));
+
+/** Reads until `isWanted` holds, and returns that reading; fails after `timeoutMs`. */
+export async function firstReadingWhere(
+  page: Page,
+  isWanted: (reading: SoundReading) => boolean,
+  timeoutMs = 2000,
+): Promise<SoundReading> {
+  const deadline = Date.now() + timeoutMs;
+  while (Date.now() < deadline) {
+    const reading = await readSound(page);
+    if (isWanted(reading)) return reading;
+  }
+  throw new Error("no reading matched in time");
+}
+
+/** Seeks while playing and waits until the sound element plays. */
+export async function playFrom(page: Page, timeMs: number): Promise<SoundReading> {
+  await sliderOf(page).fill(String(timeMs));
+  return firstReadingWhere(page, (reading) => !reading.isPaused);
+}
+
+/**
+ * Plays the narrated sample from 11 000 ms until the narration runs out of the first part `serveNarrationInParts`
+ * gives and the player shows that it waits.
+ */
+export async function playIntoTheStall(page: Page): Promise<void> {
+  await startStory(page, NARRATED_PAGE);
+  await playOnIntoTheStall(page);
+}
+
+/** `playIntoTheStall` for the narrated sample's story once it plays. */
+export async function playOnIntoTheStall(page: Page): Promise<void> {
+  await playFrom(page, 11000);
+  // Past the seek target (6 s), so the short wait of the seek itself is not taken for the stall.
+  await firstReadingWhere(page, (reading) => reading.positionMs > 6500);
+  await expect(playerStatusOf(page)).toHaveText("Loading…", { timeout: 6000 });
+}
+
+/** The narrated sample's sound file (spec 005 FR-028). */
+export const NARRATION_PATH = "/snapshots/media/the-chair-by-the-window-narration.mp3";
+export const NARRATION_URL = `**${NARRATION_PATH}`;
+/** The first answer of a sound file served in two parts: about 8.1 s of the narration (plan, "Stall in the browser tests"). */
+const FIRST_PART_BYTES = 65_536;
+
+export const isNarrationRequest = (url: string) => new URL(url).pathname === NARRATION_PATH;
+
+type PartedAnswer = { release: () => void; failRest: () => void };
+
+/**
+ * Answers the sound file in two parts: the first request gets the first `FIRST_PART_BYTES`, every request for the
+ * rest is held until the test releases it (then answered) or fails it (then answered with a server error).
+ * `url` picks the requests answered so (the sound file's address by default).
+ */
+export async function serveNarrationInParts(
+  page: Page,
+  request: APIRequestContext,
+  url: Parameters<Page["route"]>[0] = NARRATION_URL,
+): Promise<PartedAnswer> {
+  const answer = await request.get(NARRATION_PATH);
+  expect(answer.headers()["content-type"]).toBe("audio/mpeg");
+  const file = await answer.body();
+  let isReleased = false;
+  let decide: (isReleasing: boolean) => void = () => {};
+  const decision = new Promise<boolean>((resolve) => {
+    decide = resolve;
+  });
+  const partOf = (start: number, end: number) => ({
+    status: 206,
+    headers: {
+      "content-type": "audio/mpeg",
+      "accept-ranges": "bytes",
+      "content-range": `bytes ${start}-${end - 1}/${file.length}`,
+    },
+    body: file.subarray(start, end),
+  });
+  await page.route(url, async (route) => {
+    const start = Number(/bytes=(\d+)-/.exec(route.request().headers().range ?? "")?.[1] ?? 0);
+    if (start === 0 && !isReleased) {
+      await route.fulfill(partOf(0, FIRST_PART_BYTES));
+      return;
+    }
+    if (await decision) await route.fulfill(partOf(start, file.length));
+    else await route.fulfill({ status: 500, body: "" });
+  });
+  return {
+    release: () => {
+      isReleased = true;
+      decide(true);
+    },
+    failRest: () => decide(false),
+  };
 }
 
 /** Waits a little, then checks that the markup of `MARKUP` ran no script. */

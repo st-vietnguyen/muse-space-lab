@@ -1,19 +1,11 @@
-import type { Snapshot } from "@musespace/contracts";
-import type { Story } from "@musespace/story-schema";
 import { useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LoadKind, RouteKind } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
 import { GalleryView } from "./GalleryView.js";
-import { slugFromPath, snapshotUrl } from "./route.js";
-import { isSnapshotAnswer, readSnapshot } from "./snapshot.js";
-
-type State =
-  | { kind: LoadKind.Loading }
-  | { kind: LoadKind.NotFound }
-  | { kind: LoadKind.Error }
-  | { kind: LoadKind.Ready; snapshot: Snapshot<Story> };
+import { loadSnapshot, type SnapshotLoad } from "./load-snapshot.js";
+import { slugFromPath } from "./route.js";
 
 // The text shown for each state that is not the exhibition itself, and for each address that is not one.
 const STATE_KEYS = {
@@ -27,24 +19,13 @@ const ROUTE_KEYS = {
   [RouteKind.NotExhibition]: "exhibition.pageNotFound",
 } as const satisfies Record<Exclude<RouteKind, RouteKind.Exhibition>, string>;
 
-async function loadSnapshot(slug: string, signal: AbortSignal): Promise<State> {
-  try {
-    const response = await fetch(snapshotUrl(slug), { signal });
-    if (!isSnapshotAnswer(response.ok, response.headers.get("content-type"))) return { kind: LoadKind.NotFound };
-    const result = readSnapshot(await response.json(), location.href);
-    return result.ok ? { kind: LoadKind.Ready, snapshot: result.snapshot } : { kind: LoadKind.Error };
-  } catch {
-    return { kind: LoadKind.Error };
-  }
-}
-
 type ExhibitionViewProps = {
   slug: string;
 };
 
 const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
-  const [state, setState] = useState<State>({ kind: LoadKind.Loading });
+  const [state, setState] = useState<SnapshotLoad>({ kind: LoadKind.Loading });
   const [playing, setPlaying] = useState<string | null>(null);
   const snapshot = state.kind === LoadKind.Ready ? state.snapshot : null;
   const assetUrls = useMemo(

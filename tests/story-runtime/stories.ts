@@ -1,5 +1,6 @@
 // Stories shared by the story-runtime tests. Each one is read through parseStory, so the tests use real Story values.
-import { parseStory, type Story } from "../../packages/story-schema/src/story.js";
+import type { Story } from "../../packages/story-schema/src/story.js";
+import { readStory as read } from "../story-schema/read-story.js";
 
 const focus = { type: "cinematic-focus", params: { region: { x: 0.4, y: 0.35, width: 0.3, height: 0.4 } } };
 const memory = { type: "memory-reveal", params: { assetId: "archival-photo", placement: "beside" } };
@@ -10,12 +11,6 @@ const threeScenes = [
   { id: "memory", durationMs: 25_000, effect: memory },
   { id: "reveal", durationMs: 25_000, effect: reveal },
 ];
-
-function read(input: object): Story {
-  const result = parseStory(input);
-  if (!result.ok) throw new Error(`Test story is invalid: ${JSON.stringify(result.errors)}`);
-  return result.story;
-}
 
 const narrated = (startAtMs: number, durationMs: number) => ({
   narration: { assetId: "narration", startAtMs, durationMs },

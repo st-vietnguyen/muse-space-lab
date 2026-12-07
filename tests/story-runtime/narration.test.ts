@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import { createStoryClock, type NarrationReport } from "../../packages/story-runtime/src/index.js";
+import { createStoryClock, type NarrationReport, NarrationReportType } from "../../packages/story-runtime/src/index.js";
 import { parseStory } from "../../packages/story-schema/src/story.js";
 import reference from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
 import { createSimulatedNarration } from "./simulated-narration.js";
@@ -48,10 +48,10 @@ describe("the lead-in", () => {
   });
 
   test.each<[string, NarrationReport]>([
-    ["started playing", { type: "playing", positionMs: 0 }],
-    ["finished seeking", { type: "seeked", positionMs: 0 }],
-    ["position update", { type: "timeupdate", positionMs: 1_234 }],
-    ["waiting for data", { type: "waiting" }],
+    ["started playing", { type: NarrationReportType.Playing, positionMs: 0 }],
+    ["finished seeking", { type: NarrationReportType.Seeked, positionMs: 0 }],
+    ["position update", { type: NarrationReportType.TimeUpdate, positionMs: 1_234 }],
+    ["waiting for data", { type: NarrationReportType.Waiting }],
   ])("should ignore a %s report before 5 000 ms and keep advancing", (_name, report) => {
     const { clock, advance } = setup();
     clock.play();
@@ -70,11 +70,11 @@ describe("re-anchoring on a report", () => {
     const { clock, advance } = setup();
     clock.play();
     advance(5_080);
-    clock.report({ type: "playing", positionMs: 0 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 0 });
     expect(clock.read().timeMs).toBe(5_000);
     advance(250);
     expect(clock.read().timeMs).toBe(5_250);
-    clock.report({ type: "timeupdate", positionMs: 250 });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 250 });
     const reading = clock.read();
     expect(reading.timeMs).toBe(5_250);
     expect(reading.status).toBe("playing");
@@ -90,7 +90,7 @@ describe("re-anchoring on a report", () => {
   ])("should set the time to exactly 5 000 + P after a position update when the clock is %s", (_name, ahead) => {
     const { clock, advance } = playingAt(20_000);
     const narrationMs = 15_000 - ahead;
-    clock.report({ type: "timeupdate", positionMs: narrationMs });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: narrationMs });
     expect(clock.read().timeMs).toBe(5_000 + narrationMs);
     advance(10);
     expect(clock.read().timeMs).toBe(5_010 + narrationMs);
@@ -98,24 +98,25 @@ describe("re-anchoring on a report", () => {
 });
 
 describe("pause", () => {
-  test.each<NarrationReport["type"]>(["playing", "seeked", "timeupdate"])(
-    "should take 5 000 + P and stay paused on a %s report while paused inside the span",
-    (type) => {
-      const { clock, advance } = playingAt(20_000);
-      clock.pause();
-      advance(3_000);
-      clock.report({ type, positionMs: 12_345 } as NarrationReport);
-      expect(clock.read()).toMatchObject({ timeMs: 17_345, status: "paused" });
-      advance(3_000);
-      expect(clock.read()).toMatchObject({ timeMs: 17_345, status: "paused" });
-    },
-  );
+  test.each<NarrationReport["type"]>([
+    NarrationReportType.Playing,
+    NarrationReportType.Seeked,
+    NarrationReportType.TimeUpdate,
+  ])("should take 5 000 + P and stay paused on a %s report while paused inside the span", (type) => {
+    const { clock, advance } = playingAt(20_000);
+    clock.pause();
+    advance(3_000);
+    clock.report({ type, positionMs: 12_345 } as NarrationReport);
+    expect(clock.read()).toMatchObject({ timeMs: 17_345, status: "paused" });
+    advance(3_000);
+    expect(clock.read()).toMatchObject({ timeMs: 17_345, status: "paused" });
+  });
 
   test("should stay paused on a started-playing report when paused and waiting, and play to playing, not buffering", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.pause();
-    clock.report({ type: "playing", positionMs: 15_000 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 15_000 });
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "paused" });
     clock.play();
     expect(clock.read().status).toBe("playing");
@@ -125,12 +126,12 @@ describe("pause", () => {
 
   test("should move the time by 0 ms (limit 50) after a 10-minute pause of clock and narration together", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "timeupdate", positionMs: 15_000 });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 15_000 });
     clock.pause();
     advance(600_000);
-    clock.report({ type: "timeupdate", positionMs: 15_000 });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 15_000 });
     clock.play();
-    clock.report({ type: "playing", positionMs: 15_000 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 15_000 });
     const moved = Math.abs(clock.read().timeMs - 20_000);
     expect(moved).toBeLessThanOrEqual(50);
     expect(moved).toBe(0);
@@ -141,20 +142,20 @@ describe("pause", () => {
 describe("buffering", () => {
   test("should stop the time and show buffering on waiting, then continue from the stopped time on started playing", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     advance(3_000);
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "buffering" });
-    clock.report({ type: "playing", positionMs: 15_000 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 15_000 });
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "playing" });
     advance(100);
     expect(clock.read().timeMs).toBe(20_100);
   });
 
-  test.each<NarrationReport["type"]>(["seeked", "timeupdate"])(
+  test.each<NarrationReport["type"]>([NarrationReportType.Seeked, NarrationReportType.TimeUpdate])(
     "should move the time on a %s report while buffering and keep it stopped",
     (type) => {
       const { clock, advance } = playingAt(20_000);
-      clock.report({ type: "waiting" });
+      clock.report({ type: NarrationReportType.Waiting });
       clock.report({ type, positionMs: 16_000 } as NarrationReport);
       advance(2_000);
       expect(clock.read()).toMatchObject({ timeMs: 21_000, status: "buffering" });
@@ -163,19 +164,19 @@ describe("buffering", () => {
 
   test("should be paused when paused while buffering, and buffering again when played, until started playing", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.pause();
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "paused" });
     clock.play();
     advance(1_000);
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "buffering" });
-    clock.report({ type: "playing", positionMs: 15_000 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 15_000 });
     expect(clock.read().status).toBe("playing");
   });
 
   test("should stay stopped on a seek inside the span while buffering", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.seek(30_000);
     advance(2_000);
     expect(clock.read()).toMatchObject({ timeMs: 30_000, status: "buffering", narrationMs: 25_000 });
@@ -183,7 +184,7 @@ describe("buffering", () => {
 
   test("should run again after a seek to the lead-in while buffering", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.seek(2_000);
     advance(500);
     expect(clock.read()).toMatchObject({ timeMs: 2_500, status: "playing" });
@@ -193,7 +194,7 @@ describe("buffering", () => {
 
   test("should run again after a seek past the span to 62 000 while buffering", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.seek(62_000);
     advance(1_000);
     expect(clock.read()).toMatchObject({ timeMs: 63_000, status: "playing" });
@@ -201,7 +202,7 @@ describe("buffering", () => {
 
   test("should run again after a restart (narration from 5 000) while buffering", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.restart();
     advance(1_000);
     expect(clock.read()).toMatchObject({ timeMs: 1_000, status: "playing" });
@@ -211,7 +212,7 @@ describe("buffering", () => {
 
   test("should finish once on a seek to 65 000 while buffering", () => {
     const { clock, finished } = playingAt(20_000);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.seek(65_000);
     expect(clock.read()).toMatchObject({ timeMs: 65_000, status: "finished" });
     expect(finished).toHaveBeenCalledTimes(1);
@@ -219,8 +220,8 @@ describe("buffering", () => {
 
   test("should run again from 60 000 on a position report at D while buffering", () => {
     const { clock, advance, finished } = playingAt(20_000);
-    clock.report({ type: "waiting" });
-    clock.report({ type: "timeupdate", positionMs: D });
+    clock.report({ type: NarrationReportType.Waiting });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: D });
     expect(clock.read()).toMatchObject({ timeMs: 60_000, status: "playing" });
     advance(1_000);
     expect(clock.read().timeMs).toBe(61_000);
@@ -230,7 +231,7 @@ describe("buffering", () => {
   test("should become buffering when played after a waiting report received while paused", () => {
     const { clock, advance } = playingAt(20_000);
     clock.pause();
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     advance(1_000);
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "paused" });
     clock.play();
@@ -245,8 +246,8 @@ describe("buffering", () => {
     "should finish once at 65 000 on a position report at D when the narration ends with the story, %s",
     (_n, stall) => {
       const { clock, finished } = playingAt(30_000, narrationToEnd);
-      if (stall) clock.report({ type: "waiting" });
-      clock.report({ type: "timeupdate", positionMs: 60_000 });
+      if (stall) clock.report({ type: NarrationReportType.Waiting });
+      clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 60_000 });
       expect(clock.read()).toMatchObject({ timeMs: 65_000, status: "finished" });
       expect(finished).toHaveBeenCalledTimes(1);
     },
@@ -254,11 +255,11 @@ describe("buffering", () => {
 
   test("should be at time 0 and still buffering after a restart while buffering when the narration starts at 0", () => {
     const { clock, advance } = playingAt(10_000, narrationFromZero);
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     clock.restart();
     advance(1_000);
     expect(clock.read()).toMatchObject({ timeMs: 0, status: "buffering" });
-    clock.report({ type: "playing", positionMs: 0 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 0 });
     expect(clock.read().status).toBe("playing");
     advance(1_000);
     expect(clock.read().timeMs).toBe(1_000);
@@ -268,13 +269,13 @@ describe("buffering", () => {
 describe("the limits of a report", () => {
   test("should limit a position of -5 to 5 000", () => {
     const { clock } = playingAt(20_000);
-    clock.report({ type: "timeupdate", positionMs: -5 });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: -5 });
     expect(clock.read().timeMs).toBe(5_000);
   });
 
   test("should limit a position of -Infinity to 5 000", () => {
     const { clock } = playingAt(20_000);
-    clock.report({ type: "seeked", positionMs: Number.NEGATIVE_INFINITY });
+    clock.report({ type: NarrationReportType.Seeked, positionMs: Number.NEGATIVE_INFINITY });
     expect(clock.read().timeMs).toBe(5_000);
   });
 
@@ -282,7 +283,7 @@ describe("the limits of a report", () => {
     "should limit a position of %s to 60 000, after which the clock runs alone",
     (positionMs) => {
       const { clock, advance, finished } = playingAt(20_000);
-      clock.report({ type: "timeupdate", positionMs });
+      clock.report({ type: NarrationReportType.TimeUpdate, positionMs });
       expect(clock.read().timeMs).toBe(60_000);
       advance(2_000);
       expect(clock.read()).toMatchObject({ timeMs: 62_000, status: "playing" });
@@ -292,20 +293,21 @@ describe("the limits of a report", () => {
     },
   );
 
-  test.each<NarrationReport["type"]>(["playing", "seeked", "timeupdate"])(
-    "should ignore a %s report whose position is not a number",
-    (type) => {
-      const { clock, advance } = playingAt(20_000);
-      clock.report({ type, positionMs: Number.NaN } as NarrationReport);
-      advance(100);
-      expect(clock.read()).toMatchObject({ timeMs: 20_100, status: "playing" });
-    },
-  );
+  test.each<NarrationReport["type"]>([
+    NarrationReportType.Playing,
+    NarrationReportType.Seeked,
+    NarrationReportType.TimeUpdate,
+  ])("should ignore a %s report whose position is not a number", (type) => {
+    const { clock, advance } = playingAt(20_000);
+    clock.report({ type, positionMs: Number.NaN } as NarrationReport);
+    advance(100);
+    expect(clock.read()).toMatchObject({ timeMs: 20_100, status: "playing" });
+  });
 
   test("should not end buffering on a started-playing report whose position is not a number", () => {
     const { clock, advance } = playingAt(20_000);
-    clock.report({ type: "waiting" });
-    clock.report({ type: "playing", positionMs: Number.NaN });
+    clock.report({ type: NarrationReportType.Waiting });
+    clock.report({ type: NarrationReportType.Playing, positionMs: Number.NaN });
     advance(1_000);
     expect(clock.read()).toMatchObject({ timeMs: 20_000, status: "buffering" });
   });
@@ -375,10 +377,10 @@ describe("a seek", () => {
 describe("outside the span", () => {
   test("should change nothing on reports after 60 000 and finish at 65 000 on the time source", () => {
     const { clock, advance, finished } = playingAt(61_000);
-    clock.report({ type: "timeupdate", positionMs: 10_000 });
-    clock.report({ type: "playing", positionMs: 10_000 });
-    clock.report({ type: "seeked", positionMs: 10_000 });
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 10_000 });
+    clock.report({ type: NarrationReportType.Playing, positionMs: 10_000 });
+    clock.report({ type: NarrationReportType.Seeked, positionMs: 10_000 });
+    clock.report({ type: NarrationReportType.Waiting });
     expect(clock.read()).toMatchObject({ timeMs: 61_000, status: "playing" });
     advance(3_999);
     expect(clock.read().timeMs).toBe(64_999);
@@ -391,15 +393,15 @@ describe("outside the span", () => {
   test("should ignore a finished-seeking report at 0 that arrives after a seek back into the lead-in", () => {
     const { clock } = playingAt(30_000);
     clock.seek(1_000);
-    clock.report({ type: "seeked", positionMs: 0 });
+    clock.report({ type: NarrationReportType.Seeked, positionMs: 0 });
     expect(clock.read()).toMatchObject({ timeMs: 1_000, status: "playing" });
   });
 
   test.each<NarrationReport>([
-    { type: "playing", positionMs: 1_000 },
-    { type: "seeked", positionMs: 1_000 },
-    { type: "timeupdate", positionMs: 1_000 },
-    { type: "waiting" },
+    { type: NarrationReportType.Playing, positionMs: 1_000 },
+    { type: NarrationReportType.Seeked, positionMs: 1_000 },
+    { type: NarrationReportType.TimeUpdate, positionMs: 1_000 },
+    { type: NarrationReportType.Waiting },
   ])("should ignore a $type report on a finished clock and not call the listener again", (report) => {
     const { clock, advance, finished } = playingAt(64_000);
     advance(1_000);
@@ -410,10 +412,10 @@ describe("outside the span", () => {
   });
 
   test.each<NarrationReport>([
-    { type: "playing", positionMs: 1_000 },
-    { type: "seeked", positionMs: 1_000 },
-    { type: "timeupdate", positionMs: 1_000 },
-    { type: "waiting" },
+    { type: NarrationReportType.Playing, positionMs: 1_000 },
+    { type: NarrationReportType.Seeked, positionMs: 1_000 },
+    { type: NarrationReportType.TimeUpdate, positionMs: 1_000 },
+    { type: NarrationReportType.Waiting },
   ])("should ignore a $type report for a story without narration", (report) => {
     const { clock, advance } = playingAt(20_000, withoutNarration);
     clock.report(report);
@@ -424,7 +426,7 @@ describe("outside the span", () => {
   test("should count a report at time 0 when the narration starts at 0", () => {
     const { clock, advance } = setup(narrationFromZero);
     clock.play();
-    clock.report({ type: "timeupdate", positionMs: 700 });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 700 });
     expect(clock.read()).toMatchObject({ timeMs: 700, narrationMs: 700 });
     advance(300);
     expect(clock.read().timeMs).toBe(1_000);
@@ -443,7 +445,7 @@ describe("outside the span", () => {
   test("should report the end once and ignore the report when the end passed before it", () => {
     const { clock, advance, finished } = playingAt(64_000);
     advance(5_000);
-    clock.report({ type: "timeupdate", positionMs: 10_000 });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: 10_000 });
     expect(finished).toHaveBeenCalledTimes(1);
     expect(clock.read()).toMatchObject({ timeMs: 65_000, status: "finished" });
     expect(finished).toHaveBeenCalledTimes(1);
@@ -452,9 +454,9 @@ describe("outside the span", () => {
 
 describe("the time source", () => {
   test.each<[string, NarrationReport]>([
-    ["started playing", { type: "playing", positionMs: 15_000 }],
-    ["finished seeking", { type: "seeked", positionMs: 15_000 }],
-    ["position update", { type: "timeupdate", positionMs: 15_000 }],
+    ["started playing", { type: NarrationReportType.Playing, positionMs: 15_000 }],
+    ["finished seeking", { type: NarrationReportType.Seeked, positionMs: 15_000 }],
+    ["position update", { type: NarrationReportType.TimeUpdate, positionMs: 15_000 }],
   ])("should be read once by a %s report, with a source that moves on at every read", (_n, report) => {
     let reads = 0;
     const clock = createStoryClock(referenceTiming, () => {
@@ -478,7 +480,7 @@ describe("the time source", () => {
     clock.play(); // source 7
     clock.seek(20_000); // source 14, anchor 20 000
     const before = reads;
-    clock.report({ type: "waiting" }); // source 21: the clock is at 20 007 and stops there
+    clock.report({ type: NarrationReportType.Waiting }); // source 21: the clock is at 20 007 and stops there
     expect(reads - before).toBe(1);
     expect(clock.read()).toMatchObject({ timeMs: 20_007, status: "buffering" });
   });
@@ -489,7 +491,7 @@ describe("the time source", () => {
       reads += 1;
       return reads * 7;
     });
-    clock.report({ type: "waiting" });
+    clock.report({ type: NarrationReportType.Waiting });
     expect(reads).toBe(1);
   });
 
@@ -499,7 +501,7 @@ describe("the time source", () => {
       reads += 1;
       return reads * 7;
     });
-    clock.report({ type: "timeupdate", positionMs: Number.NaN });
+    clock.report({ type: NarrationReportType.TimeUpdate, positionMs: Number.NaN });
     expect(reads).toBe(0);
   });
 });

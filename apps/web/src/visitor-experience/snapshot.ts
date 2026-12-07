@@ -1,7 +1,7 @@
 import type { Snapshot } from "@musespace/contracts";
 import type { GalleryArtwork } from "@musespace/gallery-engine";
 import { findTemplate, type GalleryTemplate, hangArtworks, type Placement } from "@musespace/gallery-layout";
-import { EffectType, parseStory, type Story, type StoryError } from "@musespace/story-schema";
+import { archivalAssetIds, parseStory, type Story, type StoryError } from "@musespace/story-schema";
 import { z } from "zod";
 
 import { SnapshotReason } from "../enums/index.js";
@@ -50,11 +50,9 @@ function isAllowedAddress(url: string, pageUrl: string): boolean {
   }
 }
 
+// Every asset a story names: its narration's and its archival images'.
 function assetIds(story: Story): string[] {
-  const ids: string[] = [];
-  if (story.narration) ids.push(story.narration.assetId);
-  for (const { effect } of story.scenes) if (effect.type === EffectType.MemoryReveal) ids.push(effect.params.assetId);
-  return ids;
+  return story.narration ? [story.narration.assetId, ...archivalAssetIds(story)] : archivalAssetIds(story);
 }
 
 // Spec 006 FR-011, FR-013: each artwork hangs in its slot by its gallery image.
