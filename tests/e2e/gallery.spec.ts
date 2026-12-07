@@ -33,7 +33,6 @@ import {
   NEXT_ARTWORK,
   overviewOf,
   pictureOf,
-  picturesWhileBusy,
   pointOnArtwork,
   PREVIOUS_ARTWORK,
   recordBusy,
@@ -91,8 +90,9 @@ const OUTSIDE_PX = EDGE_TOLERANCE_PX + 2;
 const SHORTEST_MOVE_MS = 800;
 // Room for the frame in which a move starts or ends after the change that the page reports.
 const FRAME_MARGIN_MS = 200;
-// How much later than MOVE_MS after its goal a move may come to rest: room for the frames, React and a slow machine,
-// and still far below the 2 100 ms after the second goal at which a move that first finished the old one would rest.
+// How much later than MOVE_MS after its goal a move may come to rest, on the page's clock: room for the frames in
+// which it starts and ends and for React, and still far below the 2 100 ms after the second goal at which a move that
+// first finished the old one would rest.
 const REST_MARGIN_MS = 500;
 // While the page's clock is stopped, the whole canvas is pictured after each step of PICTURE_STEP_MS through a move;
 // every picture from MOVE_PICTURES_FROM_MS to MOVE_PICTURES_TO_MS after the move is asked for must be unlike the start
@@ -100,7 +100,7 @@ const REST_MARGIN_MS = 500;
 const PICTURE_STEP_MS = 100;
 const MOVE_PICTURES_FROM_MS = 200;
 const MOVE_PICTURES_TO_MS = 1000;
-// When a second goal is chosen during a move; when the window is resized while a move runs.
+// When a second goal is chosen during a move, on the page's clock; when the window is resized while a move runs.
 const SECOND_GOAL_AFTER_MS = 300;
 const MID_MOVE_MS = 400;
 // A window so low that the 3D view, 16:9 at the page's width but at most 80% of the window's height, becomes flatter:
@@ -271,16 +271,16 @@ type ClockSteps = {
   stepMs: number;
   untilMs: number;
   action: () => Promise<void>;
-  // Called after each step with the time since `action` on the page's clock.
+  // Called after each step with the time since the end of `action` on the page's clock.
   atStep: (elapsed: number) => Promise<void>;
   // Asked after each step's `atStep`; the steps stop early once it gives true.
   isDone?: () => Promise<boolean>;
 };
 
 /**
- * Stops the page's clock, does `action` and moves the clock on in steps of `stepMs` up to `untilMs`, or until `isDone`,
- * calling `atStep` after each step, then lets the clock run again. The page's clock must have been installed (`page.clock.install()`)
- * before the page loaded.
+ * Stops the page's clock, does `action` (which may move the stopped clock on itself) and moves the clock on in steps of
+ * `stepMs` up to `untilMs`, or until `isDone`, calling `atStep` after each step, then lets the clock run again. The
+ * page's clock must have been installed (`page.clock.install()`) before the page loaded.
  */
 async function stepClockAfter(page: Page, { stepMs, untilMs, action, atStep, isDone }: ClockSteps): Promise<void> {
   const now = await page.evaluate(() => Date.now());
@@ -314,13 +314,13 @@ async function middleColoursDuringMove(page: Page, action: () => Promise<void>):
   return colours;
 }
 
-/** A screenshot of the whole canvas and when it was taken: this many milliseconds after a move was asked for. */
+/** A screenshot of the whole canvas and when it was taken: this many milliseconds after the last goal was chosen. */
 type TimedPicture = { elapsed: number; picture: Uint8Array };
 
 /**
- * Stops the page's clock, does `action` and moves the clock on in steps of PICTURE_STEP_MS until the view is at rest,
- * or MOVE_MS + REST_MARGIN_MS at most; gives a picture of the whole canvas after each step, then lets the clock run
- * again (see `stepClockAfter`, and `recordBusy` before it).
+ * Stops the page's clock, does `action`, which ends by choosing the last goal, and moves the clock on in steps of
+ * PICTURE_STEP_MS until the view is at rest, or MOVE_MS + REST_MARGIN_MS at most; gives a picture of the whole canvas
+ * after each step, then lets the clock run again (see `stepClockAfter`, and `recordBusy` before it).
  */
 async function picturesDuringMove(page: Page, action: () => Promise<void>): Promise<TimedPicture[]> {
   const earlier = (await busyChanges(page)).length;
@@ -335,6 +335,17 @@ async function picturesDuringMove(page: Page, action: () => Promise<void>): Prom
     isDone: async () => hasComeToRest((await busyChanges(page)).slice(earlier)),
   });
   return pictures;
+}
+
+/**
+ * The pictures of a move: those taken while the view was still busy, before the time the page reported the rest. Both
+ * times are on the page's clock; `lastGoalAt` is when the last goal was chosen, from which the pictures' times count.
+ */
+function picturesOfMove(
+  pictures: readonly TimedPicture[],
+  { lastGoalAt, restAt }: { lastGoalAt: number; restAt: number },
+): TimedPicture[] {
+  return pictures.filter(({ elapsed }) => elapsed < restAt - lastGoalAt);
 }
 
 /** Clicks a point of the room where the overview shows it. */
@@ -491,8 +502,7 @@ test.describe("3D gallery, moving between artworks", () => {
     });
     const clickAt = (await inputTimes(page)).at(-1) ?? Number.NaN;
     const restAt = changes.at(-1)?.at ?? Number.NaN;
-    // A picture shows the move when the view was still busy at its time on the page's clock.
-    const during = pictures.filter(({ elapsed }) => elapsed < restAt - clickAt);
+    const during = picturesOfMove(pictures, { lastGoalAt: clickAt, restAt });
     await expectMiddleColour(page, BACK_ARTWORK);
     const framesAtRest = await frameCalls(page);
     const atRest = await pictureOf(page);
@@ -691,6 +701,9 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should turn to a new goal during a move without a break and without first arriving at the old one", async ({
     page,
   }) => {
+    // Two moves at rest first, then a picture after each step of the third: on a slow machine this takes more than 30 s.
+    test.setTimeout(60_000);
+    await page.clock.install();
     await openRoom(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
@@ -699,16 +712,18 @@ test.describe("3D gallery, moving between artworks", () => {
     await expectOverview(page);
     const overviewAtRest = await pictureOf(page);
     await recordInputs(page);
-    let during: Uint8Array[] = [];
+    let pictures: TimedPicture[] = [];
 
     const changes = await moveBy(page, async () => {
-      await controlOf(page, NEXT_ARTWORK).click();
-      await page.waitForTimeout(SECOND_GOAL_AFTER_MS);
-      await controlOf(page, WHOLE_ROOM_CONTROL).click();
-      during = await picturesWhileBusy(page);
+      pictures = await picturesDuringMove(page, async () => {
+        await controlOf(page, NEXT_ARTWORK).click();
+        await page.clock.runFor(SECOND_GOAL_AFTER_MS);
+        await controlOf(page, WHOLE_ROOM_CONTROL).click();
+      });
     });
     const secondGoalAt = (await inputTimes(page)).at(-1) ?? Number.NaN;
     const restAt = changes.at(-1)?.at ?? Number.NaN;
+    const during = picturesOfMove(pictures, { lastGoalAt: secondGoalAt, restAt }).map(({ picture }) => picture);
 
     expect(busyStates(changes)).toEqual([true, false]);
     // The second goal starts a move of its own, so the view rests no sooner than MOVE_MS after it.

@@ -21,7 +21,7 @@ How both tasks run: the corrected test is the whole task, and there is no source
   Files: `tests/e2e/gallery.spec.ts`, `tests/e2e/gallery-support.ts`
   FR-001, FR-002, FR-003, FR-006, FR-007, FR-008 · SC-001–SC-004 · 006 FR-018, FR-019, FR-021 · AC-14
 
-- [ ] **T002** `logic` Check B chooses its second goal and takes its pictures on the page's stopped clock.
+- [x] **T002** `logic` Check B chooses its second goal and takes its pictures on the page's stopped clock.
   Tests (`tests/e2e/gallery.spec.ts`, the reviewed test "should turn to a new goal during a move without a break and without first arriving at the old one"; it is corrected and keeps its name):
   - The page's clock is installed before the page loads. The first part stays as it is (artwork 1 with "Next" and its picture at rest, back with "Whole room" and the overview's picture at rest). Then the clock is stopped; "Next"; the clock moves on by `SECOND_GOAL_AFTER_MS`; "Whole room"; the clock moves on in steps of 100 ms until the view is at rest, a picture after each step kept while the view is busy, with the stepping of T001. Then the clock runs again.
   - Every comparison of the test stays, with its value (FR-005): the busy states `[true, false]`; busy for at least `SECOND_GOAL_AFTER_MS + MOVE_MS − FRAME_MARGIN_MS`; at rest no later than `MOVE_MS + REST_MARGIN_MS` after the second goal; at least one picture; the first picture unlike the overview at rest; no picture the same as artwork 1 at rest; the status "whole room" and the overview at the end.

@@ -24,8 +24,6 @@ export const WHOLE_ROOM_CONTROL = "Whole room";
 export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three-pears"] as const;
 // How long a test waits to see that something did not happen.
 const NOTHING_HAPPENS_MS = 500;
-// How long a test takes screenshots while a move runs, at most.
-const PICTURES_FOR_MS = 5000;
 
 export type Rgb = { red: number; green: number; blue: number };
 /** A point in the page's viewport, in CSS pixels. */
@@ -403,23 +401,6 @@ export async function pictureOf(page: Page): Promise<Uint8Array> {
 
 export function isSamePicture(first: Uint8Array, second: Uint8Array): boolean {
   return first.length === second.length && first.every((byte, index) => byte === second[index]);
-}
-
-/**
- * Screenshots of the whole canvas about every 100 ms until the 3D view is at rest (5 s at most); a screenshot is kept
- * only when the view was busy before and after it was taken, so each one shows the picture during the move.
- */
-export async function picturesWhileBusy(page: Page): Promise<Uint8Array[]> {
-  const box = await canvasBoxOf(page);
-  const isBusy = async () => (await galleryOf(page).getAttribute("aria-busy")) === "true";
-  const pictures: Uint8Array[] = [];
-  const end = Date.now() + PICTURES_FOR_MS;
-  while (Date.now() < end && (await isBusy())) {
-    const picture = await screenshotAt(page, box);
-    if (await isBusy()) pictures.push(picture);
-    await page.waitForTimeout(100);
-  }
-  return pictures;
 }
 
 /**
