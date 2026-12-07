@@ -26,9 +26,9 @@ The rules below are the ones every task needs. The rest is in `.claude/process/`
 | File | Holds | Read it before |
 |---|---|---|
 | `feature-lane.md` | §2: how the lead runs the feature lane; the packages it decides alone | leading or reviewing in the feature lane |
-| `github-flow.md` | §2.1: steps 1–7 (issue, spec, tasks, PR, review rounds, merge, retro) and the labels | drafting an issue, opening a PR, a review round, a merge, a retro |
+| `github-flow.md` | §2.1: steps 1–7 (issue, spec, tasks, PR, review rounds, merge, retro) and the labels | drafting an issue, opening or reviewing a PR, a review round, a merge, a retro |
 | `other-flows.md` | §2.2: a bug, a PR that depends on another, a Dependabot PR, what follows a red `main`, a change to `claude-review.yml` | any of those |
-| `hand-over.md` | §2.3: what the feature lane hands over, how, and what counts as the owner's answer | any work in the feature lane |
+| `hand-over.md` | §2.3: what the feature lane hands over, how, and what counts as the owner's answer | any work in the feature lane, reviewing a PR |
 
 Two lanes:
 
