@@ -6,6 +6,9 @@
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 2 / 0 / 0 / 1 | All taken up. Should-fix: check A keeps its two comparisons of frames, but a page's clock installed in the test replaces `requestAnimationFrame` and with it the counter that the file's `beforeEach` sets up, so the count would stay at 0 (the reviewer tried both orders outside the repo: counter first 0 calls, clock first 20); T001 now sets the counter up after the clock, checks a count above 0 before the move and shows by a trial that a view asking for frames at rest fails (spec FR-002, FR-007, "Constraints and decisions"). Should-fix: `tasks.md` said there is no code review; `do-task` gives a `logic` task one whatever its diff, so the code step's review checks the empty diff, the staged tests, that the trials are put back and the whole browser suite. Nit: the spec did not name in one sentence the requirement the bug breaks (now in "Context": 006 FR-024 with AC-14). The reviewer found no protected path, no package, no approved behaviour changed, both tests keeping their names and every value of their comparisons (compared with `gallery.spec.ts`), every point of the issue mapped, and `picturesWhileBusy` used by the two checks only | reviewer 70 539 (both rounds, the same agent continued) |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. The three findings closed by the same reviewer; the fixes add no problem and weaken no comparison | counted in the line of round 1 |
+| T001 tests | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | Both taken up. Should-fix: the stepping helper's callback `atStep` gives a boolean and its name does not say so (`code-conventions.md`, "Names"). Nit: the new comment on `REST_MARGIN_MS` says "on the page's clock" while check B still reads it in real time until T002 (the comment goes back to its committed wording; T002 rewords it). The reviewer compared the corrected check A with its committed version comparison by comparison: none dropped or loosened, the name unchanged, two added (every picture from 200 to 1 000 ms; a frame count above 0 before the move); the turn between the side walls reads what it read before (the same 40 steps); `moveBy` behaves the same. Its own trials in a copy outside the worktree: corrected check A 20 of 20 at normal speed, 5 of 5 at 12 times, 10 of 10 at 20 times; the check as on `main` 10 of 10 passing at 8 times and 10 of 10 failing at 20 times with the issue's failure; the three wrong views, the view asking for frames at rest and the counter set up before the clock each fail where the implementer's report says; and a view that stands still for 500 ms and then moves fails only the added comparison (the committed test passes it). It found the changed rate of the proof (FR-006, SC-001, `tasks.md`) consistent with its numbers, and asked that `notes.md` not call it an implementation detail (reworded) | implementer 117 852 (with the fixes) · reviewer 102 566 (both rounds, the same agent continued) |
+| T001 tests | 2 | PASS | 0 / 0 / 0 / 0 / 1 | None open. Both findings closed: the stepping helper's `atStep` gives nothing back and an optional `isDone` says when the steps stop, asked after the step's picture as before; the comment on `REST_MARGIN_MS` is the committed one. The reviewer ran the corrected check A and the turn between the side walls 5 of 5 each in its copy. Nit of this round, not put into the file after the last round: one line of the new comment on `stepClockAfter` is 134 characters long where its neighbours are wrapped at 120 (T002 changes that file and wraps it). Staged: `gallery.spec.ts` c455e90, `gallery-support.ts` b077776 | counted in the line of round 1 |
+| T001 code (nothing to write: the diff outside the tests and the documents is empty) | 1 | CHANGES | 0 / 1 / 0 / 0 / 0 | Should-fix, taken up and checked by the lead (wording of `notes.md` only): `tasks.md` says the trials' steps and numbers go into `notes.md`, and the implementer's were not there (100 of 100 at normal speed, the corrected check at the three rates, each wrong view with the comparison it fails at); now "The regression proof (T001)", from the implementer's report. The reviewer found the staged tests the ones of round 2 and unchanged, no way to skip a test, no source file, other test, helper or fixture changed, nothing untracked, no protected path, no check loosened, and the three documents saying what was built. Checks by the lead on this state: lint, typecheck, 1 825 unit tests with coverage (no file of `packages/` or `apps/` changed), the whole browser suite (92 of 92) | the reviewer of the tests, continued: 6 109 more (108 675 in all) |
 
 ## State (2026-12-07)
 
@@ -36,6 +39,38 @@ A second throwaway test (deleted too) installed the page's clock before loading,
 - **Check A gains one comparison** (every picture from 200 to 1 000 ms unlike the start and the rest): with fixed moments it costs nothing and catches a view that stands still for part of the move, which "at least one" does not.
 - **Pictures every 100 ms,** not every 20 ms as the colours of `middleColoursDuringMove`: a picture of the whole canvas takes 50 to 230 ms at normal speed, so 12 to 15 of them keep the test well inside its time, also on a slow machine.
 - **Both tests keep their names;** nothing is split off into a new test, so no reviewed test disappears.
+
+## The regression proof (T001, 2026-12-07)
+
+Trials by the implementer of T001; nothing of them is committed. Throwaway files in the worktree, deleted afterwards: a Playwright config on port 4183 and two copies of `tests/e2e/gallery.spec.ts`, one as on `main` and one corrected with a line that logs its values. Both copies slowed the page's processor in their `beforeEach` (`page.context().newCDPSession(page)`, then `Emulation.setCPUThrottlingRate` with the rate). Each line below is one run with `--repeat-each`.
+
+Check A as on `main`:
+
+- slowed 8 times: 20 of 20 passed, and 20 of 20 in a second run;
+- slowed 12 times: 20 of 20 passed;
+- slowed 20 times: 1 of 20 passed; the 19 others failed at the comparison of the pictures (`during.some(…)`, `Expected: true`, `Received: false`), the issue's failure.
+
+Check A corrected:
+
+- slowed 8, 12 and 20 times: 20 of 20 passed at each rate;
+- normal speed, the file as committed with T001: 100 of 100 passed (`--repeat-each 100`).
+
+What a correct run reads, the same in all 60 logged runs at the three rates: the view at rest 1 300 ms after the click on the page's clock and busy for 1 300 ms; 3 frames asked for before the move and about 80 at rest; the pictures at 100 to 1 200 ms unlike the start and the rest, the picture at 1 300 ms equal to the rest and not counted as a picture of the move.
+
+Wrong views, each a change to `packages/gallery-engine/src/GalleryCanvas.tsx` (the part that reads the time of a move and decides that the view rests), put back after the trial and compared with a copy of the file; the corrected check A fails for each:
+
+- a view that jumps to its goal at once and rests (the time of the move taken as 1 200 ms from the first frame): at "busy for at least 800 ms" (received 10);
+- a view that jumps to its goal at once and stays busy for 1 200 ms: at "at least one picture unlike the start and the rest" (`Expected: true`, `Received: false`; every picture equals the rest);
+- a view that stays at the start for 1 200 ms and then jumps: at the same comparison (every picture equals the start);
+- a view that keeps asking for frames after it has come to rest: at the last comparison, no frame in the second after the rest (expected 101 calls, received 156). A first try of this trial did not keep asking for frames at rest (it only asked for more before the move), and the check passed it; the trial was wrong, not the check.
+- The frame counter set up only by the file's `beforeEach`, before the clock is installed (the test's own `countFrames` taken out): at "frames before the move above 0" (received 0; the count at rest was 0 too).
+
+The reviewer's own trials, in a copy outside the worktree, are in the "Review log" (T001 tests, round 1); among them a view that stands still for 500 ms and then moves, which fails only the comparison T001 adds.
+
+## Deviations
+
+- **The rate of the regression proof (T001, 2026-12-07; the lead's decision: a number of a reviewed success criterion, changed because the trial did not give it; nothing of the corrected test is weaker for it).** The reviewed `spec.md` (FR-006, SC-001) and `tasks.md` asked for the uncorrected check A to fail at least once in 20 repeats at 8 times. In the implementer's trial it did not: 0 of 40 at 8 times, 0 of 20 at 12 times, 19 of 20 at 20 times, each failure the issue's (`Expected: true`, `Received: false` at the comparison of the pictures). Why the reproduction got 2 of 10 at 8 times is not known; a guess, not checked: the other session's work on 005 loaded the container's two processors at that time. The rate at which the pictures are lost belongs to the machine and its load, not to the check; the three documents now ask for a failure at one of the three rates and give both sets of numbers. Nothing else of the proof changes: the corrected check passes 20 of 20 at all three rates.
+- **Which pictures count as pictures of the move (T001).** `tasks.md` says a picture is kept "while the view is busy". The corrected test decides that afterwards, from the times on the page's clock (a picture counts when its moment is before the moment the page reported the rest), not by reading the busy mark right after the screenshot: the mark is set by a render that is not tied to the stopped clock.
 
 ## Outside this bug
 

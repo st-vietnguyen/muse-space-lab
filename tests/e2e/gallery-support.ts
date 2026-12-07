@@ -373,6 +373,11 @@ export async function keyPresses(page: Page): Promise<KeyPress[]> {
   return page.evaluate(() => (window as unknown as KeyPressLog).__keyPresses);
 }
 
+/** Whether the 3D view has become busy and is at rest again, by the changes recorded since a move was asked for. */
+export function hasComeToRest(changes: readonly BusyChange[]): boolean {
+  return changes.length > 0 && changes.at(-1)?.isBusy === false;
+}
+
 /**
  * Does `action`, then waits, at most 3 s, until the 3D view has become busy and is at rest again; gives the changes
  * from the start of `action` (after `recordBusy`).
@@ -380,15 +385,7 @@ export async function keyPresses(page: Page): Promise<KeyPress[]> {
 export async function moveBy(page: Page, action: () => Promise<void>): Promise<BusyChange[]> {
   const earlier = (await busyChanges(page)).length;
   await action();
-  await expect
-    .poll(
-      async () => {
-        const changes = (await busyChanges(page)).slice(earlier);
-        return changes.length > 0 && changes.at(-1)?.isBusy === false;
-      },
-      { timeout: 3000 },
-    )
-    .toBe(true);
+  await expect.poll(async () => hasComeToRest((await busyChanges(page)).slice(earlier)), { timeout: 3000 }).toBe(true);
   return (await busyChanges(page)).slice(earlier);
 }
 
