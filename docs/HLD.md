@@ -139,7 +139,7 @@ sequenceDiagram
 - **One master clock**, based on `performance.now()` minus paused time.
 - **With narration:** narration plays through an `<audio>` element (streams, no full decode as with Web Audio). Before `startAtMs` (lead-in) the clock runs on `performance.now()` alone. From `startAtMs` on, the clock is re-anchored to `startAtMs + audio.currentTime` on the `playing`, `seeked` and `timeupdate` events and interpolated with `performance.now()` between them.
 - The GSAP timeline stays paused and is seeked to the clock value every frame. Animation, overlays, captions and ambient audio all read the same value.
-- Narration buffering → clock stops. Clock/audio drift > 100 ms → re-anchor to the audio.
+- Narration buffering → clock stops. Clock/audio drift > 50 ms, looked at on every frame while the narration plays → re-anchor to the audio (50 ms since 2026-12-07, before that 100 ms: the timing check in Safari, spec 005 FR-032).
 - Anchoring and interpolation are pure logic in `story-runtime`, unit-tested with a fake clock. A spike on the supported desktop browsers (OQ-10) in ROADMAP feature 005 is the go/no-go for this approach.
 - Supports: play, pause, resume, seek, restart, completion, cleanup when switching artwork.
 - No chains of `setTimeout()` for orchestration.
@@ -505,7 +505,7 @@ Every rule in §5, §6.5–6.6, §7.5, §8.2, §8.5, §9.4 has unit tests. Focus
 |---|---|
 | `gallery-layout` | Aspect ratio kept; no slot holds two artworks; size limits respected; valid camera target |
 | `story-schema` | Valid durations; `startMs`/total duration; narration exceeding total duration rejected; narration without transcript rejected; param structure; focus within 0–1; unsupported effect rejected; `migrate()` upgrades every old version correctly |
-| `story-runtime` (pure timeline) | Scene at time; seek across scenes; progress; lead-in before `startAtMs`; re-anchoring and interpolation to audio time; pause/resume does not drift; clock stops while buffering; re-anchor on drift > 100 ms; completion; focus fit 16:9 and odd window shapes |
+| `story-runtime` (pure timeline) | Scene at time; seek across scenes; progress; lead-in before `startAtMs`; re-anchoring and interpolation to audio time; pause/resume does not drift; clock stops while buffering; re-anchor on drift > 50 ms; completion; focus fit 16:9 and odd window shapes |
 | `domain` | No publish without main image or with non-`ready` assets; reject media that is missing / not `ready` / owned by another creator (media state passed in as a parameter); snapshot includes metadata + template version + `assets` map + `snapshotVersion`; narration `durationMs` matches the asset; version unchanged when draft is edited; unauthorized users cannot edit; stale revision rejected; slug format and reserved words |
 
 AC-07 thresholds (50 / 100 / 200 ms) are asserted strictly here, with a fake clock. E2E tests (§13.3) check the behavior (paused, seeked, silent after close) with a looser tolerance, so CI is not flaky.
@@ -558,7 +558,7 @@ Out of MVP scope (vision §2.2). Test-first unit tests (§13.1, CLAUDE.md §4) a
 | Risk | Impact | Mitigation |
 |---|---|---|
 | Story editor too complex | High | 3 effects at MVP-0, 5 at MVP-1 (OQ-01) |
-| Audio/animation drift | High | One master clock, resync > 100 ms (§6.5) |
+| Audio/animation drift | High | One master clock, resync > 50 ms (§6.5) |
 | Jerky 3D ↔ 2D transition | High | Project the frame to screen (§6.4) |
 | Slow 3D on weak devices | High | Light templates, variants, stop render loop, grid view |
 | Story feels like a slideshow | High | One continuous canvas |
