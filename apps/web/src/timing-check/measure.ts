@@ -56,11 +56,17 @@ const SEEK_COUNT = 3;
 
 const toTenth = (valueMs: number): number => Math.round(valueMs * 10) / 10;
 
+/** A row's result from its value; a refused start or resume fails, whatever its value. */
 const resultOf = (row: TimingRow, valueMs: number | undefined, isRefused = false): TimingResult => {
   const limitMs = TIMING_LIMITS_MS[row];
   const value = valueMs === undefined ? undefined : toTenth(valueMs);
-  const verdict =
-    value === undefined ? TimingVerdict.NotMeasured : value <= limitMs ? TimingVerdict.Pass : TimingVerdict.Fail;
+  const verdict = isRefused
+    ? TimingVerdict.Fail
+    : value === undefined
+      ? TimingVerdict.NotMeasured
+      : value <= limitMs
+        ? TimingVerdict.Pass
+        : TimingVerdict.Fail;
   return { row, valueMs: value, limitMs, verdict, isRefused };
 };
 
@@ -81,14 +87,12 @@ export const settledRecords = <Frame extends TimingRecord>(records: Frame[]): Fr
 
 type GapInput = { records: TimingRecord[]; narrationStartMs: number };
 
-/** A row that fails whatever its value: a refused start or resume, a narration that never went silent. */
+/** A row that fails whatever its value: a narration that never went silent after close. */
 const failed = (result: TimingResult): TimingResult => ({ ...result, verdict: TimingVerdict.Fail });
 
 /** The first second of the narration; a refused start fails, whatever its gap. */
-export const startResult = ({ records, narrationStartMs, isRefused }: GapInput & { isRefused: boolean }) => {
-  const result = resultOf(TimingRow.Start, largestGapMs(records, narrationStartMs), isRefused);
-  return isRefused ? failed(result) : result;
-};
+export const startResult = ({ records, narrationStartMs, isRefused }: GapInput & { isRefused: boolean }) =>
+  resultOf(TimingRow.Start, largestGapMs(records, narrationStartMs), isRefused);
 
 export const inStepResult = ({ records, narrationStartMs }: GapInput): TimingResult =>
   resultOf(TimingRow.InStep, largestGapMs(records, narrationStartMs));
@@ -120,7 +124,8 @@ export const pauseDistancesMs = ({ pausedAtMs, beforeResumeMs, afterResumeMs, re
 
 /**
  * The pause row's input: the paused positions, the frames read in the 1 500 ms after the resume, and whether the
- * browser refused the resume (absent: it did not).
+ * browser refused the resume (absent: it did not). Optional here, where `startResult` requires it, because the older
+ * reviewed tests of the pause row give none.
  */
 type PauseRowInput = PausedPositions & GapInput & { isRefused?: boolean };
 
@@ -136,12 +141,11 @@ export const pauseResult = ({
   ...positions
 }: PauseRowInput): TimingResult => {
   const resumedGapMs = largestGapMs(records, narrationStartMs);
-  const result = resultOf(
+  return resultOf(
     TimingRow.Pause,
     resumedGapMs === undefined ? undefined : Math.max(movedWhilePausedMsOf(positions), resumedGapMs),
     isRefused,
   );
-  return isRefused ? failed(result) : result;
 };
 
 /** The largest gap after each seek, counting only records after the narration finished seeking. */
