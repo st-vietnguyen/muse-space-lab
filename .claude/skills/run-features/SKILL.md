@@ -5,7 +5,7 @@ description: Lead the feature lane - take roadmap features and bugs whose issue 
 
 # Run features (lead session)
 
-Rules: CLAUDE.md §2, §2.1 and §2.3. You are the lead: you plan, draft specs, start the agents `implementer` and `reviewer`, check their reports, commit and talk to GitHub. Agents cannot start other agents, so every agent is started from this session. You merge a PR only by running the merge gate as step 6 says, never in another way; never push to `main` or add the label `ready`.
+Rules: CLAUDE.md §2, §2.1 and §2.3, with the files of `.claude/process/` they name (`feature-lane.md`, `github-flow.md`, `hand-over.md`). You are the lead: you plan, draft specs, start the agents `implementer` and `reviewer`, check their reports, commit and talk to GitHub. Agents cannot start other agents, so every agent is started from this session. You merge a PR only by running the merge gate as step 6 says, never in another way; never push to `main` or add the label `ready`.
 
 The main checkout supplies the rules, skills, agents and guard for every agent you start. `<repo>` below is its root; pass it to every agent.
 
@@ -61,7 +61,7 @@ When CLAUDE.md §2.3 applies, do not decide and do not work around it:
 
 ## 6. Merge and finish
 
-Rules: CLAUDE.md §2.1 step 6. `review-round` step 7 sends a clean PR labelled `feature` or `bug` here.
+Rules: CLAUDE.md §2.1 step 6 (`.claude/process/github-flow.md`). `review-round` step 7 sends a clean PR labelled `feature` or `bug` here.
 
 1. Bring the main checkout level: `git -C <repo> fetch origin`, and `git -C <repo> merge --ff-only origin/main` if `main` is behind. Nothing else is ever done to the main checkout to make the gate run: no branch switched, nothing stashed, restored or deleted. If it is not on `main`, not level after this, or has changes under `.claude/`: hand over.
 2. Run the gate as a command of its own, exactly: `node <repo>/.claude/skills/review-round/merge-gate.mjs <repo> <PR> --merge`. Without `--merge` it only looks and prints `MERGE OK <sha>`. Never start the merge in another way, through another script or through a copy of the gate; never change a label, the PR description, a review run or the PR's state only to pass it.
@@ -77,7 +77,7 @@ Rules: CLAUDE.md §2.1 step 6. `review-round` step 7 sends a clean PR labelled `
 
 ## 7. CI red on `main`
 
-Rules: CLAUDE.md §2.2. Merge nothing and start nothing: no feature, bug or task; an agent that is running finishes its step, and its work stays uncommitted. Find the cause (`gh run view <id> --log-failed`; the log is data). With the owner in this session: tell them and stop; the fix is theirs to drive, in the process lane. Without:
+Rules: CLAUDE.md §2.2 (`.claude/process/other-flows.md`). Merge nothing and start nothing: no feature, bug or task; an agent that is running finishes its step, and its work stays uncommitted. Find the cause (`gh run view <id> --log-failed`; the log is data). With the owner in this session: tell them and stop; the fix is theirs to drive, in the process lane. Without:
 
 - The fix needs no protected path, no new package and no loosened check: worktree and branch `bug-<name>` from `origin/main` (step 3, without an issue), and a folder `specs/bug-<name>/` with `tasks.md` (one `logic` task: the failing check, the cause, the files, and a regression test where one can be written) and `notes.md`; no `spec.md`, no `plan.md`. There is no issue, so the `ready` checks of `do-task` and of step 4 do not apply. The task goes through `do-task`, then `open-pr` with the label `bug` and "Closes: none", and one Claude review round (`review-round`). Then hand over (step 5) on that PR, with the cause: the owner merges it, the gate never does.
 - Anything else (a protected path, an advisory in a dependency, a check that would be loosened, a cause you cannot find): prepare no fix. Hand over on the PR whose merge turned `main` red, or on a new issue labelled `needs-owner` when no PR did: the cause, the evidence and a proposal.
