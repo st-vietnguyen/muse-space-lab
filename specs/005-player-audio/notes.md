@@ -190,6 +190,7 @@ The file is binary, so a review cannot read it. What can be checked: its size, t
   - Asked: "005, dòng Pause trên Safari (73 ms / giới hạn 50): trong lúc pause vị trí không nhúc nhích (0 ms) và code không ghi đè vị trí; 73 ms là thời gian Safari tự cần để phát tiếng lại sau khi resume, code không đổi được. Sau resume, hình vẫn bám theo tiếng (lệch lớn nhất 48 ms). Xử lý dòng này thế nào?" Options: "Đo độ lệch hình–tiếng (Recommended)" (FR-024's second value becomes the largest difference between picture and sound in the 1.5 s after the resume, limit 50 ms as before; the browser's delay stays in the record; AC-07 keeps its words; the reviewed tests of the row are corrected and reviewed again; sure to pass only with a distance of 50 ms), "Giữ nguyên, ghi nhận trượt" (Safari's row stays a recorded fail) and "Nâng giới hạn lên 100 ms" (a change to AC-07; not recommended). **The owner chose "Đo độ lệch hình–tiếng (Recommended)".** This is the owner's approval for changing the reviewed tests of the pause row (CLAUDE.md §4).
   - What follows: FR-032 and FR-024 in `spec.md`, the HLD's number, T011 and T012 in `tasks.md`; then Chrome and Safari are measured again.
 - **2026-12-07, the feature is parked until the owner's process change is merged (asked in the lead's session).** While T011's tests were in review, the main checkout got uncommitted changes to the rules the agents read (`CLAUDE.md`, `.claude/agents/reviewer.md`, six skills, a new `.claude/process/`), which the owner confirmed as the owner's own for `docs/ROADMAP.md` and did not deny for the rest. The lead stopped and offered: 1, park 005 until the process change is merged (recommended); 2, the owner takes the change out of the main checkout and 005 goes on under the rules in force; 3, go on under the draft. The owner answered: "chọn 1, gác 005 tới khi merge xong PR quy trình". So no agent runs for 005 and nothing of it is committed until the process PR is merged and its build on `main` is green; then the work goes on from "State (2026-12-07, T011's tests in review, the work held)", under the new rules.
+- **2026-12-07, Chrome's stall row after the fix (asked in the lead's session).** The owner's first run in Chrome after T011 and T012 had no stall row (the step not run, or the text copied before it), and the row had been measured only once, on 2026-12-04, before T011 (64.2 ms). Asked: "005: Chrome 157 và Safari 18.6 đều qua mọi dòng đã đo sau khi sửa (Safari: Start 50, Pause 30, Seek 50 ms). Nhưng văn bản Chrome không có dòng Stall: bước stall chưa chạy hoặc văn bản được copy trước nó. Dòng Stall của Chrome mới được đo một lần, ngày 04/12, trước khi sửa (64,2 ms, qua). Bạn muốn xử lý thế nào?" Options: "Đo lại bước stall (Recommended)" and "Giữ giá trị 04/12". **The owner chose "Đo lại bước stall (Recommended)"** and gave the run the same day: all six rows in one run, the stall row 71.1 ms, a pass ("Timing check results", "Chrome 157 with the stall step, after T011 and T012").
 
 ## Timing check results
 
@@ -365,6 +366,45 @@ seek 3: largest gap 50 ms at 800 ms, enough of the file yes
 - **Chrome holds the position too, for about 50 ms** after a start, a resume and a seek (start: 15 at 33 ms and still 18 at 67 ms), which is where its 48 ms come from; the frame at 150 ms finds more than 50 and brings the clock back (97/97, 137/137). At a resume Chrome's `playing` report carries a position 40 ms ahead of the paused one (cause 3), which the clock takes. Chrome's pause row was 4.4 to 34.6 ms under the older definition (the distance from an unbroken continuation, 8 ms in this run) and is 47.8 ms under the new one, close to its limit of 50: the row now reads the gap after the resume, which the rule keeps at 50 at most.
 - **Safari's own delay at a resume is still there, for information:** `play` is reported 85 ms after the command and the narration is 91 ms behind an unbroken continuation; picture and narration are at most 30 ms apart meanwhile.
 - **The stall row is missing from Chrome's text:** the stall step was not run, or the text was copied before it. Chrome's stall row was measured once, on 2026-12-04 before T011 (64.2 ms, pass). Whether that value stands or the step is run again on this code is the owner's (FR-027: a row that stays "not measured").
+
+### Chrome 157 with the stall step, after T011 and T012 (2026-12-07)
+
+Given by the owner in the lead's session on 2026-12-07, after the owner chose to run the stall step again ("Owner's answers"); measured on the branch at `8d51daa`, served on port 4174 as before. One run, the main run on the connection as it is, then the connection slowed and "Measure a stall". **All six rows are measured in this one run and pass.** Word for word:
+
+```text
+Timing check results
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36
+Start: 37.6 ms, limit 100 ms, pass
+In step: 11.4 ms, limit 100 ms, pass
+Pause: 34.9 ms, limit 50 ms, pass
+Seek: 48 ms, limit 100 ms, pass
+Close: 0 ms, limit 200 ms, pass
+Stall: 71.1 ms, limit 100 ms, pass
+start: largest gap 38 ms at 50 ms, enough of the file yes
+  0 0/11; 2 play 0/13>13; 2 playing 0/13>0; 16 0/14; 33 10/31; 50 10/48; 66 13/13; 84 30/30; 99 47/45; 116 67/63; 133 85/79; 150 102/97; 166 109/113; 183 127/129; 199 146/146; 216 164/163; 233 181/179; 250 201/197; 265 timeupdate 217/211>217; 266 218/218; 283 225/235; 299 242/251; 317 261/269; 333 279/285; 349 297/301; 366 316/318; 383 333/335; 400 351/352; 416 358/368; 433 377/385; 449 395/401; 467 413/419; 483 430/435; 530 timeupdate 482/482>482; 796 timeupdate 749/747>749
+paused: position at the pause 10968 ms, before the resume 10968 ms, reports 1 timeupdate 10968/10968>10968; 1 pause 10968/10968>10968
+resume: largest gap 35 ms at 149 ms, enough of the file yes, moved while paused 0 ms, off an unbroken continuation 22 ms, position set no
+  0 play 50/0>0; 0 playing 50/0>50; 15 65/65; 32 65/82; 49 68/98; 66 87/116; 83 103/132; 99 122/149; 116 140/166; 132 147/182; 149 164/199; 166 183/216; 182 201/232; 199 220/249; 216 238/266; 232 255/282; 249 273/299; 263 timeupdate 277/313>277; 267 281/281; 282 299/297; 299 318/314; 316 334/331; 333 353/347; 349 371/364; 366 390/381; 383 407/397; 399 414/414; 416 432/431; 434 452/448; 449 469/464; 466 486/481; 483 505/497; 500 524/515; 529 timeupdate 543/544>543; 795 timeupdate 810/809>810; 1061 timeupdate 1075/1076>1075; 1326 timeupdate 1342/1341>1342
+seek 1: largest gap 48 ms at 66 ms, enough of the file yes
+  1 seeking 0/0>0; 1 waiting 0/0>1; 3 timeupdate 0/1>0; 3 seeked 0/0>0; 3 playing 0/0>0; 18 0/15; 33 13/30; 50 13/47; 66 15/63; 84 33/81; 100 51/97; 116 69/113; 133 88/130; 150 95/95; 167 111/111; 184 131/129; 200 148/145; 217 168/162; 233 184/178; 250 202/195; 263 timeupdate 217/208>217; 267 222/222; 283 228/237; 300 246/254; 316 263/271; 333 282/288; 350 300/304; 367 320/322; 383 337/337; 400 354/354; 416 361/371; 433 379/387; 450 398/404; 467 415/421; 484 434/438; 500 452/454; 529 timeupdate 483/483>483; 794 timeupdate 749/748>749; 1059 timeupdate 1013/1014>1013; 1326 timeupdate 1270/1280>1270
+seek 2: largest gap 48 ms at 67 ms, enough of the file yes
+  0 seeking 0/0>0; 0 waiting 0/0>0; 2 timeupdate 0/0>0; 2 seeked 0/0>0; 2 playing 0/0>0; 17 0/15; 33 15/32; 50 15/48; 67 17/65; 83 36/82; 99 52/98; 117 71/115; 133 90/132; 150 97/97; 167 113/113; 183 132/130; 200 151/147; 217 169/163; 233 188/180; 250 204/197; 262 timeupdate 218/209>218; 267 223/223; 283 230/239; 301 249/257; 317 265/273; 333 283/289; 350 302/306; 368 322/324; 383 339/339; 401 357/357; 417 363/373; 433 381/389; 450 400/406; 467 418/423; 483 435/439; 500 454/456; 527 timeupdate 483/483>483; 793 timeupdate 750/748>750; 1059 timeupdate 1015/1015>1015; 1324 timeupdate 1272/1280>1272
+seek 3: largest gap 44 ms at 149 ms, enough of the file yes
+  0 seeking 0/0>0; 0 waiting 0/0>0; 1 timeupdate 0/0>0; 1 seeked 0/0>0; 1 playing 0/0>0; 16 5/14; 32 5/31; 49 17/48; 66 24/64; 83 44/82; 99 61/98; 117 79/115; 132 96/131; 149 103/148; 166 122/164; 183 141/181; 199 157/198; 216 176/214; 232 194/231; 249 213/248; 261 timeupdate 225/260>225; 266 229/229; 283 237/247; 299 255/263; 316 274/280; 332 292/296; 349 309/313; 366 327/329; 382 346/346; 399 353/363; 417 372/380; 432 388/396; 449 407/413; 466 425/430; 482 444/446; 499 460/463; 527 timeupdate 480/490>480; 793 timeupdate 757/746>757; 1058 timeupdate 1013/1022>1013; 1324 timeupdate 1277/1279>1277
+```
+
+**Where FR-027 stands with this** (the owner's decisions of 2026-12-04 and 2026-12-07):
+
+| Row | Limit | Chrome 157 (this run) | Safari 18.6 (the run above) |
+|---|---|---|---|
+| Start | 100 ms | 37.6, pass | 50, pass |
+| In step | 100 ms | 11.4, pass | 1, pass |
+| Pause | 50 ms | 34.9, pass | 30, pass |
+| Seek | 100 ms | 48, pass | 50, pass |
+| Close | 200 ms | 0, pass | 0, pass |
+| Stall | 100 ms | 71.1, pass | not measured (the owner's decision of 2026-12-04) |
+
+Edge and Firefox are not measured (the owner's answer of 2026-12-04). So every row the owner asked for is measured on the code of the pull request and passes: the go for ADR-010's approach stands, with the three limits the pull request names (Edge and Firefox, Safari's stall row, "the latest Safari" taken as 18.6).
 
 ## Safari's failing rows: what the code says (2026-12-04, input for the tasks after T009)
 
