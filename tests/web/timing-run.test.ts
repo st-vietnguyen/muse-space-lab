@@ -210,6 +210,17 @@ const expectReleased = (audio: TestAudio) => {
   expect(audio.calls.slice(-2).map(({ call }) => call)).toEqual(["remove-src", "load"]);
 };
 
+/**
+ * The first sound element's position stands still from the frame at `fromMs` on: after each of `count` frames, 10 ms
+ * apart, it moves back by the frame's 10 ms.
+ */
+const standStill = async (timing: ReturnType<typeof setup>, fromMs: number, count: number) => {
+  for (const atMs of Array.from({ length: count }, (_, index) => fromMs + index * FRAME_MS)) {
+    await timing.advanceTo(atMs);
+    timing.element(0).sound.slip(FRAME_MS);
+  }
+};
+
 describe("createTimingRun, main run", () => {
   test("should load the narration's file and wait for it to be able to play", async () => {
     const timing = setup();
@@ -271,7 +282,7 @@ describe("createTimingRun, main run", () => {
     await timing.advanceTo(IN_STEP_FROM);
     inStepAgain();
     await timing.advanceTo(7_000);
-    sound.slip(120); // the in-step row: 120 ms behind
+    sound.slip(45); // the in-step row: 45 ms behind, within the 50 ms the control leaves alone (FR-032)
     await timing.advanceTo(PAUSED_AT - FRAME_MS);
     inStepAgain();
     await timing.advanceTo(13_000);
@@ -282,7 +293,7 @@ describe("createTimingRun, main run", () => {
 
     expect(timing.results()).toEqual({
       [TimingRow.Start]: rowOf(TimingRow.Start, 20, TimingVerdict.Pass),
-      [TimingRow.InStep]: rowOf(TimingRow.InStep, 120, TimingVerdict.Fail),
+      [TimingRow.InStep]: rowOf(TimingRow.InStep, 45, TimingVerdict.Pass),
       [TimingRow.Pause]: rowOf(TimingRow.Pause, 30, TimingVerdict.Pass),
       [TimingRow.Seek]: rowOf(TimingRow.Seek, 25, TimingVerdict.Pass),
       [TimingRow.Close]: rowOf(TimingRow.Close, 0, TimingVerdict.Pass),
@@ -296,13 +307,13 @@ describe("createTimingRun, main run", () => {
 
     await timing.advanceTo(SEEKS_AT[0]);
     audio.seeking = true;
-    audio.sound.slip(300); // 300 ms behind while the first seek runs
+    audio.sound.slip(45); // 45 ms behind while the first seek runs, within the 50 ms the control leaves alone
     await timing.advanceTo(SEEKS_AT[0] + 100);
     audio.seeking = false;
-    audio.sound.slip(-260); // 300 − 260 = 40 ms behind once seeking ended
+    audio.sound.slip(-25); // 45 − 25 = 20 ms behind once seeking ended
     await timing.advanceTo(MAIN_RUN_ENDS_AT);
 
-    expect(timing.results()[TimingRow.Seek]).toEqual(rowOf(TimingRow.Seek, 40, TimingVerdict.Pass));
+    expect(timing.results()[TimingRow.Seek]).toEqual(rowOf(TimingRow.Seek, 20, TimingVerdict.Pass));
   });
 
   test("should count the frames taken while the narration seeks in the start and the in-step row", async () => {
@@ -320,13 +331,27 @@ describe("createTimingRun, main run", () => {
     };
 
     await seekFor100Ms(1_500, 30);
-    await seekFor100Ms(7_000, 120);
+    await seekFor100Ms(7_000, 45); // within the 50 ms the control leaves alone (FR-032)
     await timing.advanceTo(PAUSED_AT);
 
     expect(timing.results()).toEqual({
       [TimingRow.Start]: rowOf(TimingRow.Start, 30, TimingVerdict.Pass),
-      [TimingRow.InStep]: rowOf(TimingRow.InStep, 120, TimingVerdict.Fail),
+      [TimingRow.InStep]: rowOf(TimingRow.InStep, 45, TimingVerdict.Pass),
     });
+  });
+
+  // T011 (FR-032), Safari's record of 2026-12-07: the narration's position stands still after the start and after each
+  // seek without any report of the element, so only the control's comparison at every frame brings the clock to it.
+  test("should give a start and a seek row of 50 ms for a narration that stands 100 ms after its start and 180 ms after each seek", async () => {
+    const timing = setup();
+    timing.start();
+
+    await standStill(timing, NARRATION_STARTS_AT, 11);
+    for (const seekAtMs of SEEKS_AT) await standStill(timing, seekAtMs, 18);
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(timing.results()[TimingRow.Start]).toEqual(rowOf(TimingRow.Start, 50, TimingVerdict.Pass));
+    expect(timing.results()[TimingRow.Seek]).toEqual(rowOf(TimingRow.Seek, 50, TimingVerdict.Pass));
   });
 
   test("should start once when the element says again that it can play", async () => {
@@ -647,8 +672,8 @@ describe("createTimingRun, dispose", () => {
 // whole numbers, [time, story time, element position, seeking] and [time, event, element position, story time before,
 // story time after], times as `now()` gives them.
 describe("createTimingRun, the record", () => {
-  /** The frames the narration's position stands still at: the start's command and the 140 ms after it. */
-  const HELD_FRAMES_AT = Array.from({ length: 15 }, (_, index) => NARRATION_STARTS_AT + index * FRAME_MS);
+  /** How many frames the narration's position stands still at: the start's command and the 140 ms after it. */
+  const HELD_FRAME_COUNT = 15;
 
   /** The record in the latest state; fails when there is none. */
   const recordOf = (timing: ReturnType<typeof setup>) => {
@@ -683,7 +708,8 @@ describe("createTimingRun, the record", () => {
   /**
    * The main run with a narration whose position stands still for 140 ms after its start (it moves back after every
    * frame by the frame's 10 ms) and that then reports `playing` at 0. One report comes in the lead-in, before the start,
-   * and two in the start's first second.
+   * and two in the start's first second. The control brings the clock back to the narration at the frames that find the
+   * two more than 50 ms apart, 1 070 and 1 130 ms (FR-032).
    */
   async function lateStart() {
     const timing = setup();
@@ -691,10 +717,7 @@ describe("createTimingRun, the record", () => {
     const audio = timing.element(0);
     await timing.advanceTo(500);
     audio.fire(SoundEvent.Seeking);
-    for (const atMs of HELD_FRAMES_AT) {
-      await timing.advanceTo(atMs);
-      audio.sound.slip(FRAME_MS);
-    }
+    await standStill(timing, NARRATION_STARTS_AT, HELD_FRAME_COUNT);
     audio.fire(SoundEvent.Playing);
     await timing.advanceTo(1_500);
     audio.fire(SoundEvent.Pause);
@@ -708,7 +731,7 @@ describe("createTimingRun, the record", () => {
 
     expect([start.commandAtMs, start.baseMs]).toEqual([NARRATION_STARTS_AT, 0]);
     expect(reportsOf(start.reports)).toEqual([
-      [1_140, SoundEvent.Playing, 0, S + 140, S],
+      [1_140, SoundEvent.Playing, 0, S + 20, S],
       [1_500, SoundEvent.Pause, 360, S + 360, S + 360],
       [1_500, SoundEvent.Seeking, 360, S + 360, S + 360],
     ]);
@@ -718,14 +741,16 @@ describe("createTimingRun, the record", () => {
     const timing = await lateStart();
     const start = reached(recordOf(timing).start);
 
+    // The clock runs on from the start until a frame finds it 60 ms ahead, which shows it back at the narration.
+    const clockAheadMs = [10, 20, 30, 40, 50, 60, 10, 20, 30, 40, 50, 60, 10, 20];
     expect(framesOf(start.frames.slice(0, 16))).toEqual([
       [1_000, S, 0, false],
-      ...HELD_FRAMES_AT.slice(1).map((atMs) => [atMs, S + atMs - NARRATION_STARTS_AT, 10, false]),
+      ...clockAheadMs.map((aheadMs, index) => [NARRATION_STARTS_AT + (index + 1) * FRAME_MS, S + aheadMs, 10, false]),
       [1_150, S + 10, 10, false],
     ]);
     // Every frame of the narration's first second, 1 000 to 2 000 ms, as the start row counts them.
     expect(start.frames).toHaveLength(101);
-    expect(timing.results()[TimingRow.Start]).toEqual(rowOf(TimingRow.Start, 130, TimingVerdict.Fail));
+    expect(timing.results()[TimingRow.Start]).toEqual(rowOf(TimingRow.Start, 50, TimingVerdict.Pass));
   });
 
   test("should mark the frames read while the element was seeking in their seek's frames", async () => {

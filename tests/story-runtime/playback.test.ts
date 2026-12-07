@@ -5,6 +5,7 @@ import {
   createStoryClock,
   createStoryPlayback,
   NarrationReportType,
+  type Reading,
 } from "../../packages/story-runtime/src/index.js";
 import type { Story } from "../../packages/story-schema/src/story.js";
 import { createSimulatedAudio } from "./simulated-audio.js";
@@ -38,18 +39,19 @@ function setup({ story = referenceTiming, fileMs = REFERENCE_FILE_MS }: { story?
     playback,
     finished,
     advance,
-    // The player's frame loop: a reading every frame for `durationMs` of simulated time.
-    frames: (durationMs: number) => {
+    // The player's frame loop: a reading every frame for `durationMs` of simulated time; `beforeReading` runs at each
+    // frame with the time that passed, before its reading. Gives back the control's readings.
+    frames: (durationMs: number, beforeReading: (passedMs: number) => void = () => undefined) => {
+      const readAfter = (passedMs: number) => {
+        advance(passedMs);
+        beforeReading(passedMs);
+        return playback.read();
+      };
       const steps = Math.floor(durationMs / FRAME_MS);
-      Array.from({ length: steps }).forEach(() => {
-        advance(FRAME_MS);
-        playback.read();
-      });
-      advance(durationMs - steps * FRAME_MS);
-      playback.read();
+      return [...Array.from({ length: steps }, () => readAfter(FRAME_MS)), readAfter(durationMs - steps * FRAME_MS)];
     },
-    // |story time − (S + narration position)|, from one clock reading and the element's position.
-    gap: () => Math.abs(clock.read().timeMs - (S + audio.currentTime * 1_000)),
+    // |story time − (S + narration position)|, from one reading (by default the clock's now) and the element's position.
+    gap: (reading: Reading = clock.read()) => Math.abs(reading.timeMs - (S + audio.currentTime * 1_000)),
   };
 }
 
@@ -136,19 +138,198 @@ describe("the element's events", () => {
 });
 
 describe("in step", () => {
-  test("should leave the element alone while it runs 60 ms behind and close the gap at its next timeupdate", () => {
+  // Corrected by T011 (FR-032): it ran 60 ms behind, which the control no longer leaves so; beyond 50 ms see
+  // "following the narration between its reports".
+  test("should leave the element alone while it runs 40 ms behind and close the gap at its next timeupdate", () => {
     const { audio, frames, gap } = playingAt(20_000);
-    audio.slip(60);
+    audio.slip(40);
     const setsBefore = audio.positionSetCount();
     const gaps = Array.from({ length: 4 }).map(() => {
       frames(250);
       return gap();
     });
     expect(Math.max(...gaps)).toBeLessThanOrEqual(100);
-    expect(gaps).toEqual([60, 60, 60, 60]);
+    expect(gaps).toEqual([40, 40, 40, 40]);
     expect(audio.positionSetCount()).toBe(setsBefore);
     audio.emit(NarrationReportType.TimeUpdate);
     expect(gap()).toBe(0);
+  });
+});
+
+// T011 (FR-032): while the story plays inside the span and the element plays, every reading and every command compares
+// the clock's narration position with the element's; more than 50 ms apart, the element's position goes to the clock as
+// a position report and the reading is the clock's after it. The element is only read.
+const FOLLOW_LIMIT_MS = 50;
+
+describe("following the narration between its reports", () => {
+  test("should report a narration that slipped 60 ms behind at the next reading, with no event and no position write", () => {
+    const { audio, advance, playback, clock } = playingAt(20_000);
+    audio.slip(60);
+    const writes = audio.positionSetCount();
+    advance(FRAME_MS);
+    const reading = playback.read();
+    expect(reading.timeMs).toBe(19_956);
+    expect(reading.timeMs).toBe(S + audio.currentTime * 1_000);
+    expect(clock.read().timeMs).toBe(19_956);
+    expect(audio.positionSetCount()).toBe(writes);
+    advance(250);
+    expect(playback.read().timeMs).toBe(20_206);
+  });
+
+  test.each([
+    ["behind", 50],
+    ["ahead of", -50],
+  ])("should report nothing for a narration 50 ms %s the clock and let the clock run on", (_side, behindMs) => {
+    const { audio, advance, playback } = playingAt(20_000);
+    audio.slip(behindMs);
+    expect(playback.read().timeMs).toBe(20_000);
+    advance(500);
+    expect(playback.read().timeMs).toBe(20_500);
+    expect(audio.currentTime * 1_000).toBe(15_500 - behindMs);
+  });
+
+  test.each([
+    ["behind", 51, 19_949],
+    ["ahead of", -51, 20_051],
+  ])("should bring the clock to a narration 51 ms %s it at the reading", (_side, behindMs, timeMs) => {
+    const { audio, playback } = playingAt(20_000);
+    audio.slip(behindMs);
+    expect(playback.read().timeMs).toBe(timeMs);
+  });
+
+  test("should take the clock forward to a narration 60 ms ahead of it", () => {
+    const { audio, advance, playback } = playingAt(20_000);
+    audio.slip(-60);
+    const writes = audio.positionSetCount();
+    advance(FRAME_MS);
+    expect(playback.read().timeMs).toBe(20_076);
+    expect(audio.positionSetCount()).toBe(writes);
+  });
+
+  test("should follow a narration 60 ms behind on a play() while it already plays, without playing it again", () => {
+    const { audio, playback, clock } = playingAt(20_000);
+    audio.slip(60);
+    const plays = audio.playCount();
+    playback.play();
+    expect(clock.read().timeMs).toBe(19_940);
+    expect(audio.playCount()).toBe(plays);
+  });
+});
+
+// SC-001, FR-032: a narration whose position stands still while the clock runs, read every frame. The gap of each
+// reading is |story time − (S + the element's position)|; frames of 16 ms make the clock run 16, 32, 48 and then 64 ms
+// ahead, where the reading reports the element and shows the gap closed.
+describe("a narration that stands still while the clock runs", () => {
+  // The control's readings every frame for `durationMs` while the element's position stands still (it moves back at
+  // each frame by the time that passed), and the gap of each. The position is the same at every reading, so the gaps
+  // can be taken after the frames.
+  const standingGaps = ({ audio, frames, gap }: ReturnType<typeof setup>, durationMs: number) =>
+    frames(durationMs, (passedMs) => audio.slip(passedMs)).map((reading) => gap(reading));
+  const STANDING_200_MS_GAPS = [16, 32, 48, 0, 16, 32, 48, 0, 16, 32, 48, 0, 8];
+
+  test("should keep every reading within 50 ms of a narration that stands for 200 ms right after its start at S", () => {
+    const playingStory = setup();
+    playingStory.playback.play();
+    playingStory.advance(5_000);
+    expect(playingStory.playback.read().timeMs).toBe(S);
+    const gaps = standingGaps(playingStory, 200);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(FOLLOW_LIMIT_MS);
+    expect(gaps).toEqual(STANDING_200_MS_GAPS);
+    expect(playingStory.audio.positionSetCount()).toBe(0);
+  });
+
+  test("should keep every reading within 50 ms of a narration that stands for 200 ms after a resume", () => {
+    const playingStory = playingAt(20_000);
+    playingStory.playback.pause();
+    playingStory.advance(3_000);
+    playingStory.playback.play();
+    const writes = playingStory.audio.positionSetCount();
+    const gaps = standingGaps(playingStory, 200);
+    expect(Math.max(...gaps)).toBeLessThanOrEqual(FOLLOW_LIMIT_MS);
+    expect(gaps).toEqual(STANDING_200_MS_GAPS);
+    expect(playingStory.audio.positionSetCount()).toBe(writes);
+  });
+
+  test("should keep every reading within 50 ms of a narration that stands for 200 ms while and after it seeks", () => {
+    const playingStory = playingAt(20_000);
+    playingStory.playback.seek(30_000);
+    const writes = playingStory.audio.positionSetCount();
+    const whileSeeking = standingGaps(playingStory, 100);
+    playingStory.audio.emit(NarrationReportType.Seeked);
+    const afterSeeked = standingGaps(playingStory, 100);
+    expect(Math.max(...whileSeeking, ...afterSeeked)).toBeLessThanOrEqual(FOLLOW_LIMIT_MS);
+    expect(whileSeeking).toEqual([16, 32, 48, 0, 16, 32, 36]);
+    expect(afterSeeked).toEqual([16, 32, 48, 0, 16, 32, 36]);
+    expect(playingStory.audio.currentTime).toBe(25);
+    expect(playingStory.audio.positionSetCount()).toBe(writes);
+  });
+});
+
+describe("following the narration only while it plays inside the span", () => {
+  test("should report nothing for a narration 60 ms away while the story is paused", () => {
+    const { audio, advance, playback } = playingAt(20_000);
+    playback.pause();
+    audio.slip(60);
+    advance(1_000);
+    expect(playback.read()).toMatchObject({ timeMs: 20_000, status: ClockStatus.Paused });
+  });
+
+  test("should report nothing for a narration 60 ms away while the story waits for it", () => {
+    const { audio, frames, playback } = playingAt(20_000);
+    audio.stall();
+    audio.slip(60);
+    frames(1_000);
+    expect(playback.read()).toMatchObject({ timeMs: 20_000, status: ClockStatus.Buffering });
+  });
+
+  test("should play on in silence past a narration that ended before the span does, without pulling the clock back", () => {
+    const { audio, frames, playback } = playingAt(50_000, { fileMs: 50_000 });
+    frames(5_000);
+    expect(audio.ended).toBe(true);
+    frames(1_000);
+    expect(playback.read()).toMatchObject({ timeMs: 56_000, status: ClockStatus.Playing, narrationMs: 51_000 });
+    expect(audio.currentTime * 1_000).toBe(50_000);
+  });
+
+  test("should keep the clock's time in the lead-in while an element plays there", () => {
+    const { audio, advance, playback } = setup();
+    playback.play();
+    void audio.play();
+    advance(2_000);
+    expect(playback.read()).toMatchObject({ timeMs: 2_000, status: ClockStatus.Playing });
+    expect(playback.read().narrationMs).toBeUndefined();
+  });
+
+  test("should keep the clock's time after the span while an element 500 ms away still plays there", () => {
+    const { audio, advance, playback } = playingAt(58_000, { fileMs: LONG_FILE_MS });
+    advance(3_000);
+    audio.slip(500);
+    expect(audio.paused).toBe(false);
+    expect(playback.read()).toMatchObject({ timeMs: 61_000, status: ClockStatus.Playing });
+  });
+
+  test("should not read the element at all for a story without narration", () => {
+    let source = 0;
+    const now = () => source;
+    const clock = createStoryClock(withoutNarration, now);
+    const accessed: string[] = [];
+    const watched = new Proxy(createSimulatedAudio(now, REFERENCE_FILE_MS), {
+      get: (target, key, receiver) => {
+        accessed.push(String(key));
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    const playback = createStoryPlayback(withoutNarration, clock, watched);
+    playback.play();
+    Array.from({ length: 1_000 }).forEach(() => {
+      source += FRAME_MS;
+      playback.read();
+    });
+    playback.seek(30_000);
+    playback.pause();
+    playback.play();
+    playback.read();
+    expect(accessed).toEqual([]);
   });
 });
 
