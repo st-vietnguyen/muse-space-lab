@@ -248,6 +248,44 @@ What the two texts say and do not say:
 
 **The owner's decision (2026-12-04, "Owner's answers"):** go on with the approach of ADR-010. Edge and Firefox are not measured. Safari's three failing rows get tasks after T009 that find the cause and fix it, and the owner then measures Chrome and Safari again; the pull request waits for that measurement. The stall row is measured in Chrome only (still to come); Safari's stays "not measured".
 
+### Safari 18.6 with the record of T010 (2026-12-07)
+
+Given by the owner in the lead's session on 2026-12-07, measured on the branch after the second merge of `main` (the build of `d0fa07a`), served on port 4174 as before; the sound output was not asked again (2026-12-04: the Mac's built-in speakers). One run. The text was copied before the stall step, so it has no stall line; Safari's stall row stays "not measured" by the owner's decision of 2026-12-04. Word for word:
+
+```text
+Timing check results
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15
+Start: 83.3 ms, limit 100 ms, pass
+In step: 1.1 ms, limit 100 ms, pass
+Pause: 73.4 ms, limit 50 ms, fail
+Seek: 175.1 ms, limit 100 ms, fail
+Close: 0 ms, limit 200 ms, pass
+start: largest gap 83 ms at 516 ms, enough of the file yes
+  0 0/14; 158 0/0; 158 play 0/172>172; 158 playing 0/172>0; 159 0/1; 166 0/8; 183 0/25; 200 0/42; 216 0/58; 233 0/75; 250 14/92; 276 timeupdate 41/118>41; 294 58/59; 300 64/65; 316 81/81; 333 98/98; 350 114/115; 366 131/131; 383 148/148; 400 164/165; 416 181/181; 433 198/198; 450 198/215; 466 198/231; 483 198/248; 500 198/265; 516 198/281; 527 timeupdate 198/292>198; 539 198/210; 550 207/221; 565 223/236; 583 241/254; 599 257/270; 616 274/287; 778 timeupdate 435/449>435
+paused: position at the pause 10677 ms, before the resume 10677 ms, reports 4 timeupdate 10677/10676>10677; 4 pause 10677/10677>10677
+resume: largest gap 48 ms at 83 ms, enough of the file yes, moved while paused 0 ms, off an unbroken continuation 73 ms, position set no
+  34 play 3/34>34; 35 3/3; 35 playing 3/35>3; 50 3/18; 66 3/34; 83 3/51; 100 27/68; 117 43/85; 133 60/101; 150 77/118; 167 93/135; 183 110/151; 200 127/168; 217 143/185; 233 160/201; 250 177/218; 251 timeupdate 178/219>178; 266 193/193; 284 210/211; 300 227/227; 318 245/245; 333 260/260; 350 277/277; 367 294/294; 383 310/310; 400 327/327; 417 343/344; 433 360/360; 450 377/377; 467 393/394; 483 410/410; 500 427/427; 502 timeupdate 428/429>428; 517 443/443; 752 timeupdate 678/678>678; 1002 timeupdate 929/928>929; 1252 timeupdate 1179/1179>1179
+seek 1: largest gap 159 ms at 867 ms, enough of the file yes
+  4 seeking 0/3>3; 4 timeupdate 0/3>0; 16 0/13 seeking; 33 0/29 seeking; 49 0/46 seeking; 67 0/63 seeking; 84 23/80; 84 timeupdate 24/80>23; 84 seeked 24/23>24; 100 39/40; 117 56/57; 133 72/73; 148 timeupdate 72/88>72; 150 72/74; 167 72/91; 183 72/107; 199 72/123; 217 72/141; 233 85/157; 250 102/174; 266 119/190; 283 135/207; 300 152/224; 316 168/240; 333 185/257; 350 202/274; 367 219/291; 383 235/307; 400 252/252; 400 timeupdate 252/324>252; 417 269/269; 433 285/285; 450 302/302; 467 319/319; 483 335/335; 500 352/352; 651 timeupdate 369/503>369; 867 426/585; 901 timeupdate 460/619>460; 1151 timeupdate 710/710>710; 1401 timeupdate 960/960>960
+seek 2: largest gap 174 ms at 933 ms, enough of the file yes
+  1 seeking 0/1>1; 17 0/17 seeking; 33 0/33 seeking; 50 0/50 seeking; 67 0/67 seeking; 83 0/83 seeking; 100 0/100 seeking; 117 0/117 seeking; 120 timeupdate 23/120>23; 120 seeked 23/23>23; 133 36/36; 150 53/53; 151 timeupdate 54/54>54; 167 70/70; 183 87/87; 185 timeupdate 87/88>87; 200 87/102; 217 87/119; 232 87/134; 250 87/152; 266 87/168; 283 99/185; 300 116/202; 317 133/219; 333 149/235; 350 166/252; 367 183/269; 383 199/285; 400 216/302; 417 233/319; 433 249/335; 435 timeupdate 251/337>251; 449 265/265; 467 283/283; 483 299/299; 500 316/316; 685 timeupdate 382/501>382; 933 456/630; 936 timeupdate 459/633>459; 1186 timeupdate 709/709>709; 1436 timeupdate 960/959>960
+seek 3: largest gap 175 ms at 867 ms, enough of the file yes
+  1 seeking 0/1>1; 17 0/17 seeking; 33 0/33 seeking; 50 0/50 seeking; 67 0/67 seeking; 71 timeupdate 24/71>24; 71 seeked 24/24>24; 83 36/36; 100 52/53; 117 69/70; 133 86/86; 134 timeupdate 86/87>86; 150 86/102; 167 86/119; 182 86/134; 200 86/152; 217 86/169; 233 99/185; 250 116/202; 266 132/218; 283 149/235; 300 166/252; 317 183/269; 333 199/285; 350 216/302; 367 233/319; 383 249/335; 385 timeupdate 250/336>251; 400 266/266; 417 283/283; 433 299/299; 450 316/316; 467 333/333; 483 349/349; 499 365/365; 635 timeupdate 383/501>383; 867 439/615; 885 timeupdate 458/633>458; 1135 timeupdate 708/708>708; 1385 timeupdate 958/958>958
+```
+
+**What the record shows** (the lead's reading of the one run; a frame is `time element/clock`, a report `time name element/clock before>after`, the positions against the moment's base; the cause numbers are those of the section below):
+
+- **Seek (175.1 ms, fail): cause 1, and more than once per seek.** After each seek the narration's position runs in step with the clock for a short while and then stands, or nearly stands, in three bouts: about 70 to 85 ms from about 135 ms after the seek (seek 1: 72 at 133 ms and still 72 at 217 ms), and twice between about 500 and 900 ms after it (seek 1: 352 at 500 ms, 369 at 651 ms, 426 at 867 ms, so 74 ms of sound in 367 ms; the other two seeks alike). No `waiting` report comes, so the clock does not stop: it runs on from the last report, and the next `timeupdate`, which Safari sends every 250 ms, pulls it back by what has built up (72, 134 and 159 ms in seek 1). The row's value is the last frame before such a report. From about 900 ms after the seek the two are in step again. Cause 7 shows once (seek 1: the frame at 84 ms reads the element as no longer seeking before the `seeked` report has reached the clock, a gap of 57 ms for that one frame) and decides nothing.
+- **Start (83.3 ms, pass in this run; 141.3 ms on 2026-12-04): the same cause 1.** The position stands for about 80 ms right after the `playing` report (0 until about 240 ms) and again for about 100 ms from 433 ms (198 until about 535 ms); each time the clock runs on until the next `timeupdate` (pulled back by 77 and by 94 ms). The run of 2026-12-04 will have been the same picture with a later report. Beside it, a share of cause 2 that the row cannot see: the page drew no frame for 158 ms after the frame that started the narration, the clock ran 172 ms on its own in that time and the `playing` report took it back to 0.
+- **Pause (73.4 ms, fail): cause 5, the browser's own resume.** The position did not move while paused (0 ms), and the control did not write it ("position set no"). After the run's `play()` the element reports `play` 34 ms later, stands at 3 ms until about 90 ms after the command and then runs at normal speed without making the time up: 1 252 ms after the command it reads 1 179 ms, 73 ms behind an unbroken continuation. The clock follows the element (largest gap 48 ms, at 83 ms; in step from the report at 251 ms). So the row's value is the time Safari needs to make sound again, and nothing in the clock or the control changes it.
+- **Not seen:** cause 3 (no report carries a position that is ahead), cause 4 (no write at the resume) and cause 6 (nothing moved while paused).
+- **In step while undisturbed** (1.1 ms), as on 2026-12-04.
+
+**What follows for the fix** (to be asked of the owner before it is planned, by FR-027):
+
+- **Start and seek:** a frame that finds the clock and the narration's position further apart than a set distance reports the position to the clock, as a `timeupdate` does. Every frame reads through the narration control, so the frame that finds the distance already shows the corrected time, and the rows can read no more than that distance. HLD §6.5 has the sentence ("Clock/audio drift > 100 ms → re-anchor to the audio") and no code does it today. At 100 ms the rows pass on the limit itself; a smaller distance (50 ms) leaves room, and changes the HLD's number: the owner's. The story time already steps back at every such `timeupdate` today (by up to 175 ms); with the fix the steps are smaller and come sooner.
+- **Pause:** no change to the code helps. Either FR-024's second value is defined as what AC-07 is about for a Visitor (picture and narration in step after the resume) instead of the browser's time to resume, or Safari's row stays a recorded fail, or the limit changes: each is the owner's.
+
 ## Safari's failing rows: what the code says (2026-12-04, input for the tasks after T009)
 
 From a read-only pass over the code by an agent of the lead; nothing here was run, and every statement about what Safari does is a guess until a run in Safari shows it. Line numbers are those of `da5705c`.
