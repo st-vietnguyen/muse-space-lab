@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import { statusOf, WHOLE_ROOM } from "./gallery-support.js";
 import {
   collectRequests,
   countFrames,
@@ -692,6 +693,8 @@ test.describe("story player seek, skip and end", () => {
   }) => {
     await page.setViewportSize({ width: 800, height: 300 });
     await openPage(page);
+    // The room's region grows when the room has loaded, and the browser then moves the scroll position with the page.
+    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(300);
     await page.getByRole("button", START).click();
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
