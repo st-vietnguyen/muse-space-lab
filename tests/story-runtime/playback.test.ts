@@ -494,6 +494,70 @@ describe("the story's end and replay", () => {
   });
 });
 
+// Review of the whole branch, RF1 (FR-002, FR-005, FR-006; plan.md, "Seek"): a seek into the lead-in writes position 0,
+// so a narration that reached the end of its sound file (54 988 ms, shorter than D) plays again at S; a seek after the
+// span writes nothing.
+describe("a seek into the lead-in", () => {
+  test("should play the ended element again from position 0 at S after a seek to 1 000 ms past the span's end", () => {
+    const { audio, frames, advance, playback } = playingAt(50_000);
+    frames(11_000);
+    expect(playback.read()).toMatchObject({ timeMs: 61_000, status: ClockStatus.Playing });
+    expect(audio.ended).toBe(true);
+    playback.seek(1_000);
+    frames(3_990);
+    expect(audio.paused).toBe(true);
+    expect(audio.playCount()).toBe(1);
+    advance(10);
+    expect(playback.read()).toMatchObject({ timeMs: 5_000, status: ClockStatus.Playing, narrationMs: 0 });
+    expect(audio.paused).toBe(false);
+    expect(audio.playCount()).toBe(2);
+    expect(audio.currentTime).toBe(0);
+  });
+
+  test("should play the ended element again from position 0 at S after a seek to 0 from the finished story and play", () => {
+    const { audio, frames, advance, playback } = playingAt(50_000);
+    frames(15_000);
+    expect(playback.read().status).toBe(ClockStatus.Finished);
+    expect(audio.ended).toBe(true);
+    playback.seek(0);
+    playback.play();
+    frames(4_990);
+    expect(audio.paused).toBe(true);
+    expect(audio.playCount()).toBe(1);
+    advance(10);
+    expect(playback.read()).toMatchObject({ timeMs: 5_000, status: ClockStatus.Playing, narrationMs: 0 });
+    expect(audio.paused).toBe(false);
+    expect(audio.playCount()).toBe(2);
+    expect(audio.currentTime).toBe(0);
+  });
+
+  test("should write position 0 once on a seek from inside the span to 1 000 ms and play from there at S", () => {
+    const { audio, frames, advance, playback } = playingAt(20_000);
+    const writes = audio.positionSetCount();
+    const plays = audio.playCount();
+    playback.seek(1_000);
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    expect(audio.currentTime).toBe(0);
+    expect(audio.paused).toBe(true);
+    frames(3_990);
+    advance(10);
+    expect(playback.read()).toMatchObject({ timeMs: 5_000, narrationMs: 0 });
+    expect(audio.paused).toBe(false);
+    expect(audio.playCount()).toBe(plays + 1);
+    expect(audio.positionSetCount()).toBe(writes + 1);
+    expect(audio.currentTime).toBe(0);
+  });
+
+  test("should write no position on a seek from inside the span to 62 000 ms, after the span", () => {
+    const { audio, playback } = playingAt(20_000);
+    const writes = audio.positionSetCount();
+    playback.seek(62_000);
+    expect(audio.positionSetCount()).toBe(writes);
+    expect(audio.currentTime).toBe(15);
+    expect(audio.paused).toBe(true);
+  });
+});
+
 describe("a narration that ends with the story", () => {
   test("should finish the story once on the element's last position and pause the element at the next reading", () => {
     const { audio, advance, playback, clock, finished } = playingAt(30_000, {

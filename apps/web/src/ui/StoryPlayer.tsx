@@ -30,6 +30,13 @@ const PLAY_PAUSE_KEYS = {
   [ClockStatus.Paused]: "player.play",
 } as const satisfies Record<ClockStatus, string>;
 
+// The status's text by the player's status, unless the narration waits; empty when there is none to show.
+const STATUS_KEYS = {
+  [PlayerStatus.Loading]: "player.loading",
+  [PlayerStatus.Ready]: null,
+  [PlayerStatus.Failed]: null,
+} as const satisfies Record<PlayerStatus, string | null>;
+
 // One player for the Visitor page and, later, the story editor's preview (spec 004 FR-026): it knows a story,
 // its images and narration and what to do on close, and nothing about the page that opens it.
 export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProps) => {
@@ -54,6 +61,8 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
   const transcriptId = useId();
   // Spec 005 FR-007: the clock waits for the narration's data.
   const isWaiting = status === PlayerStatus.Ready && playback === ClockStatus.Buffering;
+  // Spec 005 FR-007, FR-009: one status from the opening on, whose text changes, so a screen reader announces it.
+  const statusKey = isWaiting ? "player.waiting" : STATUS_KEYS[status];
   // Spec 005 FR-015: the transcript is offered with the other controls of a story that plays.
   const transcript = status === PlayerStatus.Ready ? story.transcript : undefined;
 
@@ -80,9 +89,8 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
       {status === PlayerStatus.Ready ? (
         <PictureLayer layer={elements.picture} artwork={artwork} archivalIds={archivalIds} assets={assets} />
       ) : null}
-      {status === PlayerStatus.Loading ? <p role="status">{t("player.loading")}</p> : null}
+      <p role="status">{statusKey === null ? null : t(statusKey)}</p>
       {status === PlayerStatus.Failed ? <p role="alert">{t("player.cannotBePlayed")}</p> : null}
-      {isWaiting ? <p role="status">{t("player.waiting")}</p> : null}
       {hasNarration ? <audio ref={elements.audioRef} preload="auto" /> : null}
       <div className="story-overlay">
         {caption ? <p className="story-caption">{caption}</p> : null}

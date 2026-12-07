@@ -3,6 +3,7 @@ import { expect, type Locator, type Page, type Route, test } from "@playwright/t
 import narratedSample from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import {
   artworkOf,
+  type Box,
   CAPTION_1,
   collectRequests,
   countFrames,
@@ -10,11 +11,13 @@ import {
   expectFocusOutline,
   expectNoScriptRan,
   expectOnlyOwnGets,
+  FIRST_PHOTO,
   firstReadingWhere,
   frameCalls,
   GAP_LIMIT_MS,
   gapOf,
   holdBack,
+  holdPlayerStatus,
   isNarrationRequest,
   MARKUP,
   NARRATED_PAGE,
@@ -23,8 +26,10 @@ import {
   NARRATION_URL,
   openPage,
   originOf,
+  playerStatusOf,
   playFrom,
   playIntoTheStall,
+  playOnIntoTheStall,
   readSound,
   sample,
   serveNarrationInParts,
@@ -445,6 +450,84 @@ test.describe("story player with narration", () => {
   });
 });
 
+// Review of the whole branch, RF3 (spec 005 FR-007, FR-009, 004 FR-024): the player has one status from the moment it
+// opens and only its text changes, so a screen reader announces each text; the focus on a control that goes away with
+// a failure moves to Close.
+test.describe("story player status and focus", () => {
+  test("should keep one status from the opening, the same element, through Loading story…, empty, Loading… and empty", async ({
+    page,
+    request,
+  }) => {
+    const parts = await serveNarrationInParts(page, request);
+    await openPage(page, NARRATED_PAGE);
+    const release = await holdBack(page, `**${FIRST_PHOTO}`);
+    await page.getByRole("button", START).click();
+    await expect(playerStatusOf(page)).toHaveCount(1);
+    await expect(playerStatusOf(page)).toHaveText("Loading story…");
+    const status = await holdPlayerStatus(page);
+
+    release();
+    await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+    await expect(playerStatusOf(page)).toHaveCount(1);
+    await expect(playerStatusOf(page)).toHaveText("");
+    expect(await status.isStill()).toBe(true);
+
+    await playOnIntoTheStall(page);
+    await expect(playerStatusOf(page)).toHaveCount(1);
+    expect(await status.isStill()).toBe(true);
+
+    parts.release();
+    await expect(playerStatusOf(page)).toHaveText("");
+    await expect(playerStatusOf(page)).toHaveCount(1);
+    expect(await status.isStill()).toBe(true);
+  });
+
+  test("should move the focus from Pause to Close and empty the same status when the sound file fails during the story", async ({
+    page,
+    request,
+  }) => {
+    const parts = await serveNarrationInParts(page, request);
+    await playIntoTheStall(page);
+    await tabTo(page, toolOf(page, "Pause"));
+    const status = await holdPlayerStatus(page);
+
+    parts.failRest();
+
+    await expect(dialogOf(page).getByRole("alert")).toHaveText("This story cannot be played");
+    await expect(toolOf(page, "Pause")).toHaveCount(0);
+    await expect(toolOf(page, "Close")).toBeFocused();
+    await expect(playerStatusOf(page)).toHaveText("");
+    expect(await status.isStill()).toBe(true);
+  });
+
+  test("should move the focus from the progress bar to Close when the sound file fails during the story", async ({
+    page,
+    request,
+  }) => {
+    const parts = await serveNarrationInParts(page, request);
+    await playIntoTheStall(page);
+    await tabTo(page, sliderOf(page));
+
+    parts.failRest();
+
+    await expect(dialogOf(page).getByRole("alert")).toHaveText("This story cannot be played");
+    await expect(sliderOf(page)).toBeDisabled();
+    await expect(toolOf(page, "Close")).toBeFocused();
+  });
+
+  test("should leave the focus on Close when the sound file fails during the story", async ({ page, request }) => {
+    const parts = await serveNarrationInParts(page, request);
+    await playIntoTheStall(page);
+    await tabTo(page, toolOf(page, "Close"));
+
+    parts.failRest();
+
+    await expect(dialogOf(page).getByRole("alert")).toHaveText("This story cannot be played");
+    await page.waitForTimeout(300);
+    await expect(toolOf(page, "Close")).toBeFocused();
+  });
+});
+
 // Spec 005 FR-015–FR-017, AC-08 (transcript). Shape decided by the tests: a button "Transcript" in the controls with
 // `aria-expanded` and `aria-controls`; a region named "Transcript" whose whole text is the transcript, next after the
 // button in the Tab order; hidden means the region is gone or hidden.
@@ -493,8 +576,6 @@ async function isOnTopAtCentre(locator: Locator): Promise<boolean> {
     return hit !== null && element.contains(hit);
   });
 }
-
-type Box = { x: number; y: number; width: number; height: number };
 
 async function boxOf(locator: Locator): Promise<Box> {
   const box = await locator.boundingBox();

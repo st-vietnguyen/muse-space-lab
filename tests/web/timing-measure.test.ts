@@ -13,6 +13,7 @@ import {
   type TimingRecord,
   timingReportText,
   type TimingResult,
+  timingResultTexts,
 } from "../../apps/web/src/timing-check/measure.js";
 
 // Spec 005 FR-024 to FR-026, AC-07: how the timing check's measurements become rows with "pass", "fail" or "not
@@ -236,6 +237,52 @@ describe("pauseResult", () => {
       expect(pauseWith(movedMs, [])).toEqual(pauseRowOf(undefined, TimingVerdict.NotMeasured));
     },
   );
+});
+
+// Review of the whole branch, RF2 (FR-024): a resume the browser refused fails the pause row whatever its two values,
+// as a refused start fails the start row; with clock and narration both standing still the values alone would pass.
+// The rule learns of it from `isRefused` in its input, as `startResult` does; it is optional, and absent means allowed.
+describe("pauseResult, a refused resume", () => {
+  const PAUSED_AT_MS = 6_300;
+
+  const refusedPauseWith = (movedMs: number, records: TimingRecord[]) =>
+    pauseResult({
+      pausedAtMs: PAUSED_AT_MS,
+      beforeResumeMs: PAUSED_AT_MS + movedMs,
+      records,
+      narrationStartMs: S,
+      isRefused: true,
+    });
+
+  test("should fail a refused resume that did not move while paused and is in step after, with the value 0", () => {
+    expect(refusedPauseWith(0, recordsOf([0, 0, 0]))).toEqual(
+      resultOf({ row: TimingRow.Pause, valueMs: 0, limitMs: 50, verdict: TimingVerdict.Fail, isRefused: true }),
+    );
+  });
+
+  test("should fail a refused resume with the larger of its two values, 51 ms", () => {
+    expect(refusedPauseWith(20, recordsOf([0, 51, 0]))).toEqual(
+      resultOf({ row: TimingRow.Pause, valueMs: 51, limitMs: 50, verdict: TimingVerdict.Fail, isRefused: true }),
+    );
+  });
+
+  test("should fail a refused resume without a frame after it, without a value", () => {
+    expect(refusedPauseWith(0, [])).toEqual(
+      resultOf({ row: TimingRow.Pause, valueMs: undefined, limitMs: 50, verdict: TimingVerdict.Fail, isRefused: true }),
+    );
+  });
+
+  test("should pass an allowed resume in step, given as isRefused false", () => {
+    expect(
+      pauseResult({
+        pausedAtMs: PAUSED_AT_MS,
+        beforeResumeMs: PAUSED_AT_MS,
+        records: recordsOf([0, 0, 0]),
+        narrationStartMs: S,
+        isRefused: false,
+      }),
+    ).toEqual(resultOf({ row: TimingRow.Pause, valueMs: 0, limitMs: 50, verdict: TimingVerdict.Pass }));
+  });
 });
 
 // Spec 005 FR-031: the record's resume shows the two older values of the pause, "moved while paused" and "off an
@@ -535,6 +582,30 @@ describe("timingReportText", () => {
 
     expect(line).toContain("refused");
     expect(line).toContain("fail");
+  });
+
+  // Review of the whole branch, RF2: a refused resume says so in the pause row, a refused start in the start row.
+  test("should say in the pause row that the browser refused to resume, and in the start row that it refused to start", () => {
+    const refusedPause = resultOf({
+      row: TimingRow.Pause,
+      valueMs: 0,
+      limitMs: 50,
+      verdict: TimingVerdict.Fail,
+      isRefused: true,
+    });
+    const refusedStart = resultOf({
+      row: TimingRow.Start,
+      valueMs: 0,
+      limitMs: 100,
+      verdict: TimingVerdict.Fail,
+      isRefused: true,
+    });
+    const text = timingReportText({ browser: BROWSER, results: [refusedStart, refusedPause] });
+
+    expect(timingResultTexts(refusedPause).value).toBe("0 ms (the browser refused to resume the narration)");
+    expect(timingResultTexts(refusedStart).value).toBe("0 ms (the browser refused to start the narration)");
+    expect(lineOf(text, "Pause")).toBe("Pause: 0 ms (the browser refused to resume the narration), limit 50 ms, fail");
+    expect(lineOf(text, "Start")).toBe("Start: 0 ms (the browser refused to start the narration), limit 100 ms, fail");
   });
 
   test("should not say refused for a start the browser allowed", () => {

@@ -10,7 +10,7 @@ import {
   stageSize,
 } from "@musespace/story-runtime";
 import { archivalAssetIds, type Story, totalDurationMs } from "@musespace/story-schema";
-import { type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { createRef, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { PlayerStatus } from "../enums/index.js";
 import { keySeekTargetMs, skipTargetMs } from "./player-seek.js";
@@ -108,15 +108,13 @@ function drawPicture({ layer, picture, opacity, windowSize, artworkSize, archiva
   }
 }
 
-const usePictureLayer = (): PictureLayerElements => {
-  const stageRef = useRef<HTMLDivElement>(null);
-  const clipRef = useRef<HTMLDivElement>(null);
-  const artworkRef = useRef<HTMLImageElement>(null);
-  const archivalRefs = useRef(new Map<string, HTMLImageElement>());
+// Built once, so the layer is the same object at every render and can stand in an effect's dependencies.
+const createPictureLayer = (): PictureLayerElements => {
+  const archivalRefs = { current: new Map<string, HTMLImageElement>() };
   return {
-    stageRef,
-    clipRef,
-    artworkRef,
+    stageRef: createRef<HTMLDivElement>(),
+    clipRef: createRef<HTMLDivElement>(),
+    artworkRef: createRef<HTMLImageElement>(),
     archivalRefs,
     setArchivalElement: (assetId, element) => {
       if (element) archivalRefs.current.set(assetId, element);
@@ -144,8 +142,8 @@ export const useStoryPlayer = ({
   isReducedMotion,
 }: UseStoryPlayerOptions): StoryPlayerControls => {
   const dialogRef = useRef<HTMLDialogElement>(null);
-  const picture = usePictureLayer();
-  const previousPicture = usePictureLayer();
+  const [picture] = useState(createPictureLayer);
+  const [previousPicture] = useState(createPictureLayer);
   const closeRef = useRef<HTMLButtonElement>(null);
   const playPauseRef = useRef<HTMLButtonElement>(null);
   const sliderRef = useRef<HTMLInputElement>(null);
@@ -233,6 +231,8 @@ export const useStoryPlayer = ({
   }, [archivalIds, artworkUrl, assets]);
 
   useEffect(() => {
+    // Spec 005 FR-009: with a failure every control but Close goes away or is disabled, so the focus goes to Close.
+    if (status === PlayerStatus.Failed) closeRef.current?.focus();
     if (status !== PlayerStatus.Ready) return;
     const clock = createStoryClock(story, () => performance.now());
     // Without narration `audioRef` holds no element, and the playback passes everything to the clock.
@@ -297,7 +297,7 @@ export const useStoryPlayer = ({
       storyPlaybackRef.current = null;
       renderRef.current = null;
     };
-  }, [status, story, artworkWidth, artworkHeight]);
+  }, [status, story, artworkWidth, artworkHeight, picture, previousPicture]);
 
   // The narration's file is loaded when the player opens and given up when it closes (spec 005 FR-008, FR-009). This
   // effect comes after the one above, so on close `dispose()` has removed the playback's listeners before `load()`

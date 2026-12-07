@@ -1,4 +1,4 @@
-import { type APIRequestContext, expect, type Locator, type Page, type Request } from "@playwright/test";
+import { type APIRequestContext, expect, type Locator, type Page, type Request, type Route } from "@playwright/test";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
@@ -58,15 +58,19 @@ export async function serveTwoPhotos(page: Page): Promise<void> {
   });
 }
 
-/** Holds back answers of a URL until `release` is called. */
-export async function holdBack(page: Page, url: string): Promise<() => void> {
+/** Holds back answers of a URL until `release` is called; then answers them with `answer` (the network's by default). */
+export async function holdBack(
+  page: Page,
+  url: string,
+  answer: (route: Route) => Promise<void> = (route) => route.continue(),
+): Promise<() => void> {
   let release: () => void = () => {};
   const gate = new Promise<void>((resolve) => {
     release = resolve;
   });
   await page.route(url, async (route) => {
     await gate;
-    await route.continue();
+    await answer(route);
   });
   return release;
 }
@@ -135,6 +139,17 @@ export function sliderOf(page: Page): Locator {
   return dialogOf(page).getByRole("slider", { name: "Progress" });
 }
 
+/** The story player's status (spec 005 FR-007, FR-009): "Loading story…", "Loading…" or empty. */
+export function playerStatusOf(page: Page): Locator {
+  return dialogOf(page).getByRole("status");
+}
+
+/** The player's status now; `isStill()` tells whether the status then is still the same element (FR-007). */
+export async function holdPlayerStatus(page: Page): Promise<{ isStill: () => Promise<boolean> }> {
+  const held = await playerStatusOf(page).elementHandle();
+  return { isStill: () => playerStatusOf(page).evaluate((element, status) => element === status, held) };
+}
+
 /** A button of the story player, by its exact name. */
 export function toolOf(page: Page, name: string): Locator {
   return dialogOf(page).getByRole("button", { name, exact: true });
@@ -144,6 +159,9 @@ export function toolOf(page: Page, name: string): Locator {
 export function artworkOf(page: Page): Locator {
   return dialogOf(page).getByRole("img", { name: TITLE, exact: true });
 }
+
+/** A box on the page, as `boundingBox()` gives it. */
+export type Box = { x: number; y: number; width: number; height: number };
 
 export async function transformOf(locator: Locator): Promise<string> {
   return locator.evaluate((element) => getComputedStyle(element).transform);
@@ -249,10 +267,15 @@ export async function playFrom(page: Page, timeMs: number): Promise<SoundReading
  */
 export async function playIntoTheStall(page: Page): Promise<void> {
   await startStory(page, NARRATED_PAGE);
+  await playOnIntoTheStall(page);
+}
+
+/** `playIntoTheStall` for the narrated sample's story once it plays. */
+export async function playOnIntoTheStall(page: Page): Promise<void> {
   await playFrom(page, 11000);
   // Past the seek target (6 s), so the short wait of the seek itself is not taken for the stall.
   await firstReadingWhere(page, (reading) => reading.positionMs > 6500);
-  await expect(dialogOf(page).getByRole("status")).toHaveText("Loading…", { timeout: 6000 });
+  await expect(playerStatusOf(page)).toHaveText("Loading…", { timeout: 6000 });
 }
 
 /** The narrated sample's sound file (spec 005 FR-028). */

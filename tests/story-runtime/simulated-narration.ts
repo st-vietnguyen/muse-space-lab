@@ -4,7 +4,7 @@ import { type NarrationReport, NarrationReportType } from "../../packages/story-
 // How a simulated narration keeps its position against a time source: it runs on that source while running and
 // holds still otherwise, always within 0 to `lengthMs`. Shared by the simulated narration below and the simulated
 // sound element of `simulated-audio.ts`.
-export type SimulatedPosition = {
+type SimulatedPosition = {
   /** The position now, 0 to `lengthMs`. */
   current(): number;
   isRunning(): boolean;

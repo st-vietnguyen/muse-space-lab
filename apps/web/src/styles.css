@@ -91,12 +91,15 @@ html:has(dialog[open]) {
   opacity: 0;
 }
 
+/* The status and the alert lie over the whole stage; the status is always there, often empty, so neither takes the
+   pointer from the picture under it. */
 .story-player > p[role] {
   position: absolute;
   inset: 0;
   display: grid;
   place-items: center;
   margin: 0;
+  pointer-events: none;
 }
 
 /* The caption, the controls and the transcript, stacked from the window's bottom: the transcript's lower edge follows

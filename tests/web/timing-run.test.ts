@@ -482,6 +482,37 @@ describe("createTimingRun, refused start", () => {
   });
 });
 
+// Review of the whole branch, RF2 (FR-024): the browser accepts the start and refuses the resume's `play()`; the control
+// then pauses the clock, so clock and narration both stand still. The pause row fails as refused, and the run goes on.
+describe("createTimingRun, refused resume", () => {
+  test("should fail the pause row as refused with the value 0 and run on to the stall step's offer", async () => {
+    const timing = setup();
+    timing.start();
+    const audio = timing.element(0);
+
+    await timing.advanceTo(RESUMED_AT - FRAME_MS);
+    audio.sound.refusePlay("NotAllowedError");
+    await timing.advanceTo(RESUMED_AT + FRAME_MS);
+    audio.sound.allowPlay();
+    await timing.advanceTo(MAIN_RUN_ENDS_AT);
+
+    expect(audio.calls.filter(({ call }) => call === "play")).toEqual([
+      { call: "play", atMs: NARRATION_STARTS_AT },
+      { call: "play", atMs: RESUMED_AT },
+    ]);
+    expect(timing.results()[TimingRow.Start]).toEqual(rowOf(TimingRow.Start, 0, TimingVerdict.Pass));
+    expect(timing.results()[TimingRow.Pause]).toEqual(rowOf(TimingRow.Pause, 0, TimingVerdict.Fail, true));
+    expect([TimingRow.Pause, TimingRow.Seek, TimingRow.Close].map(timing.keptAt)).toEqual([
+      SEEKS_AT[0],
+      CLOSED_AT,
+      MAIN_RUN_ENDS_AT,
+    ]);
+    expect(timing.phase()).toBe(TimingPhase.StallOffered);
+    expect(timing.isFrameRequested()).toBe(false);
+    expectReleased(audio);
+  });
+});
+
 describe("createTimingRun, a sound element that fails", () => {
   test("should stop the main run on the element's error, request no frame and give the file up", async () => {
     const timing = setup();

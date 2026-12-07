@@ -1,6 +1,6 @@
 import type { Story } from "@musespace/story-schema";
 
-import type { Reading, StoryClock } from "./clock.js";
+import type { NarrationReport, Reading, StoryClock } from "./clock.js";
 import { ClockStatus, NarrationReportType } from "./enums/index.js";
 
 // The part of the browser's sound element the narration control uses; `HTMLAudioElement` fits it. `currentTime` is in
@@ -25,6 +25,9 @@ export type StoryPlayback = {
   /** Silences the narration and stops listening to it; the clock is the caller's and stays as it is. */
   dispose(): void;
 };
+
+// The types of the reports that carry the element's position.
+type PositionReportType = Exclude<NarrationReport["type"], NarrationReportType.Waiting>;
 
 // The name of the rejection a browser gives when it refuses to start sound without a user action.
 const REFUSED_START_ERROR = "NotAllowedError";
@@ -72,9 +75,9 @@ export function createStoryPlayback(
   }
 
   const element = narration;
-  const reportPosition =
-    (type: NarrationReportType.Playing | NarrationReportType.Seeked | NarrationReportType.TimeUpdate) => () =>
-      clock.report({ type, positionMs: element.currentTime * 1_000 });
+  const { startAtMs } = story.narration;
+  const reportPosition = (type: PositionReportType) => () =>
+    clock.report({ type, positionMs: element.currentTime * 1_000 });
   const reportTimeUpdate = reportPosition(NarrationReportType.TimeUpdate);
   const listeners: [NarrationReportType, () => void][] = [
     [NarrationReportType.Playing, reportPosition(NarrationReportType.Playing)],
@@ -117,11 +120,15 @@ export function createStoryPlayback(
     read: () => follow(clock.read()),
     play: () => command(() => clock.play()),
     pause: () => command(() => clock.pause()),
+    // Inside the span the element goes to the matching position; in the lead-in to the start of its file, which also
+    // ends `ended`, so a narration that reached the end of its file sounds again at S. An element already at 0 is not
+    // written, since a write is a seek. After the span nothing moves.
     seek: (timeMs) =>
       command(() => {
         clock.seek(timeMs);
-        const { narrationMs } = clock.read();
-        if (narrationMs !== undefined) element.currentTime = narrationMs / 1_000;
+        const reading = clock.read();
+        if (reading.narrationMs !== undefined) element.currentTime = reading.narrationMs / 1_000;
+        else if (reading.timeMs < startAtMs && element.currentTime !== 0) element.currentTime = 0;
       }),
     // The element goes back to the start of its file, which also ends `ended`, so the narration sounds again at S.
     restart: () =>

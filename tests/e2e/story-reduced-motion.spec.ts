@@ -2,6 +2,7 @@ import { expect, type JSHandle, type Locator, type Page, test } from "@playwrigh
 
 import {
   artworkOf,
+  type Box,
   CAPTION_1,
   dialogOf,
   expectFocusOutline,
@@ -40,7 +41,6 @@ import {
 test.use({ viewport: { width: 1920, height: 1080 } });
 
 type SystemSetting = "reduce" | "no-preference";
-type Box = { x: number; y: number; width: number; height: number };
 type Picture = { source: string; opacity: number; transform: string; box: Box; isAtPoint: boolean };
 type Placement = { scale: number; left: number; top: number };
 type Point = { x: number; y: number };

@@ -76,6 +76,7 @@
     "milliseconds": "{{value}} ms",
     "noValue": "–",
     "refusedValue": "{{value}} (the browser refused to start the narration)",
+    "refusedResumeValue": "{{value}} (the browser refused to resume the narration)",
     "report": "Results to copy",
     "reportTitle": "Timing check results",
     "reportBrowser": "Browser: {{browser}}",

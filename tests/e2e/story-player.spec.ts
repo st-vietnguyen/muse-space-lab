@@ -11,10 +11,12 @@ import {
   FIRST_PHOTO,
   frameCalls,
   holdBack,
+  holdPlayerStatus,
   MARKUP,
   openPage,
   originOf,
   pauseAt,
+  playerStatusOf,
   progressOf,
   sample,
   SECOND_PHOTO,
@@ -290,6 +292,26 @@ test.describe("story player", () => {
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByRole("button", START)).toBeFocused();
+  });
+
+  // Review of the whole branch, RF3 (spec 005 FR-007, FR-009): one status from the opening, the same element, whose
+  // text goes away when the story cannot be played; the failure is an alert of its own.
+  test("should keep one status, the same element, from Loading story… to empty beside the alert when the held back image fails", async ({
+    page,
+  }) => {
+    await openPage(page);
+    const fail = await holdBack(page, ARCHIVAL_URL, (route) => route.abort("failed"));
+    await page.getByRole("button", START).click();
+    await expect(playerStatusOf(page)).toHaveCount(1);
+    await expect(playerStatusOf(page)).toHaveText("Loading story…");
+    const status = await holdPlayerStatus(page);
+
+    fail();
+
+    await expect(dialogOf(page).getByRole("alert")).toHaveText("This story cannot be played");
+    await expect(playerStatusOf(page)).toHaveCount(1);
+    await expect(playerStatusOf(page)).toHaveText("");
+    expect(await status.isStill()).toBe(true);
   });
 
   test("should start near 0 when the held back image is let through", async ({ page }) => {

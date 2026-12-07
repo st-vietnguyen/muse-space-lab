@@ -21,7 +21,7 @@ export type TimingResult = {
   valueMs: number | undefined;
   limitMs: number;
   verdict: TimingVerdict;
-  /** The browser refused to start the narration (start row only). */
+  /** The browser refused to start the narration (start row) or to resume it (pause row). */
   isRefused: boolean;
 };
 
@@ -81,7 +81,7 @@ export const settledRecords = <Frame extends TimingRecord>(records: Frame[]): Fr
 
 type GapInput = { records: TimingRecord[]; narrationStartMs: number };
 
-/** A row that fails whatever its value: a refused start, a narration that never went silent. */
+/** A row that fails whatever its value: a refused start or resume, a narration that never went silent. */
 const failed = (result: TimingResult): TimingResult => ({ ...result, verdict: TimingVerdict.Fail });
 
 /** The first second of the narration; a refused start fails, whatever its gap. */
@@ -118,19 +118,30 @@ export const pauseDistancesMs = ({ pausedAtMs, beforeResumeMs, afterResumeMs, re
   offContinuationMs: Math.abs(afterResumeMs - (pausedAtMs + resumedForMs)),
 });
 
-/** The pause row's input: the paused positions and the frames read in the 1 500 ms after the resume. */
-type PauseRowInput = PausedPositions & GapInput;
+/**
+ * The pause row's input: the paused positions, the frames read in the 1 500 ms after the resume, and whether the
+ * browser refused the resume (absent: it did not).
+ */
+type PauseRowInput = PausedPositions & GapInput & { isRefused?: boolean };
 
 /**
  * The larger of how far the narration moved while paused and the largest gap of the frames after the resume, every
- * frame counted (FR-024 since 2026-12-07); without a frame after the resume, not measured.
+ * frame counted (FR-024 since 2026-12-07); without a frame after the resume, not measured. A refused resume fails,
+ * whatever its value, as a refused start does.
  */
-export const pauseResult = ({ records, narrationStartMs, ...positions }: PauseRowInput): TimingResult => {
+export const pauseResult = ({
+  records,
+  narrationStartMs,
+  isRefused = false,
+  ...positions
+}: PauseRowInput): TimingResult => {
   const resumedGapMs = largestGapMs(records, narrationStartMs);
-  return resultOf(
+  const result = resultOf(
     TimingRow.Pause,
     resumedGapMs === undefined ? undefined : Math.max(movedWhilePausedMsOf(positions), resumedGapMs),
+    isRefused,
   );
+  return isRefused ? failed(result) : result;
 };
 
 /** The largest gap after each seek, counting only records after the narration finished seeking. */
@@ -179,7 +190,9 @@ export const timingResultTexts = ({ row, valueMs, verdict, isRefused }: TimingRe
     valueMs === undefined ? i18n.t("timingCheck.noValue") : i18n.t("timingCheck.milliseconds", { value: valueMs });
   return {
     ...timingRowTexts(row),
-    value: isRefused ? i18n.t("timingCheck.refusedValue", { value }) : value,
+    value: isRefused
+      ? i18n.t(row === TimingRow.Pause ? "timingCheck.refusedResumeValue" : "timingCheck.refusedValue", { value })
+      : value,
     verdict: i18n.t(VERDICT_KEYS[verdict]),
   };
 };

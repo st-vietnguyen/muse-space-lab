@@ -3,7 +3,6 @@ import {
   createStoryClock,
   createStoryPlayback,
   type NarrationElement,
-  NarrationReportType,
   type Reading,
   type StoryClock,
   type StoryPlayback,
@@ -32,7 +31,7 @@ import type { RecordFrame, RecordMoment, RecordReport, RunRecord } from "./recor
 // so that the tests drive the frames and the time themselves. The run also collects the record of FR-031 from the same
 // frames and the element's own reports, and puts it into the state with the result that ends the main run.
 
-export type TimingResults = Partial<Record<TimingRow, TimingResult>>;
+type TimingResults = Partial<Record<TimingRow, TimingResult>>;
 export type TimingState = { phase: TimingPhase; results: TimingResults; record?: RunRecord };
 
 /**
@@ -227,7 +226,7 @@ export const createTimingRun = ({
     return narration;
   };
 
-  const mainSteps = ({ audio, playback, release }: Narration, reportLog: ReportLog): Steps => {
+  const mainSteps = ({ audio, playback }: Narration, reportLog: ReportLog): Steps => {
     const record: RunRecord = { narrationStartMs, seeks: [] };
     const frameOf = (reading: Reading, nowMs: number): RecordFrame => ({
       atMs: nowMs,
@@ -299,6 +298,8 @@ export const createTimingRun = ({
     let beforeResumeMs = 0;
     const pausedReports: RecordReport[] = [];
     let resumed: Resumed | undefined;
+    // Nothing but a refused resume pauses the clock in the resumed time: the control pauses it then (FR-010, FR-024).
+    let isResumeRefused = false;
     const pause: Step = {
       begin: (nowMs) => {
         playback.pause();
@@ -320,11 +321,20 @@ export const createTimingRun = ({
           return false;
         }
         resumed.frames.push(frameOf(reading, nowMs));
+        if (reading.status === ClockStatus.Paused) isResumeRefused = true;
         const resumedForMs = nowMs - resumed.commandAtMs;
         if (resumedForMs < RESUMED_MS) return false;
         const input: PauseInput = { pausedAtMs, beforeResumeMs, afterResumeMs: positionMsOf(audio), resumedForMs };
         record.resume = { ...resumed, pause: input };
-        keep(pauseResult({ pausedAtMs, beforeResumeMs, records: resumed.frames, narrationStartMs }));
+        keep(
+          pauseResult({
+            pausedAtMs,
+            beforeResumeMs,
+            records: resumed.frames,
+            narrationStartMs,
+            isRefused: isResumeRefused,
+          }),
+        );
         return true;
       },
     };
@@ -363,8 +373,7 @@ export const createTimingRun = ({
       begin: (nowMs) => {
         positionAtCloseMs = positionMsOf(audio);
         closedFromMs = nowMs;
-        release();
-        narration = null;
+        releaseNarration();
         checkSilence(nowMs);
       },
       isDoneAt: (nowMs) => {
@@ -447,8 +456,8 @@ export const createTimingRun = ({
       const { playback } = openNarration(url.href, () => ({
         before: [],
         after: [
-          [NarrationReportType.Waiting, handleWaiting],
-          [NarrationReportType.Playing, handlePlaying],
+          [SoundEvent.Waiting, handleWaiting],
+          [SoundEvent.Playing, handlePlaying],
         ],
       }));
       update({ phase: TimingPhase.Stalling });

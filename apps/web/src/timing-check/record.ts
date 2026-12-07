@@ -38,7 +38,7 @@ export type RecordMoment = {
   reports: RecordReport[];
 };
 
-export type ResumeMoment = RecordMoment & {
+type ResumeMoment = RecordMoment & {
   /** The input of the pause's two older values, "moved while paused" and "off an unbroken continuation". */
   pause: PauseInput;
   /** Whether the control set the element's position before it played again. */
@@ -46,7 +46,7 @@ export type ResumeMoment = RecordMoment & {
 };
 
 /** The time between the run's pause and its play; positions are the narration's own. */
-export type PausedTime = { commandAtMs: number; pausedAtMs: number; beforeResumeMs: number; reports: RecordReport[] };
+type PausedTime = { commandAtMs: number; pausedAtMs: number; beforeResumeMs: number; reports: RecordReport[] };
 
 /** The record of a main run; a part the run never reached is absent. */
 export type RunRecord = {

@@ -258,6 +258,21 @@ The record showed the cause (`notes.md`, "Safari 18.6 with the record of T010"):
 
 After T012 the owner measures Chrome and Safari again, one run each with the stall step in Chrome ("The record (FR-027)" below).
 
+## Fixes from the review of the whole branch (2026-12-07, `notes.md`, "Review of the whole branch")
+
+Not new tasks: fixes from a review round (commits "Review fix:"). Those that add or change behaviour have their tests written and reviewed first.
+
+- [x] **RF1** `logic` A seek into the lead-in sets the narration's position to 0, unless it stands there already (`plan.md`, "Seek"), so a narration that had reached the end of its sound file plays again at `S`.
+  Tests (`tests/story-runtime/playback.test.ts`): played past the end of a sound file shorter than `D` and on past the span, then a seek to 1 000 ms and frames to just after `S`: the element plays again (not paused, one more `play()`), from position 0; the same after a seek to 0 from the finished story; a seek into the lead-in from inside the span, the file not ended, writes position 0 once and starts at `S` as before; a seek to a time after the span writes nothing.
+  Files: `packages/story-runtime/src/playback.ts`, `tests/story-runtime/playback.test.ts` · FR-002, FR-005, FR-006
+- [x] **RF2** `logic` A resume the browser refuses fails the pause row (FR-024).
+  Tests (`tests/web/timing-measure.test.ts`, `tests/web/timing-run.test.ts`): pure, a refused resume gives "fail" with the value the rule gives (moved 0, frames in step: 0 and a fail), and its text in the table and in the text to copy says that the browser refused to resume the narration, where the start row's says "to start"; the run, an element that refuses `play()` at the resume only (the start accepted): the pause row is a fail, and the run goes on to its end; every reviewed test of the pause row passes unchanged.
+  Files: `apps/web/src/timing-check/measure.ts`, `apps/web/src/timing-check/timing-run.ts`, the two test files · FR-024
+- [x] **RF3** `logic` One status place in the player, and the focus after a failure (FR-007, FR-009).
+  Tests (`tests/e2e/story-narration.spec.ts`, `tests/e2e/story-player.spec.ts`, `tests/e2e/support.ts`): the dialog has exactly one status from the moment it opens: "Loading story…" while an image or the narration is held back, empty while the story plays, "Loading…" while the narration waits, empty again when it plays on, and it is the same element throughout; a reviewed test that expects no status element at some moment is corrected to expect the status empty (each named in the report). With the focus on "Pause", and with the focus on the progress bar, when the narration's file fails during the story, the focus is on "Close" afterwards; with the focus already on "Close" it stays there. After that failure the status is empty beside the alert, the same element as before. (The trial of 2026-12-07 in the test browser: from "Pause" the focus goes to the page's body today.)
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/ui/useStoryPlayer.ts`, `apps/web/src/styles.css` (only if the empty status needs it), the test files · FR-007, FR-009, 004 FR-024
+- [x] **RF4** `config/docs` Code brought in line, no behaviour changed, the existing tests pin it: `useStoryPlayer.ts`, the two picture layers are stable objects and stand in the playback effect's dependencies (`react.md`, "Effect dependencies are complete"); `timing-run.ts`, the stall step names the element's events with `SoundEvent` like the record does, and the close step calls the run's own `releaseNarration`; one `Box` type in `tests/e2e/support.ts` for `story-narration.spec.ts` and `story-reduced-motion.spec.ts`; in `playback.ts` the union of the three position report types is no longer written a second time but derived from the clock's `NarrationReport`, as a type of the file's own (not exported: the package's public API stays as `plan.md` lists it); the exports nothing imports lose their `export` (`ResumeMoment`, `PausedTime`, `TimingResults`, `SimulatedPosition`).
+
 ## The record (FR-027)
 
 Not a task for an agent: the owner's results of the timing check in the latest Chrome, Edge, Firefox and Safari on macOS go into `notes.md` ("Timing check results") and the pull request, with the owner's decision.
