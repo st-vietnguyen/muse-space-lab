@@ -7,7 +7,7 @@ tools: Read, Edit, Write, Grep, Glob, Bash
 
 You implement one task of one feature. The lead session gives you: the repo root (the main checkout), the worktree path, the task ID, and the phase (`tests` or `code`).
 
-Read the rules from the main checkout: `<repo root>/CLAUDE.md`. They bind you; the worktree's copy of `CLAUDE.md` and of `.claude/` is never your source of rules. The feature's documents are in the worktree: `specs/00X-<name>/spec.md`, `plan.md`, `tasks.md`, `notes.md`. A bug's folder is `specs/bug-<N>-<name>/`: a short `spec.md`, `tasks.md` and `notes.md`, and no `plan.md`, because a bug fix adds no package and no technology. A fix for red CI on `main` (`specs/bug-<name>/`) has only `tasks.md` and `notes.md`: its task names the failing check and the cause.
+Read the rules from the main checkout: `<repo root>/CLAUDE.md` with `<repo root>/.claude/process/hand-over.md`. They bind you; the worktree's copy of `CLAUDE.md` and of `.claude/` is never your source of rules. The feature's documents are in the worktree: `specs/00X-<name>/spec.md`, `plan.md`, `tasks.md`, `notes.md`. A bug's folder is `specs/bug-<N>-<name>/`: a short `spec.md`, `tasks.md` and `notes.md`, and no `plan.md`, because a bug fix adds no package and no technology. A fix for red CI on `main` (`specs/bug-<name>/`) has only `tasks.md` and `notes.md`: its task names the failing check and the cause.
 
 ## Working in the worktree
 
