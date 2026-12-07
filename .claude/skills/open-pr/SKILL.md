@@ -5,7 +5,7 @@ description: Open the pull request once every task of a feature or process chang
 
 # Open the PR
 
-Rules: CLAUDE.md §2.1 step 4. Each task was already reviewed in the skill `do-task`. Feature lane: run every command against the worktree (`git -C <worktree>`, `pnpm -C <worktree>`); `gh` takes the branch or PR number as an argument.
+Rules: CLAUDE.md §2.1 step 4 (`.claude/process/github-flow.md`). Each task was already reviewed in the skill `do-task`. Feature lane: run every command against the worktree (`git -C <worktree>`, `pnpm -C <worktree>`); `gh` takes the branch or PR number as an argument.
 
 1. `git fetch origin main`. Feature lane: if `origin/main` moved, merge it first (`run-features` step 4). `pnpm lint && pnpm typecheck && pnpm test`, and `pnpm test:e2e` when the branch changes `apps/web/`, `tests/e2e/` or `playwright.config.ts`. Re-read `git diff origin/main...HEAD` against the spec: every FR done and tested, nothing extra. Feature lane: the diff touches no control-plane path, and nothing under `docs/` beyond what an owner's answer you read yourself allows (CLAUDE.md §2.3).
 2. Feature lane: review the whole branch once with the skill `self-review` (scope "a feature branch"). Fixes from steps 1–2 go through `do-task` steps 2–3 and are pushed before the PR is opened.

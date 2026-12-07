@@ -1,0 +1,7 @@
+# Feature lane
+
+Part of `CLAUDE.md` §2, kept here so that file stays short. The rules here bind like the rules there; a § without a file name is a section of `CLAUDE.md`.
+
+**Feature lane** (skill `run-features`). One lead session runs up to 2 features or bugs at a time, bugs first, each in its own git worktree `.claude/worktrees/00X-<name>/` (a bug: `bug-<N>-<name>`), and only features whose "Depends on" in `docs/ROADMAP.md` are merged. The lead writes the spec, plan and tasks, starts the agents `implementer` (writes the tests, then the code) and `reviewer` (independent: it gets the documents and the result, never the author's reasoning), verifies their reports, commits and pushes, and merges a clean PR through the merge gate (§2.1 step 6). It does not wait for the owner between steps or for the merge: it hands over what §2.3 lists and goes on with other work. At most 2 review rounds per breakpoint.
+
+**Plan: a new package for a technology HLD §11 lists.** Feature lane: the lead decides it alone, when the package is published by the technology's own project or is its `@types/` package; a package from another publisher (also one the technology's documentation names), and a technology HLD §11 lists only as a fallback or for later, is a hand-over, and so is every case of doubt. The `reviewer` checks each one against HLD §11 and `minimumReleaseAge` at the spec breakpoint; a package the reviewed plan does not name is added to `plan.md` and goes back to the `reviewer` before it is installed. `notes.md` and the PR description name them the same way.
