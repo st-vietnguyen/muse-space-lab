@@ -308,6 +308,64 @@ seek 3: largest gap 175 ms at 867 ms, enough of the file yes
 - **Start and seek:** a frame that finds the clock and the narration's position further apart than a set distance reports the position to the clock, as a `timeupdate` does. Every frame reads through the narration control, so the frame that finds the distance already shows the corrected time, and the rows can read no more than that distance. HLD §6.5 has the sentence ("Clock/audio drift > 100 ms → re-anchor to the audio") and no code does it today. At 100 ms the rows pass on the limit itself; a smaller distance (50 ms) leaves room, and changes the HLD's number: the owner's. The story time already steps back at every such `timeupdate` today (by up to 175 ms); with the fix the steps are smaller and come sooner.
 - **Pause:** no change to the code helps. Either FR-024's second value is defined as what AC-07 is about for a Visitor (picture and narration in step after the resume) instead of the browser's time to resume, or Safari's row stays a recorded fail, or the limit changes: each is the owner's.
 
+### Chrome 157 and Safari 18.6 after T011 and T012 (2026-12-07)
+
+Given by the owner in the lead's session on 2026-12-07, measured on the branch at `8d51daa` (T011 and T012 in place; the app built from that commit and served on port 4174 as before). One run in each browser. Both texts were copied before the stall step, so neither has a stall line. Word for word:
+
+Chrome 157 on macOS: every measured row passes.
+
+```text
+Timing check results
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/157.0.0.0 Safari/537.36
+Start: 47.8 ms, limit 100 ms, pass
+In step: 16 ms, limit 100 ms, pass
+Pause: 47.8 ms, limit 50 ms, pass
+Seek: 48 ms, limit 100 ms, pass
+Close: 0 ms, limit 200 ms, pass
+start: largest gap 48 ms at 67 ms, enough of the file yes
+  0 0/8; 1 play 0/9>9; 1 playing 0/9>0; 18 0/17; 33 15/32; 50 15/49; 67 18/66; 83 36/82; 100 53/99; 117 72/116; 133 90/132; 150 97/97; 167 114/114; 183 132/130; 200 151/147; 217 169/164; 233 188/180; 250 205/197; 256 timeupdate 212/203>212; 267 223/223; 283 230/240; 300 249/257; 318 268/274; 334 284/290; 350 302/306; 367 321/323; 383 339/340; 400 356/356; 417 363/373; 433 382/390; 450 400/406; 468 420/424; 483 435/440; 521 timeupdate 477/478>477; 786 timeupdate 741/742>741
+paused: position at the pause 10955 ms, before the resume 10955 ms, reports 1 timeupdate 10955/10957>10955; 1 pause 10955/10955>10955
+resume: largest gap 48 ms at 67 ms, enough of the file yes, moved while paused 0 ms, off an unbroken continuation 8 ms, position set no
+  1 play 40/0>0; 1 playing 40/0>40; 17 40/56; 33 56/72; 50 56/89; 67 58/106; 83 77/123; 100 93/139; 117 112/156; 133 130/172; 150 137/137; 167 154/154; 183 173/171; 201 192/188; 217 210/204; 234 229/222; 250 245/237; 254 timeupdate 250/241>250; 267 263/263; 283 270/280; 300 289/297; 317 308/313; 333 324/330; 350 343/347; 367 361/363; 383 380/380; 400 397/397; 417 403/413; 433 422/430; 450 440/447; 467 459/463; 483 476/480; 501 495/498; 520 timeupdate 516/517>516; 786 timeupdate 783/782>783; 1051 timeupdate 1048/1048>1048; 1316 timeupdate 1313/1313>1313
+seek 1: largest gap 48 ms at 150 ms, enough of the file yes
+  1 seeking 0/0>0; 1 waiting 0/0>0; 2 timeupdate 0/0>0; 2 seeked 0/0>0; 2 playing 0/0>0; 17 1/15; 33 18/31; 50 18/48; 67 20/64; 83 39/81; 100 55/98; 117 74/115; 133 93/131; 150 100/148; 167 118/164; 184 136/182; 200 153/198; 217 172/214; 233 190/231; 250 207/248; 254 timeupdate 213/251>213; 267 226/226; 283 233/242; 300 251/259; 318 271/277; 333 286/292; 350 305/309; 367 324/326; 383 342/342; 400 349/359; 417 366/376; 433 384/392; 450 403/409; 467 421/426; 483 438/442; 500 457/459; 518 timeupdate 477/477>477; 784 timeupdate 743/742>743; 1050 timeupdate 1009/1010>1009; 1316 timeupdate 1275/1275>1275
+seek 2: largest gap 48 ms at 150 ms, enough of the file yes
+  0 seeking 0/0>0; 0 waiting 0/0>0; 1 timeupdate 0/0>0; 1 seeked 0/0>0; 1 playing 0/0>0; 17 3/16; 34 20/33; 50 20/49; 68 23/67; 83 41/83; 101 60/100; 117 76/116; 134 96/133; 150 101/149; 167 120/166; 183 137/183; 200 155/199; 217 174/216; 233 192/232; 250 211/249; 252 timeupdate 213/251>213; 266 228/228; 284 235/245; 300 253/261; 317 272/278; 333 288/294; 350 307/311; 367 325/328; 383 344/344; 400 351/361; 417 368/378; 433 386/395; 450 405/411; 467 423/428; 484 443/445; 500 459/461; 517 timeupdate 477/478>477; 784 timeupdate 745/744>745; 1049 timeupdate 1010/1010>1010; 1315 timeupdate 1275/1276>1275
+seek 3: largest gap 45 ms at 150 ms, enough of the file yes
+  0 seeking 0/0>0; 0 waiting 0/0>0; 2 timeupdate 0/0>0; 2 seeked 0/0>0; 2 playing 0/0>0; 17 5/15; 33 5/32; 50 17/49; 67 24/65; 83 43/82; 100 61/99; 117 78/115; 134 98/133; 150 104/149; 167 122/165; 183 141/182; 200 157/199; 217 176/215; 233 194/232; 250 213/249; 267 230/265; 267 timeupdate 230/265>230; 283 237/246; 300 255/263; 317 274/280; 334 293/297; 350 309/313; 368 328/331; 383 346/346; 401 354/364; 417 370/380; 433 388/396; 450 407/413; 467 425/430; 484 445/447; 500 460/463; 533 timeupdate 486/496>486; 799 timeupdate 762/751>762; 1064 timeupdate 1018/1028>1018; 1329 timeupdate 1282/1282>1282
+```
+
+Safari 18.6 on macOS: every measured row passes.
+
+```text
+Timing check results
+Browser: Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.6 Safari/605.1.15
+Start: 50 ms, limit 100 ms, pass
+In step: 1 ms, limit 100 ms, pass
+Pause: 30 ms, limit 50 ms, pass
+Seek: 50 ms, limit 100 ms, pass
+Close: 0 ms, limit 200 ms, pass
+start: largest gap 50 ms at 233 ms, enough of the file yes
+  0 0/16; 6 play 0/22>22; 6 playing 0/22>0; 16 0/10; 32 0/26; 50 0/44; 66 0/0; 83 0/16; 100 0/33; 116 0/49; 132 0/0; 150 0/18; 166 0/34; 183 0/0; 200 0/17; 216 0/33; 233 0/50; 250 0/0; 267 11/17; 283 27/33; 300 45/50; 316 61/66; 333 78/83; 350 95/100; 367 111/117; 383 127/133; 400 144/150; 416 161/166; 433 178/183; 450 178/200; 467 178/217; 483 178/178; 506 timeupdate 178/201>178; 757 timeupdate 415/429>415
+paused: position at the pause 10661 ms, before the resume 10661 ms, reports 4 timeupdate 10661/10660>10661; 4 pause 10661/10661>10661
+resume: largest gap 30 ms at 116 ms, enough of the file yes, moved while paused 0 ms, off an unbroken continuation 91 ms, position set no
+  85 play 2/85>85; 86 2/2; 86 playing 2/86>2; 100 2/16; 116 2/32; 133 43/49; 150 59/66; 166 76/82; 183 93/99; 200 109/116; 216 126/132; 233 142/149; 250 159/166; 250 timeupdate 160/166>160; 266 176/176; 283 193/193; 300 209/210; 316 226/226; 333 243/243; 350 259/260; 366 276/276; 383 293/293; 400 309/310; 416 326/326; 433 343/343; 450 359/360; 466 376/376; 483 393/393; 500 409/410; 501 timeupdate 410/410>411; 517 426/427; 533 443/443; 550 459/460; 566 475/476; 751 timeupdate 660/661>660; 1001 timeupdate 910/910>910; 1251 timeupdate 1160/1160>1160
+seek 1: largest gap 50 ms at 250 ms, enough of the file yes
+  3 seeking 0/3>3; 3 timeupdate 0/3>0; 16 0/14 seeking; 33 0/30 seeking; 50 0/47 seeking; 66 0/0 seeking; 83 0/17 seeking; 100 0/34 seeking; 116 0/50 seeking; 133 21/20; 133 timeupdate 20/67>20; 133 seeked 20/20>20; 150 37/37; 166 54/53; 182 70/69; 200 70/87; 200 timeupdate 70/87>70; 217 70/87; 233 70/103; 250 70/120; 266 70/70; 283 83/87; 300 100/104; 316 117/120; 333 133/137; 350 150/154; 366 167/170; 383 183/187; 400 200/204; 416 217/220; 433 233/237; 450 250/254; 450 timeupdate 250/254>250; 466 267/266; 483 283/283; 500 300/300; 700 timeupdate 350/384>350; 950 timeupdate 477/476>477; 1200 timeupdate 727/727>727; 1450 timeupdate 977/977>977
+seek 2: largest gap 50 ms at 633 ms, enough of the file yes
+  0 seeking 0/0>0; 16 0/16 seeking; 33 0/33 seeking; 50 0/50 seeking; 66 0/0 seeking; 83 0/17 seeking; 83 timeupdate 20/17>20; 83 seeked 20/20>20; 99 36/36; 116 53/53; 133 70/70; 151 88/88; 152 timeupdate 88/89>88; 166 88/102; 183 88/119; 200 88/136; 216 88/88; 233 88/104; 250 99/121; 266 115/137; 283 132/154; 300 149/171; 316 165/187; 333 182/204; 350 199/221; 367 215/238; 383 232/254; 400 249/271; 402 timeupdate 251/273>251; 416 265/265; 433 282/282; 450 299/299; 466 315/315; 483 332/332; 500 349/349; 633 365/415; 652 timeupdate 365/367>365; 902 timeupdate 478/484>478; 1153 timeupdate 729/729>729; 1403 timeupdate 979/979>979
+seek 3: largest gap 50 ms at 800 ms, enough of the file yes
+  0 seeking 0/0>0; 16 0/16 seeking; 33 0/33 seeking; 50 0/50 seeking; 66 0/0 seeking; 83 0/17 seeking; 99 0/33 seeking; 116 0/50 seeking; 120 timeupdate 20/54>20; 120 seeked 20/20>20; 133 34/33; 149 50/49; 154 timeupdate 54/54>54; 166 67/66; 183 84/83; 186 timeupdate 84/86>84; 200 84/98; 216 84/114; 232 84/130; 250 84/84; 266 84/100; 283 97/117; 300 114/134; 316 130/150; 333 147/167; 349 163/183; 365 179/199; 383 197/217; 400 214/234; 416 230/250; 433 247/267; 437 timeupdate 251/271>251; 450 264/264; 467 280/281; 483 297/297; 499 313/313; 687 timeupdate 364/384>364; 800 364/414; 937 timeupdate 477/484>477; 1188 timeupdate 728/728>728; 1438 timeupdate 979/978>978
+```
+
+**What the two texts show** (the lead's reading):
+
+- **Every measured row passes in both browsers.** Safari: start 50 (limit 100), pause 30 (50), seek 50 (100); on 2026-12-07 before the fix they were 83.3, 73.4 and 175.1. Chrome: start 47.8, pause 47.8, seek 48.
+- **The rule of FR-032 is at work in the frames.** Safari's start: the narration's position stands at 0 for about 250 ms after `playing`, and the clock runs to 44, 49 or 50 ms ahead and is brought back four times (the frames at 66, 132, 183 and 250 ms read 0/0). After each seek the clock is held near the target while the narration seeks (0/47, then 0/0) and during the later bouts (seek 2: 365/415 at 633 ms, 50 ms). The values of exactly 50 are frames just inside the limit: the rule acts above 50.
+- **Chrome holds the position too, for about 50 ms** after a start, a resume and a seek (start: 15 at 33 ms and still 18 at 67 ms), which is where its 48 ms come from; the frame at 150 ms finds more than 50 and brings the clock back (97/97, 137/137). At a resume Chrome's `playing` report carries a position 40 ms ahead of the paused one (cause 3), which the clock takes. Chrome's pause row was 4.4 to 34.6 ms under the older definition (the distance from an unbroken continuation, 8 ms in this run) and is 47.8 ms under the new one, close to its limit of 50: the row now reads the gap after the resume, which the rule keeps at 50 at most.
+- **Safari's own delay at a resume is still there, for information:** `play` is reported 85 ms after the command and the narration is 91 ms behind an unbroken continuation; picture and narration are at most 30 ms apart meanwhile.
+- **The stall row is missing from Chrome's text:** the stall step was not run, or the text was copied before it. Chrome's stall row was measured once, on 2026-12-04 before T011 (64.2 ms, pass). Whether that value stands or the step is run again on this code is the owner's (FR-027: a row that stays "not measured").
+
 ## Safari's failing rows: what the code says (2026-12-04, input for the tasks after T009)
 
 From a read-only pass over the code by an agent of the lead; nothing here was run, and every statement about what Safari does is a guess until a run in Safari shows it. Line numbers are those of `da5705c`.
