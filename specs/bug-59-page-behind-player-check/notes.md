@@ -12,6 +12,15 @@
 
 Started from issue #59 (`bug`, `ready`, opened by the owner's account; drafted by the lead on 2026-12-06 at the owner's request, labelled `ready` by the owner the same day) on `origin/main` at `e82e933`, next to feature 005 `player-audio` (issue #18), which waits for a measurement by the owner. No new package.
 
+## State (2026-12-07)
+
+T001 is committed and PR #60 is open. The branch holds `main` at `9b8c639` (the process change of PR #61). `main` is red at that commit for this very bug: its browser tests failed at the check this PR corrects (expected 787, received 842). By the owner's answer of 2026-12-07 ("Owner's answers") this PR is the fix for the red `main`: one Claude review round, and the owner merges it, because the merge gate merges nothing while `main` is red. Until `main` is green again no other work starts.
+
+## Owner's answers
+
+- **2026-12-06, the dependency audit (the hand-over on PR #60).** The build of PR #60 was red at the step "Dependency audit" for a new advisory in `cross-spawn`, GHSA-w3gc-668g-rf8f, which the branch has nothing to do with. Handed over on the PR with three options: A, a process PR that adds the advisory to the audit's exceptions until 2026-12-20 (recommended); B, wait until 2026-12-20; C, lift the 21-day install rule for the package. The owner answered in the lead's session: "chọn A, làm trong phiên này đi". Done as PR #61 in the process lane, merged by the owner on 2026-12-06; this branch merged `main` afterwards.
+- **2026-12-07, `main` red after PR #61 (asked in the lead's session).** The build of `main` for the merge commit of PR #61 failed in the browser tests, at the check of this bug and nowhere else. The lead offered: A, PR #60 as the fix (the merge of `main` into this branch pushed, the build, the review on CI, then the owner merges it, since the gate merges nothing while `main` is red; recommended); B, the owner runs the failed job on `main` again. The owner answered: "chọn A, làm tiếp đi". The lead had merged `main` into this branch locally before it had read that build's result (one command for both steps); the merge was not pushed until this answer.
+
 ## Reproduced, and the cause (2026-12-06)
 
 A throwaway browser test in the worktree (not committed, deleted afterwards) did what the failing check does up to its first reading (a window of 800 × 300, the sample exhibition, "Start Story", the first caption visible) and then read, on every frame for 1.5 s, the page's scroll position, the page's height, the height of the room's region, the top of the list and the room's status text. 60 repeats on the code of `main`:
