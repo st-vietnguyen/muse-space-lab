@@ -31,7 +31,9 @@ export const WHOLE_ROOM_CONTROL = "Whole room";
 /** The sample's artworks in the order of their places in the room (left wall, back wall, right wall). */
 export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three-pears"] as const;
 // How long a test waits to see that something did not happen.
-const NOTHING_HAPPENS_MS = 500;
+export const NOTHING_HAPPENS_MS = 500;
+// Room for the frame in which a move starts or ends after the change that the page reports.
+export const FRAME_MARGIN_MS = 200;
 
 export type Rgb = { red: number; green: number; blue: number };
 export type { ScreenPoint, ScreenRect } from "../gallery-layout/projection.js";
@@ -361,6 +363,35 @@ export async function recordKeyPresses(page: Page): Promise<void> {
 /** The key presses recorded since `recordKeyPresses`, in their order. */
 export async function keyPresses(page: Page): Promise<KeyPress[]> {
   return page.evaluate(() => (window as unknown as KeyPressLog).__keyPresses);
+}
+
+/** Whether the view was busy at each recorded change. */
+export function busyStates(changes: readonly BusyChange[]): boolean[] {
+  return changes.map(({ isBusy }) => isBusy);
+}
+
+/** How long the view was busy, from the first recorded change to the last. */
+export function busyFor(changes: readonly BusyChange[]): number {
+  return (changes.at(-1)?.at ?? Number.NaN) - (changes[0]?.at ?? Number.NaN);
+}
+
+/** The middle of the canvas's box, on the page. */
+export function middleOf({ x, y, width, height }: CanvasView["box"]): ScreenPoint {
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** Waits until the middle of the canvas shows a sample's artwork's middle colour. */
+export async function expectMiddleColour(page: Page, artworkId: string): Promise<void> {
+  await expect(async () => {
+    const colours = await coloursAt(page, [middleOf(await canvasBoxOf(page))]);
+    expect(colours).toEqual([colourOf(artworkId).middle]);
+  }).toPass({ timeout: 5000 });
+}
+
+/** Clicks a point of the room where the overview shows it. */
+export async function clickInOverview(page: Page, point: Point3): Promise<void> {
+  const { x, y } = screenPointOf(await overviewOf(page), point);
+  await page.mouse.click(x, y);
 }
 
 /** Whether the 3D view has become busy and is at rest again, by the changes recorded since a move was asked for. */

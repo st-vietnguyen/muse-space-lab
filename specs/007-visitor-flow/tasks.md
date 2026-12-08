@@ -58,7 +58,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US2 — Visit without 3D or motion
 
-- [ ] **T006** `logic` Reduced Motion on the page: its state, its control, and the camera's cut.
+- [x] **T006** `logic` Reduced Motion on the page: its state, its control, and the camera's cut.
   Tests (`tests/e2e/visit-reduced-motion.spec.ts`, new):
   - With the system's setting on (`page.emulateMedia`): a click on an artwork, Next, Previous (buttons and arrow keys) and Whole room each change the status text, the 3D view is never marked busy, and the goal's picture is on screen at the first reading after the change (the viewed artwork's colours in the middle of the view; for the whole room the overview's picture); afterwards the page requests no frame.
   - The control "Reduced motion" on the page: not pressed when the system's setting is off, pressed when it is on; it follows a change of the system's setting while the page is open. After a click it shows the Visitor's choice, and a later change of the system's setting no longer changes it.
@@ -67,7 +67,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   - The control is reached with Tab, works with Enter and Space, has a focus outline, and is there while the room loads (a held-back gallery image).
   - Request check.
   Test helpers that exist: `openPage`, `holdBack`, `tabTo`, `expectFocusOutline`, `countFrames`, `frameCalls`, `collectRequests`, `expectOnlyOwnGets` (`support.ts`); `statusOf`, `controlOf`, `viewingInSample`, `WHOLE_ROOM`, `recordBusy`, `busyChanges`, `moveBy`, `hasComeToRest`, `viewOf`, `overviewOf`, `coloursAt`, `colourOf`, `pictureOf`, `isSamePicture` (`gallery-support.ts`).
-  Files: `apps/web/src/ui/useReducedMotion.ts`, `packages/gallery-engine/src/GalleryCanvas.tsx`, `apps/web/src/visitor-experience/GalleryView.tsx`, `apps/web/src/visitor-experience/useGalleryView.ts`, `apps/web/src/visitor-experience/useExhibitionVisit.ts` (new), `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/visit-reduced-motion.spec.ts` (new), and `tests/e2e/gallery-support.ts` only for a helper two spec files share
+  Files: `apps/web/src/ui/useReducedMotion.ts`, `packages/gallery-engine/src/GalleryCanvas.tsx`, `apps/web/src/visitor-experience/GalleryView.tsx`, `apps/web/src/visitor-experience/useGalleryView.ts`, `apps/web/src/visitor-experience/useExhibitionVisit.ts` (new), `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/visit-reduced-motion.spec.ts` (new), `tests/e2e/gallery-support.ts` only for a helper two spec files share, `tests/e2e/gallery.spec.ts` only to import the helpers moved from it, and `tests/e2e/support.ts` with `tests/e2e/story-reduced-motion.spec.ts` only for the control helpers both spec files share
   FR-017, FR-018 (the camera), FR-028, FR-031 · AC-08
 
 - [ ] **T007** `logic` The grid view, the switch, and the room view's steady height.

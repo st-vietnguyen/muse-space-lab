@@ -1,24 +1,27 @@
 import { expect, type Page, test } from "@playwright/test";
 
 import { MOVE_MS } from "../../packages/gallery-engine/src/camera-move.js";
-import type { Point3 } from "../../packages/gallery-layout/src/index.js";
 import { minimal, slotOf } from "../gallery-layout/rooms.js";
 import {
   ALL_DRAWING_COLOURS,
   type ArtworkShare,
-  type BusyChange,
   busyChanges,
+  busyFor,
+  busyStates,
   canvasBoxOf,
   canvasOf,
   type CanvasView,
+  clickInOverview,
   colourOf,
   coloursAt,
   controlOf,
   edgesOnScreen,
   everyColour,
   expectList,
+  expectMiddleColour,
   expectNothingChanges,
   expectStoryPlays,
+  FRAME_MARGIN_MS,
   GALLERY_FAILED,
   galleryOf,
   hasComeToRest,
@@ -28,6 +31,7 @@ import {
   isSamePicture,
   keyPresses,
   LOADING_GALLERY,
+  middleOf,
   moveBy,
   nearestColour,
   NEXT_ARTWORK,
@@ -40,7 +44,6 @@ import {
   recordKeyPresses,
   type Rgb,
   sampleArtworkOf,
-  type ScreenPoint,
   screenPointOf,
   screenRectOf,
   statusOf,
@@ -93,8 +96,6 @@ const FLIPPED_MARK_MIDDLE: ArtworkShare = { across: 0.1, down: 0.9 };
 const OUTSIDE_PX = EDGE_TOLERANCE_PX + 2;
 // A change of view that reaches its goal sooner than this, on the page's clock, is a cut, not a smooth move.
 const SHORTEST_MOVE_MS = 800;
-// Room for the frame in which a move starts or ends after the change that the page reports.
-const FRAME_MARGIN_MS = 200;
 // How much later than MOVE_MS after its goal a move may come to rest, on the page's clock: room for the frames in
 // which it starts and ends and for React, and still far below the 2 100 ms after the second goal at which a move that
 // first finished the old one would rest.
@@ -211,19 +212,6 @@ async function expectArtworkAt(
   }
 }
 
-/** The middle of the canvas's box, on the page. */
-function middleOf({ x, y, width, height }: CanvasView["box"]): ScreenPoint {
-  return { x: x + width / 2, y: y + height / 2 };
-}
-
-/** Waits until the middle of the canvas shows a sample's artwork's middle colour. */
-async function expectMiddleColour(page: Page, artworkId: string): Promise<void> {
-  await expect(async () => {
-    const colours = await coloursAt(page, [middleOf(await canvasBoxOf(page))]);
-    expect(colours).toEqual([colourOf(artworkId).middle]);
-  }).toPass({ timeout: 5000 });
-}
-
 /** Waits until a viewed artwork is in the middle of the canvas and wholly visible at the size of its pose (FR-007). */
 async function expectViewing(page: Page, artworkId: string): Promise<void> {
   await expectMiddleColour(page, artworkId);
@@ -248,16 +236,6 @@ async function viewBy(page: Page, action: () => Promise<void>, artworkId: (typeo
   await moveBy(page, action);
   await expect(statusOf(page)).toHaveText(viewingInSample(artworkId));
   await expectMiddleColour(page, artworkId);
-}
-
-/** Whether the view was busy at each recorded change. */
-function busyStates(changes: readonly BusyChange[]): boolean[] {
-  return changes.map(({ isBusy }) => isBusy);
-}
-
-/** How long the view was busy, from the first recorded change to the last. */
-function busyFor(changes: readonly BusyChange[]): number {
-  return (changes.at(-1)?.at ?? Number.NaN) - (changes[0]?.at ?? Number.NaN);
 }
 
 /** The canvas's shape: the width of its box divided by its height. */
@@ -345,12 +323,6 @@ function picturesOfMove(
   { lastGoalAt, restAt }: { lastGoalAt: number; restAt: number },
 ): TimedPicture[] {
   return pictures.filter(({ elapsed }) => elapsed < restAt - lastGoalAt);
-}
-
-/** Clicks a point of the room where the overview shows it. */
-async function clickInOverview(page: Page, point: Point3): Promise<void> {
-  const { x, y } = screenPointOf(await overviewOf(page), point);
-  await page.mouse.click(x, y);
 }
 
 test.describe("3D gallery", () => {

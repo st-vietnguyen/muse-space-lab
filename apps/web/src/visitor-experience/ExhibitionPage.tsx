@@ -1,10 +1,11 @@
-import { useMemo, useState } from "react";
+import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LoadKind, RouteKind } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
 import { GalleryView } from "./GalleryView.js";
 import { slugFromPath } from "./route.js";
+import { useExhibitionVisit } from "./useExhibitionVisit.js";
 import { useSnapshot } from "./useSnapshot.js";
 
 // The text shown for each state that is not the exhibition itself, and for each address that is not one.
@@ -27,7 +28,8 @@ type ExhibitionViewProps = {
 const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
   const snapshotLoad = useSnapshot(slug);
-  const [playingArtworkId, setPlayingArtworkId] = useState<string | null>(null);
+  const { isReducedMotion, toggleReducedMotion, playingArtworkId, handleStartStory, handleCloseStory } =
+    useExhibitionVisit();
   const snapshot = snapshotLoad.kind === LoadKind.Ready ? snapshotLoad.snapshot : null;
   const assetUrls = useMemo(
     () => Object.fromEntries(Object.entries(snapshot?.assets ?? {}).map(([id, asset]) => [id, asset.url])),
@@ -44,7 +46,12 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   return (
     <>
       <h1 lang={exhibition.lang}>{exhibition.title}</h1>
-      <GalleryView snapshot={snapshotLoad.snapshot} />
+      <GalleryView snapshot={snapshotLoad.snapshot} isMotionReduced={isReducedMotion}>
+        {/* Spec 007 FR-017: the page's own Reduced Motion control. */}
+        <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
+          {t("exhibition.reducedMotion")}
+        </button>
+      </GalleryView>
       {artworks.map((artwork) => (
         <section className="artwork" key={artwork.id}>
           <h2>{artwork.title}</h2>
@@ -56,7 +63,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
             height={artwork.galleryImage.height}
           />
           {artwork.story ? (
-            <button type="button" onClick={() => setPlayingArtworkId((current) => current ?? artwork.id)}>
+            <button type="button" onClick={() => handleStartStory(artwork.id)}>
               {t("exhibition.startStory")}
             </button>
           ) : null}
@@ -67,7 +74,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           story={playingArtwork.story}
           artwork={{ ...playingArtwork.image, title: playingArtwork.title }}
           assets={assetUrls}
-          onClose={() => setPlayingArtworkId(null)}
+          onClose={handleCloseStory}
         />
       ) : null}
     </>

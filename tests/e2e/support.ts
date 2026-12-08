@@ -195,6 +195,20 @@ export async function expectFocusOutline(control: Locator): Promise<void> {
   expect(outline.width).toBeGreaterThan(0);
 }
 
+/** The system's motion setting, as `page.emulateMedia({ reducedMotion })` takes it. */
+export type SystemSetting = "reduce" | "no-preference";
+
+/** Checks that a toggle button, whose `aria-pressed` says whether it is on, says `isOn`. */
+export async function expectPressed(control: Locator, isOn: boolean): Promise<void> {
+  await expect(control).toHaveAttribute("aria-pressed", String(isOn));
+}
+
+/** Uses a toggle button with the mouse and waits until it says `isOn`. */
+export async function switchPressed(control: Locator, isOn: boolean): Promise<void> {
+  await control.click({ timeout: 5000 });
+  await expectPressed(control, isOn);
+}
+
 /** Opens an exhibition page and waits for its Start Story button. */
 export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await page.goto(path);

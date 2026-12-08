@@ -15,8 +15,9 @@ const subscribeToSystemSetting = (onChange: () => void): (() => void) => {
 
 const isSystemReducingMotion = (): boolean => window.matchMedia(REDUCED_MOTION_QUERY).matches;
 
-// Spec 005 FR-018: Reduced Motion follows the system's setting, also when it changes while the player is open, until
-// the Visitor uses the control; from then on the Visitor's choice holds. Both last for one opening of the player.
+// Spec 005 FR-018, spec 007 FR-017: Reduced Motion follows the system's setting, also when it changes while the player
+// or the page is open, until the Visitor uses the control; from then on the Visitor's choice holds. Both last as long
+// as the component that calls the hook: one opening of the player, or the page.
 export const useReducedMotion = (): ReducedMotion => {
   const isSystemOn = useSyncExternalStore(subscribeToSystemSetting, isSystemReducingMotion);
   const [visitorChoice, setVisitorChoice] = useState<boolean | null>(null);
