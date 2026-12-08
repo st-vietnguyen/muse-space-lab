@@ -6,7 +6,8 @@ Tokens and minutes are per agent run, where the tool reports them.
 
 | Breakpoint | Round | Result | Findings (blocker / should-fix / needs-owner / question / nit) | Still open or rejected | Agent runs (tokens · minutes) |
 |---|---|---|---|---|---|
-| spec | 1 | CHANGES | 0 / 1 / 0 / 2 / 4 | All taken up, to be closed by round 2. Should-fix: `tasks.md` T006, T009, T010 named no test for a resize during a move, Reduced Motion switched on during a move, and the closing move after Reduced Motion was switched off in the player. Question, confirmed by a trial: `plan.md` caught Escape on the dialog's `cancel` event, which the browser lets a page hold back only twice in a row. Question, confirmed: `tasks.md` T010 "no further story frame" could not be told from the room's frames. Nits: `tasks.md` T002 named a constant that no longer exists; `plan.md` gave a wrong reason for `FrameBox`; `plan.md` put the touch option at the top of a file that also has mouse tests; `tasks.md` T011 checked "no animation" only with Reduced Motion on | trial agent 161 502 · 9; reviewer 106 687 · 3 |
+| spec | 1 | CHANGES | 0 / 1 / 0 / 2 / 4 | None open, none rejected: 7 fixed (both questions confirmed, the one about Escape by a trial: `plan.md`, "Checked against reality") | trial agent 161 502 · 9; reviewer 106 687 · 3 |
+| spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer 115 522 (continued) · under 1 |
 
 ## State (2026-12-08)
 

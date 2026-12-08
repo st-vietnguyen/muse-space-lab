@@ -1,6 +1,6 @@
 # Spec 007 — `visitor-flow`
 
-**Issue:** #20 · **Phase:** C · **Status:** Draft
+**Issue:** #20 · **Phase:** C · **Status:** Reviewed (2026-12-08)
 
 ## Context
 
