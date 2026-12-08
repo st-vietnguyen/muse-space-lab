@@ -2,6 +2,7 @@
   "exhibition": {
     "loading": "Loading…",
     "notFound": "Exhibition not found",
+    "unavailable": "Exhibition unavailable",
     "cannotBeShown": "This exhibition cannot be shown",
     "pageNotFound": "Page not found",
     "startStory": "Start Story"

@@ -26,7 +26,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US5 — Understand a wrong or removed link
 
-- [ ] **T003** `logic` "Exhibition unavailable": the unpublished notice is recognised and shown.
+- [x] **T003** `logic` "Exhibition unavailable": the unpublished notice is recognised and shown.
   Tests:
   - `tests/web/visit.test.ts`, `isUnpublishedNotice`: `true` for `{ status: "unpublished" }`. `false` for: the notice with one more member; `{ status: "published" }`, `{ status: "Unpublished" }`, `{ status: ["unpublished"] }`, `{ status: null }`; `{}`; an object that only inherits `status` (`Object.create({ status: "unpublished" })`); `null`, a text, a number, the list `["unpublished"]`; the sample snapshot.
   - `tests/web/load-snapshot.test.ts`: a JSON answer holding the notice gives `{ kind: LoadKind.Unavailable }`; the notice with one more member gives `LoadKind.Error`; a missing file still gives `LoadKind.NotFound`.

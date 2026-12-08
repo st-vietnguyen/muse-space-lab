@@ -3,6 +3,7 @@ export * from "./load-kind.js";
 export * from "./player-status.js";
 export * from "./route-kind.js";
 export * from "./snapshot-reason.js";
+export * from "./snapshot-status.js";
 export * from "./sound-event.js";
 export * from "./timing-phase.js";
 export * from "./timing-row.js";

@@ -11,6 +11,7 @@ import { useSnapshot } from "./useSnapshot.js";
 const STATE_KEYS = {
   [LoadKind.Loading]: "exhibition.loading",
   [LoadKind.NotFound]: "exhibition.notFound",
+  [LoadKind.Unavailable]: "exhibition.unavailable",
   [LoadKind.Error]: "exhibition.cannotBeShown",
 } as const satisfies Record<Exclude<LoadKind, LoadKind.Ready>, string>;
 

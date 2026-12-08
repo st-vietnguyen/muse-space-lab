@@ -63,6 +63,27 @@ describe("loadSnapshot", () => {
     expect(await loadSnapshot("sample-narrated", new AbortController().signal)).toEqual({ kind: LoadKind.Error });
   });
 
+  // Spec 007 FR-026, FR-027: the notice of an unpublished exhibition, and only it, is told apart before the check.
+  test("should give unavailable for a JSON answer holding the unpublished notice", async () => {
+    fetchStub.mockResolvedValue(jsonAnswer({ status: "unpublished" }));
+
+    expect(await loadSnapshot("sample-unpublished", new AbortController().signal)).toEqual({
+      kind: LoadKind.Unavailable,
+    });
+  });
+
+  test("should give an error for the unpublished notice with one more member", async () => {
+    fetchStub.mockResolvedValue(jsonAnswer({ status: "unpublished", title: "Sample Exhibition" }));
+
+    expect(await loadSnapshot("sample-unpublished", new AbortController().signal)).toEqual({ kind: LoadKind.Error });
+  });
+
+  test("should give not found for a 404 answer whose body is the unpublished notice", async () => {
+    fetchStub.mockResolvedValue(jsonAnswer({ status: "unpublished" }, 404));
+
+    expect(await loadSnapshot("missing", new AbortController().signal)).toEqual({ kind: LoadKind.NotFound });
+  });
+
   test("should give an error when the request fails", async () => {
     fetchStub.mockRejectedValue(new TypeError("Failed to fetch"));
 
