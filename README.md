@@ -20,7 +20,7 @@ pnpm install            # also installs the git hooks (lefthook.yml)
 
 ## Sandbox (dev container)
 
-AI agents work in the dev container (`.devcontainer/`). It has the same Node.js and pnpm as CI, because it reads them from `.nvmrc` and `package.json` (`packageManager`). It also has gitleaks for the git hooks, and no host folder, `.env` file or credential.
+AI agents work in the dev container (`.devcontainer/`). It has the same Node.js and pnpm as CI, because it reads them from `.nvmrc` and `package.json` (`packageManager`). It also has gitleaks for the git hooks, a Docker of its own for the local Supabase (Docker-in-Docker), and no host folder, `.env` file or credential. Because that Docker needs a privileged container, the last two hold only as far as step 1 and the paragraph after the steps say.
 
 1. **Turn off forwarding (once per machine).** Install Docker and the VS Code extension Dev Containers. In the VS Code user settings on the host, turn off what the extension forwards into containers by default (`.gitconfig`, the git credential helper, Docker credentials):
 
@@ -33,6 +33,10 @@ AI agents work in the dev container (`.devcontainer/`). It has the same Node.js 
    The extension also forwards the host's SSH agent, with every key in it: GitHub keys and server keys alike. A host in `~/.ssh/config` with `AddKeysToAgent yes` loads its key back into the agent on every connection from the host. So keep the agent empty for every host: drop `AddKeysToAgent yes`, or set `IdentityAgent none` under `Host *` (the key files and the Keychain passphrase still work). Then run `ssh-add -D` once.
 
    VS Code's own GitHub sign-in could also answer git in the container. `.devcontainer/devcontainer.json` turns this off for the container (`git.terminalAuthentication` and `github.gitAuthentication` set to false).
+
+   The container runs privileged, for its own Docker. Whoever is in it can therefore become root in the virtual machine Docker Desktop runs containers in: every container, image and volume of that Docker Desktop, and every host folder it shares. This narrows it, without closing it:
+   - In Docker Desktop, under Settings → Resources → File sharing, remove every shared host folder. The repo lives in a volume (step 2), so the container needs none.
+   - Keep no other container, image or volume that holds a secret in the same Docker Desktop (another project's dev container with its sign-ins, for one), or run this sandbox in a Docker VM of its own.
 2. **Clone into a volume.** Run "Dev Containers: Clone Repository in Container Volume…" with `https://github.com/st-vietnguyen/muse-space-lab`. The repo then lives in a Docker volume, not in a host folder.
    - The setup installs Node.js and runs `pnpm install`.
    - It fails when the git hooks could not be installed. If git reports "dubious ownership", run `git config --global --add safe.directory "$PWD"` and then `pnpm install`.
@@ -43,6 +47,7 @@ AI agents work in the dev container (`.devcontainer/`). It has the same Node.js 
    - `ls ~/.docker/config.json` finds nothing.
    - `gpg --list-secret-keys` is empty.
    - `ls .git/hooks` lists `pre-commit` and `pre-push`.
+   - `docker info --format '{{.Name}} {{.OperatingSystem}}'` answers without `sudo` and names neither `docker-desktop` nor "Docker Desktop" (it is the container's own Docker), and `echo $DOCKER_HOST` prints nothing.
 4. **Sign in to GitHub with a repo-scoped token.** Create a fine-grained personal access token for this repository only.
    - Read and write: Contents, Issues, Pull requests.
    - Read: Actions, Commit statuses.
@@ -52,7 +57,7 @@ AI agents work in the dev container (`.devcontainer/`). It has the same Node.js 
    gh stores the token as plain text in the container, which is why the agent may never print it (CLAUDE.md §6). In the container, run `gh auth login` (paste the token), `gh auth setup-git`, and `git config --global user.name` / `user.email`.
 5. **Sign in to Claude Code** in the container. Rebuilding the container loses these sign-ins.
 
-Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard blocks the usual ways, but it only matches command text. `initializeCommand` runs on the host at every start and `mounts` bring host files in. So before reopening or rebuilding the container after agent work, check what changed: `git status --short -- .devcontainer .devcontainer.json`, `git diff HEAD -- .devcontainer .devcontainer.json`, and `git log -p origin/main.. -- .devcontainer .devcontainer.json`.
+Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard blocks the usual ways, but it only matches command text. `initializeCommand` runs on the host at every start, `mounts` bring host files in, and `privileged` or a mounted Docker socket hand out more of the host. Docker-in-Docker (the owner's decision of 2026-12-08) already runs the container privileged, and the user `vscode` is in the group `docker`: an agent can start a privileged container of its own and become root in the container and in Docker Desktop's virtual machine (step 1). Root in the container can get around the pre-commit hook and gitleaks there, so the secret scan in CI is what still holds; root in the virtual machine can change the volumes and images the next rebuild uses, which the checks below do not show. So before reopening or rebuilding the container after agent work, check what changed: `git status --short -- .devcontainer .devcontainer.json`, `git diff HEAD -- .devcontainer .devcontainer.json`, and `git log -p origin/main.. -- .devcontainer .devcontainer.json`.
 
 ## Checks
 
