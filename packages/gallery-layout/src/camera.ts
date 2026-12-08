@@ -5,7 +5,7 @@ import type { GalleryTemplate, Point3 } from "./template.js";
 export type Pose = { position: Point3; target: Point3 };
 
 // tan of half the room's vertical field of view: at distance d the view is 2 × d × this high.
-const halfFovTangent = (template: GalleryTemplate): number =>
+export const halfFovTangent = (template: GalleryTemplate): number =>
   Math.tan((template.camera.verticalFovDegrees * Math.PI) / 360);
 
 // How far one may go from `start` along `direction` (one coordinate of each) before leaving [lowest, highest].

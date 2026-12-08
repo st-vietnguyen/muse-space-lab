@@ -57,3 +57,32 @@ export function artworkCorners({ center, normal, width, height }: HungArtwork): 
     })),
   );
 }
+
+/** A point on screen, in CSS pixels. */
+export type ScreenPoint = { x: number; y: number };
+/** A box on screen: its left and top edge and its size, in CSS pixels (the shape of Playwright's `boundingBox`). */
+export type ScreenBox = { x: number; y: number; width: number; height: number };
+/** The box a hung artwork takes on the screen. */
+export type ScreenRect = { left: number; right: number; top: number; bottom: number };
+/** A camera at a pose with a vertical field of view, its view drawn into a box on screen. */
+export type ScreenView = { box: ScreenBox; pose: Pose; verticalFovDegrees: number };
+
+/** Where a point of the room shows on screen: the projection scaled to the view's box. */
+export function projectToScreen({ box, pose, verticalFovDegrees }: ScreenView, point: Point3): ScreenPoint {
+  const { x, y, isInFront } = projectPoint({ point, pose, verticalFovDegrees, aspect: box.width / box.height });
+  if (!isInFront) throw new Error("The point is behind the camera");
+  return { x: box.x + ((x + 1) / 2) * box.width, y: box.y + ((1 - y) / 2) * box.height };
+}
+
+/** The box around a hung artwork's four corners on screen. */
+export function projectedArtworkRect(view: ScreenView, artwork: HungArtwork): ScreenRect {
+  const corners = artworkCorners(artwork).map((corner) => projectToScreen(view, corner));
+  const cornerXs = corners.map(({ x }) => x);
+  const cornerYs = corners.map(({ y }) => y);
+  return {
+    left: Math.min(...cornerXs),
+    right: Math.max(...cornerXs),
+    top: Math.min(...cornerYs),
+    bottom: Math.max(...cornerYs),
+  };
+}

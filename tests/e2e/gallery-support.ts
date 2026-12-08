@@ -7,7 +7,15 @@ import {
   type Point3,
   type Pose,
 } from "../../packages/gallery-layout/src/index.js";
-import { artworkCorners, projectPoint } from "../gallery-layout/projection.js";
+import {
+  artworkCorners,
+  projectedArtworkRect,
+  projectToScreen,
+  type ScreenBox,
+  type ScreenPoint,
+  type ScreenRect,
+  type ScreenView,
+} from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
 import { openStory, progressOf, sample } from "./support.js";
 
@@ -26,12 +34,9 @@ export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three
 const NOTHING_HAPPENS_MS = 500;
 
 export type Rgb = { red: number; green: number; blue: number };
-/** A point in the page's viewport, in CSS pixels. */
-export type ScreenPoint = { x: number; y: number };
+export type { ScreenPoint, ScreenRect } from "../gallery-layout/projection.js";
 /** Where the canvas is on the page and the camera pose it shows. */
-export type CanvasView = { box: { x: number; y: number; width: number; height: number }; pose: Pose };
-/** The box a hung artwork takes on the screen. */
-export type ScreenRect = { left: number; right: number; top: number; bottom: number };
+export type CanvasView = { box: ScreenBox; pose: Pose };
 
 function rgbOf(hex: string): Rgb {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -139,28 +144,18 @@ export async function overviewOf(page: Page): Promise<CanvasView> {
 }
 
 /** Where a point of the room shows in the viewport, by the projection of the layout tests scaled to the canvas. */
-export function screenPointOf({ box, pose }: CanvasView, point: Point3): ScreenPoint {
-  const { x, y, isInFront } = projectPoint({
-    point,
-    pose,
-    verticalFovDegrees: minimal().camera.verticalFovDegrees,
-    aspect: box.width / box.height,
-  });
-  if (!isInFront) throw new Error("The point is behind the camera");
-  return { x: box.x + ((x + 1) / 2) * box.width, y: box.y + ((1 - y) / 2) * box.height };
+export function screenPointOf(view: CanvasView, point: Point3): ScreenPoint {
+  return projectToScreen(screenViewOf(view), point);
 }
 
 /** The box a hung artwork takes in the viewport. */
 export function screenRectOf(view: CanvasView, hung: HungArtwork): ScreenRect {
-  const corners = artworkCorners(hung).map((corner) => screenPointOf(view, corner));
-  const cornerXs = corners.map(({ x }) => x);
-  const cornerYs = corners.map(({ y }) => y);
-  return {
-    left: Math.min(...cornerXs),
-    right: Math.max(...cornerXs),
-    top: Math.min(...cornerYs),
-    bottom: Math.max(...cornerYs),
-  };
+  return projectedArtworkRect(screenViewOf(view), hung);
+}
+
+// A canvas's view with the field of view of minimal@1.
+function screenViewOf(view: CanvasView): ScreenView {
+  return { ...view, verticalFovDegrees: minimal().camera.verticalFovDegrees };
 }
 
 /**

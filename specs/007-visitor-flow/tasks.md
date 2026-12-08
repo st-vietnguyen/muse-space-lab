@@ -45,15 +45,15 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US1 — Go from the room into a story and back: the frame
 
-- [ ] **T005** `logic` The frame: `frameBoxOf` in `gallery-engine`.
+- [x] **T005** `logic` The frame: `frameBoxOf` in `gallery-engine`.
   Tests (`tests/gallery-engine/frame-box.test.ts`, importing the module by its file; artworks hung with `hangArtworks` on `minimal@1`):
   - An artwork of 2.4 × 1.5 in `back-2`, view box (0, 0, 1280, 720): the height decides, so the frame is 806.4 × 504 at left 236.8, top 108 (to 1e-6). The same artwork, view box (0, 0, 720, 1280): the width decides: 504 × 315 at left 108, top 482.5.
   - A view box that does not start at 0 (left 100, top 50, 1280 × 720) gives the first frame moved by (100, 50).
   - For each of the three sample artworks' hung sizes in each of the five slots, at view boxes of 16:9, 4:3, 21:9 and 9:16: the frame equals, to 1e-6 px, the box around the four corners projected with `tests/gallery-layout/projection.ts` for `artworkPose` and scaled to the view box; it has the artwork's proportions to 1e-9; its centre is the view box's centre.
   - A view so narrow that the camera stops at its limit (width ÷ height 0.2): the frame is wider than 70% of the view box and still equals the projection.
   - The same inputs give the same result; frozen inputs are accepted and not changed.
-  Test helpers that exist: `tests/gallery-layout/projection.ts` (the projection), `tests/gallery-layout/rooms.ts` (`minimal()`, `slotOf`), `tests/deep-freeze.ts`.
-  Files: `packages/gallery-engine/src/frame-box.ts` (new), `packages/gallery-engine/src/index.ts`, `tests/gallery-engine/frame-box.test.ts` (new)
+  Test helpers that exist: `tests/gallery-layout/projection.ts` (the projection; gains `projectToScreen` and `projectedArtworkRect`, moved from `screenPointOf` and `screenRectOf` of `tests/e2e/gallery-support.ts`, which now call them), `tests/gallery-layout/rooms.ts` (`minimal()`, `slotOf`, `hung`; gains `hungOne`, moved from `tests/gallery-layout/layout.test.ts`), `tests/deep-freeze.ts`.
+  Files: `packages/gallery-engine/src/frame-box.ts` (new), `packages/gallery-engine/src/index.ts`, `packages/gallery-layout/src/camera.ts` (exports `halfFovTangent`), `tests/gallery-engine/frame-box.test.ts` (new), `tests/gallery-layout/projection.ts`, `tests/gallery-layout/rooms.ts`, `tests/gallery-layout/layout.test.ts`, `tests/e2e/gallery-support.ts`
   FR-003 · AC-13
 
 ## US2 — Visit without 3D or motion

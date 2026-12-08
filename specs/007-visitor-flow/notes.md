@@ -18,7 +18,12 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T003 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The lead's run: lint, typecheck, 2178 unit tests, 173 of 173 browser tests | implementer 73 054 (continued) · 5; reviewer 42 338 · 3 |
 | T004 tests | 1 | CHANGES, checked by the lead (wording: the one fix is this line) | 0 / 1 / 0 / 0 / 0 | Should-fix fixed: "without a description … return none" passes before the code, because today's check already accepts such a snapshot; it stays as a guard and fails if the code adds a default or an empty `description` key (`not.toHaveProperty`). Staged blob: snapshot.test `2b6106d` | implementer 58 279 · 1; reviewer 29 448 · 1 |
 | T004 simplify | – | nothing | – | Reuse, simplification, efficiency, altitude: nothing (one nit, the FR-023 comment in `contracts`, kept as the file cites specs) | four agents 16 639 · 16 624 · 15 087 · 20 661, each under 1 |
-| T004 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The lead's run: lint, typecheck, 2187 unit tests, 173 of 173 browser tests | implementer 67 151 (continued) · 7; reviewer 30 129 · 5 |
+| T004 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The lead's run: lint, typecheck, 2187 unit tests, 173 of 173 browser tests | implementer 67 151 (continued) · 7; reviewer 32 023 · 8 |
+| T005 tests | 1 | CHANGES | 0 / 2 / 0 / 0 / 1 | 2 fixed (shared helpers in `projection.ts` and `rooms.ts`; T005 "Files" grew). Nit not taken up: two purity tests repeat the frozen-input one (the task names each) | implementer 40 601 · 2; reviewer 42 360 · 1 |
+| T005 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blobs: frame-box.test `d7ec110`, projection `3e465bb`, rooms `fad8a39`, layout.test `8240b81`, gallery-support `bfbd53a` | implementer 71 860 (continued) · 4; reviewer 56 164 (continued) · 1 |
+| T005 simplify | – | 1 applied | – | `frame-box.ts`: width and height from one `pixelsPerMetre` (the aspect cancels). Not applied: export `halfFovTangent` of `gallery-layout` (another file; "Outside this feature"); a shared length helper (another file); the module in `gallery-layout` (moves a file; HLD §6.4 and `plan.md` put it in the engine); `FrameBox` renamed (a reviewed test imports it) | four agents 20 530 · 19 076 · 16 052 · 21 516, each under 1 |
+| T005 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 0 | 1 fixed (`halfFovTangent` exported and reused; "Deviations") | implementer 77 218 (continued) · 2; reviewer 32 556 · 2 |
+| T005 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The lead's run: lint, typecheck, 2375 unit tests; 173 of 173 browser tests before the fix, which touches neither `apps/web` nor `tests/e2e` | implementer 81 095 (continued) · 1; reviewer (continued) |
 
 ## State (2026-12-08)
 
@@ -47,6 +52,7 @@ Taken while drafting (2026-12-08). Each is also an "Assumption" in `spec.md`, so
 ## Deviations
 
 - **T002:** the helper `goToPage` (goes to the address only) also opens the exhibition with no artworks in `gallery.spec.ts`, beyond the task's "held-back snapshot or image": that exhibition loads but has no Start Story, which `openPage` waits for. T011 and T012, which change `openPage`, keep this case in mind.
+- **T005 (implementation detail, decided by the lead):** `frameBoxOf` does not project the four corners as `plan.md` first said: the pose of `artworkPose` looks at the artwork's centre along its facing direction, so the corners lie at one depth and the box is the artwork's size scaled at that depth, centred. The reviewed tests compare it with the projected corners to 1e-6 px in 60 cases and the narrow view. `plan.md`, "The frame (FR-003)", updated. The T005 tests review also moved two helpers into `tests/gallery-layout/projection.ts` and `rooms.ts`, and T005's "Files" grew by four test files. The code review made `halfFovTangent` of `packages/gallery-layout/src/camera.ts` exported, for `frameBoxOf` to use; that file joined T005's "Files".
 
 ## Known limits
 
