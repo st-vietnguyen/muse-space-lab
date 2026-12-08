@@ -8,6 +8,9 @@ Tokens and minutes are per agent run, where the tool reports them.
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 1 / 0 / 2 / 4 | None open, none rejected: 7 fixed (both questions confirmed, the one about Escape by a trial: `plan.md`, "Checked against reality") | trial agent 161 502 · 9; reviewer 106 687 · 3 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected | reviewer 115 522 (continued) · under 1 |
+| T001 tests | – | no test written (`tasks.md`) | – | The implementer ran the pinning tests on the unchanged code: 151 unit and 159 browser tests pass. Four behaviours of the touched lines are pinned by no test ("Known limits") | implementer 48 490 · 5 |
+| T001 simplify | – | 1 proposal, applied | – | `ExhibitionPage.tsx`, `useSnapshot.ts`: the hook's result is named `snapshotLoad`, not `state` (altitude). Reuse, simplification, efficiency: nothing | four agents 19 695 · 20 025 · 21 291 · 30 338, each under 1 |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The lead's run on the reviewed state: lint, typecheck, 2162 unit tests, 169 of 169 browser tests | implementer 75 956 (continued) · 9; reviewer 38 394 · 3 |
 
 ## State (2026-12-08)
 
@@ -39,7 +42,12 @@ None yet.
 
 ## Known limits
 
-None yet.
+- **T001, behaviour that no test pins** (found by the implementer before the change; each line is kept as it was, and the code review reads it against the old one):
+  - the guard against a late answer in `useSnapshot` (the `aborted` check and the clean-up's `abort()`): the page has no client-side routing, and the browser tests run the production build, where React's StrictMode does not run an effect twice;
+  - `role="status"` on the page's "Loading…": the browser test finds the text, not the role;
+  - a second Start Story while a story is open is ignored (`current ?? artwork.id`): the open player makes the page behind inert, so no test can press it. T007 replaces this line;
+  - the artwork to play is found by its id: every sample has one story, on the first artwork. T010's test of two stories pins it.
+- **`useSnapshot` has no test of its own** (`.claude/rules/react.md`, "Logic taken out into a hook … is tested on its own"): a hook runs in Vitest only with a rendering library, which would be a new package; every branch but the late-answer guard is reached by a browser test. The same holds for the hooks this feature adds (as for `useGalleryView` in 006).
 
 ## For the reviewer
 

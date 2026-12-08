@@ -83,7 +83,7 @@ type DrawPictureOptions = {
 
 // One picture into one layer, for the moving picture and for both still ones: the artwork placed on its stage
 // (spec 004 FR-013, FR-014) and clipped to it, and the archival image the picture names beside or over it.
-function drawPicture({ layer, picture, opacity, windowSize, artworkSize, archivalSizes }: DrawPictureOptions): void {
+const drawPicture = ({ layer, picture, opacity, windowSize, artworkSize, archivalSizes }: DrawPictureOptions): void => {
   const stage = stageSize(windowSize, picture.overlay);
   const placement = fitView(picture.view, artworkSize, stage);
   if (layer.stageRef.current) layer.stageRef.current.style.opacity = String(opacity);
@@ -106,7 +106,7 @@ function drawPicture({ layer, picture, opacity, windowSize, artworkSize, archiva
       archival.style.opacity = "0";
     }
   }
-}
+};
 
 // Built once, so the layer is the same object at every render and can stand in an effect's dependencies.
 const createPictureLayer = (): PictureLayerElements => {
@@ -123,14 +123,13 @@ const createPictureLayer = (): PictureLayerElements => {
   };
 };
 
-function loadImage(url: string): Promise<Size> {
-  return new Promise((resolve, reject) => {
+const loadImage = (url: string): Promise<Size> =>
+  new Promise((resolve, reject) => {
     const image = new Image();
     image.onload = () => resolve({ width: image.naturalWidth, height: image.naturalHeight });
     image.onerror = () => reject(new Error("image failed"));
     image.src = url;
   });
-}
 
 // The player's playback: it loads the images and the narration, runs the clock through the narration control and the
 // frame loop, and draws each frame into the elements the component attaches. The component only renders what this

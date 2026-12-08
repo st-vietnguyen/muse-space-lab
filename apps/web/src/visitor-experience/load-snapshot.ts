@@ -13,7 +13,7 @@ export type SnapshotLoad =
   | { kind: LoadKind.Error }
   | { kind: LoadKind.Ready; snapshot: Snapshot<Story> };
 
-export async function loadSnapshot(slug: string, signal: AbortSignal): Promise<SnapshotLoad> {
+export const loadSnapshot = async (slug: string, signal: AbortSignal): Promise<SnapshotLoad> => {
   try {
     const response = await fetch(snapshotUrl(slug), { signal });
     if (!isSnapshotAnswer(response.ok, response.headers.get("content-type"))) return { kind: LoadKind.NotFound };
@@ -22,4 +22,4 @@ export async function loadSnapshot(slug: string, signal: AbortSignal): Promise<S
   } catch {
     return { kind: LoadKind.Error };
   }
-}
+};

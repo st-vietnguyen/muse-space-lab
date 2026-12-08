@@ -1,11 +1,11 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LoadKind, RouteKind } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
 import { GalleryView } from "./GalleryView.js";
-import { loadSnapshot, type SnapshotLoad } from "./load-snapshot.js";
 import { slugFromPath } from "./route.js";
+import { useSnapshot } from "./useSnapshot.js";
 
 // The text shown for each state that is not the exhibition itself, and for each address that is not one.
 const STATE_KEYS = {
@@ -25,31 +25,25 @@ type ExhibitionViewProps = {
 
 const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
-  const [state, setState] = useState<SnapshotLoad>({ kind: LoadKind.Loading });
-  const [playing, setPlaying] = useState<string | null>(null);
-  const snapshot = state.kind === LoadKind.Ready ? state.snapshot : null;
+  const snapshotLoad = useSnapshot(slug);
+  const [playingArtworkId, setPlayingArtworkId] = useState<string | null>(null);
+  const snapshot = snapshotLoad.kind === LoadKind.Ready ? snapshotLoad.snapshot : null;
   const assetUrls = useMemo(
     () => Object.fromEntries(Object.entries(snapshot?.assets ?? {}).map(([id, asset]) => [id, asset.url])),
     [snapshot],
   );
 
-  useEffect(() => {
-    const controller = new AbortController();
-    void loadSnapshot(slug, controller.signal).then((next) => {
-      if (!controller.signal.aborted) setState(next);
-    });
-    return () => controller.abort();
-  }, [slug]);
-
-  if (state.kind !== LoadKind.Ready) {
-    return <p role={state.kind === LoadKind.Loading ? "status" : undefined}>{t(STATE_KEYS[state.kind])}</p>;
+  if (snapshotLoad.kind !== LoadKind.Ready) {
+    return (
+      <p role={snapshotLoad.kind === LoadKind.Loading ? "status" : undefined}>{t(STATE_KEYS[snapshotLoad.kind])}</p>
+    );
   }
-  const { exhibition, artworks } = state.snapshot;
-  const playingArtwork = artworks.find((artwork) => artwork.id === playing);
+  const { exhibition, artworks } = snapshotLoad.snapshot;
+  const playingArtwork = artworks.find((artwork) => artwork.id === playingArtworkId);
   return (
     <>
       <h1 lang={exhibition.lang}>{exhibition.title}</h1>
-      <GalleryView snapshot={state.snapshot} />
+      <GalleryView snapshot={snapshotLoad.snapshot} />
       {artworks.map((artwork) => (
         <section className="artwork" key={artwork.id}>
           <h2>{artwork.title}</h2>
@@ -61,7 +55,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
             height={artwork.galleryImage.height}
           />
           {artwork.story ? (
-            <button type="button" onClick={() => setPlaying((current) => current ?? artwork.id)}>
+            <button type="button" onClick={() => setPlayingArtworkId((current) => current ?? artwork.id)}>
               {t("exhibition.startStory")}
             </button>
           ) : null}
@@ -72,7 +66,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           story={playingArtwork.story}
           artwork={{ ...playingArtwork.image, title: playingArtwork.title }}
           assets={assetUrls}
-          onClose={() => setPlaying(null)}
+          onClose={() => setPlayingArtworkId(null)}
         />
       ) : null}
     </>

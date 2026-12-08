@@ -15,9 +15,8 @@ export type SnapshotResult =
 type GalleryScene = { template: GalleryTemplate; artworks: GalleryArtwork[] };
 
 // A snapshot file exists only when the answer is OK and declared as JSON (a static host answers a missing file with its page).
-export function isSnapshotAnswer(ok: boolean, contentType: string | null): boolean {
-  return ok && typeof contentType === "string" && /^application\/json\s*(?:;|$)/i.test(contentType);
-}
+export const isSnapshotAnswer = (ok: boolean, contentType: string | null): boolean =>
+  ok && typeof contentType === "string" && /^application\/json\s*(?:;|$)/i.test(contentType);
 
 // HLD §9.2: the gallery variant's long edge is at most 2048 px.
 const GALLERY_IMAGE_EDGE_MAX = 2048;
@@ -41,28 +40,26 @@ const snapshotSchema = z.strictObject({
 });
 
 // The URL parser drops leading spaces, tabs and newlines and ignores letter case, as a browser does.
-function isAllowedAddress(url: string, pageUrl: string): boolean {
+const isAllowedAddress = (url: string, pageUrl: string): boolean => {
   try {
     const { protocol } = new URL(url, pageUrl);
     return protocol === "http:" || protocol === "https:";
   } catch {
     return false;
   }
-}
+};
 
 // Every asset a story names: its narration's and its archival images'.
-function assetIds(story: Story): string[] {
-  return story.narration ? [story.narration.assetId, ...archivalAssetIds(story)] : archivalAssetIds(story);
-}
+const assetIds = (story: Story): string[] =>
+  story.narration ? [story.narration.assetId, ...archivalAssetIds(story)] : archivalAssetIds(story);
 
 // Spec 006 FR-011, FR-013: each artwork hangs in its slot by its gallery image.
-function placementsOf(artworks: Pick<Snapshot["artworks"][number], "id" | "slotId" | "galleryImage">[]): Placement[] {
-  return artworks.map(({ id, slotId, galleryImage }) => ({ artworkId: id, slotId, image: galleryImage }));
-}
+const placementsOf = (artworks: Pick<Snapshot["artworks"][number], "id" | "slotId" | "galleryImage">[]): Placement[] =>
+  artworks.map(({ id, slotId, galleryImage }) => ({ artworkId: id, slotId, image: galleryImage }));
 
 // Spec 006 FR-013: the snapshot's room with its artworks hung by their gallery images; `null` for a room or a layout
 // that the check of the snapshot would have refused.
-export function sceneOf({ template: { id, version }, artworks }: Snapshot): GalleryScene | null {
+export const sceneOf = ({ template: { id, version }, artworks }: Snapshot): GalleryScene | null => {
   const template = findTemplate(id, version);
   if (template === undefined) return null;
   const hung = hangArtworks(template, placementsOf(artworks));
@@ -72,9 +69,9 @@ export function sceneOf({ template: { id, version }, artworks }: Snapshot): Gall
     // `hangArtworks` gives one hung artwork per placement, in the list's order, so `artworks[index]` exists.
     artworks: hung.artworks.map((artwork, index) => ({ ...artwork, imageUrl: artworks[index]!.galleryImage.url })),
   };
-}
+};
 
-export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
+export const readSnapshot = (input: unknown, pageUrl: string): SnapshotResult => {
   if (typeof input !== "object" || input === null || Array.isArray(input))
     return { ok: false, reason: SnapshotReason.NotObject };
   if ((input as { snapshotVersion?: unknown }).snapshotVersion !== 1) {
@@ -125,4 +122,4 @@ export function readSnapshot(input: unknown, pageUrl: string): SnapshotResult {
     ok: true,
     snapshot: { snapshotVersion: 1, exhibition: raw.exhibition, template: raw.template, artworks, assets: raw.assets },
   };
-}
+};
