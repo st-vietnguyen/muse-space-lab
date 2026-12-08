@@ -14,7 +14,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   Files: `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/visitor-experience/useSnapshot.ts` (new), `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/src/visitor-experience/load-snapshot.ts`, `apps/web/src/ui/useStoryPlayer.ts`
   No FR (roadmap "Process backlog"; `.claude/rules/code-conventions.md`, "older code is brought in line by a task of its own")
 
-- [ ] **T002** `logic` The browser tests reach the page and the story in one way, and their helpers have one home. This task changes tests only; what each test checks stays.
+- [x] **T002** `logic` The browser tests reach the page and the story in one way, and their helpers have one home. This task changes tests only; what each test checks stays.
   Tests (changed: `tests/e2e/support.ts`, `gallery-support.ts`, `exhibition-page.spec.ts`, `gallery.spec.ts`, `gallery-no-webgl.spec.ts`, `story-player.spec.ts`, `story-narration.spec.ts`, `story-reduced-motion.spec.ts`):
   - Every test that opens an exhibition that loads does it through `openPage(page, path)` of `support.ts`; a test that needs the page before the exhibition has loaded (a held-back snapshot or image) through a second helper there that only goes to the address. Tests of addresses without an exhibition keep `page.goto`.
   - Every test that starts a story from the list does it through `startStory` or one helper of `support.ts` that starts it on a page already open; no test clicks the Start Story button by itself for that.

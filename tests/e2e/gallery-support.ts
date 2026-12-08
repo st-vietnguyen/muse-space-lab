@@ -9,9 +9,9 @@ import {
 } from "../../packages/gallery-layout/src/index.js";
 import { artworkCorners, projectPoint } from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
-import { sample, START } from "./support.js";
+import { openStory, progressOf, sample } from "./support.js";
 
-// Shared by the browser tests of the 3D view (spec 006).
+// The room of spec 006 and the list below it, for every browser test that looks at them.
 
 const GALLERY = { name: "3D gallery" };
 export const WHOLE_ROOM = "Viewing the whole room";
@@ -211,11 +211,8 @@ export async function coloursAt(page: Page, points: readonly ScreenPoint[]): Pro
 
 /** Starts the first artwork's story from the list and checks that it opens and plays. */
 export async function expectStoryPlays(page: Page): Promise<void> {
-  await page.getByRole("button", START).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  const slider = dialog.getByRole("slider", { name: "Progress" });
-  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+  await openStory(page);
+  await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
 }
 
 /** Checks that the list of artworks shows each title. */

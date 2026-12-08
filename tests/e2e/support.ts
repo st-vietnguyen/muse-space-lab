@@ -124,6 +124,13 @@ export async function frameCalls(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as FrameCounter).__rafCalls);
 }
 
+/** Checks that the page requests no frame in the next `milliseconds` (after `countFrames`). */
+export async function expectNoFramesFor(page: Page, milliseconds: number): Promise<void> {
+  const calls = await frameCalls(page);
+  await page.waitForTimeout(milliseconds);
+  expect(await frameCalls(page)).toBe(calls);
+}
+
 /** The sample exhibition of 004, without narration. */
 const SAMPLE_PAGE = "/e/sample-exhibition";
 /** The title of the samples' one artwork, and its first caption. */
@@ -194,11 +201,24 @@ export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await expect(page.getByRole("button", START)).toBeVisible();
 }
 
+/**
+ * Goes to an exhibition page's address and returns as soon as the browser has it, before the exhibition has loaded:
+ * for a test that holds back what the page loads, or whose exhibition has no Start Story button.
+ */
+export async function goToPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
+  await page.goto(path, { waitUntil: "commit" });
+}
+
+/** Starts the first story of the list on the open page and waits for the player's dialog. */
+export async function openStory(page: Page): Promise<void> {
+  await page.getByRole("button", START).click();
+  await expect(dialogOf(page)).toBeVisible();
+}
+
 /** Opens an exhibition page, starts the story and waits until it plays its first caption. */
 export async function startStory(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await openPage(page, path);
-  await page.getByRole("button", START).click();
-  await expect(dialogOf(page)).toBeVisible();
+  await openStory(page);
   await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
 }
 

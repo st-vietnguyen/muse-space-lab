@@ -14,6 +14,7 @@ import {
   NARRATED_PAGE,
   NARRATION_URL,
   openPage,
+  openStory,
   pauseAt,
   playFrom,
   playIntoTheStall,
@@ -26,7 +27,6 @@ import {
   serveTwoPhotos,
   sliderOf,
   type SoundReading,
-  START,
   startStory,
   tabTo,
   toolOf,
@@ -380,7 +380,7 @@ test.describe("Reduced Motion in the story player", () => {
     await serveTwoPhotos(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("one", { exact: true })).toBeVisible();
     await pauseAt(page, 15500);
     const photosOf = async () =>
@@ -521,7 +521,7 @@ test.describe("Reduced Motion in the story player", () => {
 
       await toolOf(page, "Close").click();
       await expect(dialogOf(page)).toHaveCount(0);
-      await page.getByRole("button", START).click();
+      await openStory(page);
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
 
       await expectReducedMotion(page, isOn);
@@ -535,7 +535,7 @@ test.describe("Reduced Motion in the story player", () => {
       await page.emulateMedia({ reducedMotion: setting });
       await openPage(page, NARRATED_PAGE);
       const release = await holdBack(page, NARRATION_URL);
-      await page.getByRole("button", START).click();
+      await openStory(page);
       await expect(page.getByText("Loading story…")).toBeVisible();
       await page.waitForTimeout(500);
 
@@ -553,7 +553,7 @@ test.describe("Reduced Motion in the story player", () => {
       await page.emulateMedia({ reducedMotion: setting });
       await page.route(NARRATION_URL, (route) => route.fulfill({ status: 404 }));
       await openPage(page, NARRATED_PAGE);
-      await page.getByRole("button", START).click();
+      await openStory(page);
 
       await expect(dialogOf(page).getByText("This story cannot be played")).toBeVisible();
       await page.waitForTimeout(500);

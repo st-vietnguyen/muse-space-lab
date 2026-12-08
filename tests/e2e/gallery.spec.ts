@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { MOVE_MS } from "../../packages/gallery-engine/src/camera-move.js";
 import type { Point3 } from "../../packages/gallery-layout/src/index.js";
@@ -55,11 +55,16 @@ import {
 import {
   collectRequests,
   countFrames,
+  dialogOf,
+  expectFocusOutline,
+  expectNoFramesFor,
   expectNoScriptRan,
   expectOnlyOwnGets,
   frameCalls,
+  goToPage,
   holdBack,
   MARKUP,
+  openPage,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
@@ -147,15 +152,9 @@ async function expectOverview(page: Page): Promise<void> {
 
 /** Opens the sample and waits until the room is drawn in the overview. */
 async function openRoom(page: Page): Promise<void> {
-  await page.goto("/e/sample-exhibition");
+  await openPage(page);
   await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
   await expectOverview(page);
-}
-
-async function expectNoFramesFor(page: Page, milliseconds: number): Promise<void> {
-  const calls = await frameCalls(page);
-  await page.waitForTimeout(milliseconds);
-  expect(await frameCalls(page)).toBe(calls);
 }
 
 type ArtworkCheck = { view: CanvasView; artworkId: string; insideShare?: number };
@@ -358,7 +357,7 @@ test.describe("3D gallery", () => {
   test("should show a region named 3D gallery with a canvas above the list, viewing the whole room", async ({
     page,
   }) => {
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
 
     const gallery = galleryOf(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
@@ -372,7 +371,7 @@ test.describe("3D gallery", () => {
   test("should show each artwork's colour at its projected centre in the overview and wall at the empty slots", async ({
     page,
   }) => {
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
 
     await expectOverview(page);
@@ -391,7 +390,7 @@ test.describe("3D gallery", () => {
   }) => {
     const release = await holdBack(page, HARBOUR_GALLERY_URL);
 
-    await page.goto("/e/sample-exhibition");
+    await goToPage(page);
 
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
     await expect(statusOf(page)).toBeVisible();
@@ -409,7 +408,7 @@ test.describe("3D gallery", () => {
   }) => {
     await page.route(HARBOUR_GALLERY_URL, (route) => route.abort("failed"));
 
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
 
     await expect(statusOf(page)).toHaveText(GALLERY_FAILED);
     await expect(statusOf(page)).toBeVisible();
@@ -448,8 +447,8 @@ test.describe("3D gallery", () => {
     await openRoom(page);
     await expectStoryPlays(page);
 
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialogOf(page)).toHaveCount(0);
 
     await expectNoFramesFor(page, 500);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
@@ -552,7 +551,7 @@ test.describe("3D gallery, moving between artworks", () => {
     page,
   }) => {
     const release = await holdBack(page, HARBOUR_GALLERY_URL);
-    await page.goto("/e/sample-exhibition");
+    await goToPage(page);
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
     await recordBusy(page);
 
@@ -766,16 +765,14 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     await openRoom(page);
     await recordBusy(page);
-    const outlineWidthOf = (locator: Locator) =>
-      locator.evaluate((element) => Number.parseFloat(getComputedStyle(element).outlineWidth));
 
     await page.keyboard.press("Tab");
     await expect(galleryOf(page)).toBeFocused();
-    expect(await outlineWidthOf(galleryOf(page))).toBeGreaterThan(0);
+    await expectFocusOutline(galleryOf(page));
     for (const name of [PREVIOUS_ARTWORK, NEXT_ARTWORK, WHOLE_ROOM_CONTROL]) {
       await page.keyboard.press("Tab");
       await expect(controlOf(page, name)).toBeFocused();
-      expect(await outlineWidthOf(controlOf(page, name))).toBeGreaterThan(0);
+      await expectFocusOutline(controlOf(page, name));
     }
 
     await page.keyboard.press("Shift+Tab");
@@ -800,8 +797,8 @@ test.describe("3D gallery, moving between artworks", () => {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
     await page.mouse.click(x, y);
-    await page.getByRole("dialog").getByRole("button", { name: "Close" }).click();
-    await expect(page.getByRole("dialog")).toHaveCount(0);
+    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await expect(dialogOf(page)).toHaveCount(0);
 
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     expect(await busyChanges(page)).toEqual([]);
@@ -896,7 +893,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should view the only artwork with Next and with Previous in an exhibition of one", async ({ page }) => {
     const chair = sampleArtworkOf(BACK_ARTWORK);
     await serveSnapshot(page, { ...sample, artworks: [chair] });
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await recordBusy(page);
     const viewingTheOne = viewingText(chair.title, 1, 1);
@@ -915,7 +912,7 @@ test.describe("3D gallery, moving between artworks", () => {
     page,
   }) => {
     await serveSnapshot(page, { ...sample, artworks: [] });
-    await page.goto("/e/sample-exhibition");
+    await goToPage(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await recordBusy(page);
     const { wall } = surfaceColours();
@@ -934,7 +931,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should show an artwork title with markup literally in the status and run no script", async ({ page }) => {
     const title = `Art ${MARKUP}`;
     await serveSnapshot(page, { ...sample, artworks: [{ ...sampleArtworkOf(BACK_ARTWORK), title }] });
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
 
     await controlOf(page, NEXT_ARTWORK).click();
@@ -949,7 +946,7 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     const title = "$t(exhibition.loading) {{total}} {{title}}";
     await serveSnapshot(page, { ...sample, artworks: [{ ...sampleArtworkOf(BACK_ARTWORK), title }] });
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
 
     await controlOf(page, NEXT_ARTWORK).click();

@@ -7,14 +7,17 @@ import {
   collectRequests,
   countFrames,
   dialogOf,
+  expectFocusOutline,
+  expectNoFramesFor,
   expectNoScriptRan,
+  expectOnlyOwnGets,
   FIRST_PHOTO,
   frameCalls,
   holdBack,
   holdPlayerStatus,
   MARKUP,
   openPage,
-  originOf,
+  openStory,
   pauseAt,
   playerStatusOf,
   progressOf,
@@ -25,6 +28,7 @@ import {
   sliderOf,
   START,
   startStory,
+  tabTo,
   toolOf,
   transformOf,
 } from "./support.js";
@@ -157,13 +161,7 @@ test.describe("story player", () => {
   }
 
   async function pauseWithKeyboard(page: Page, key: string): Promise<void> {
-    const isFocused = (name: string) =>
-      dialogOf(page)
-        .getByRole("button", { name, exact: true })
-        .evaluate((el) => el === document.activeElement)
-        .catch(() => false);
-    for (let i = 0; i < 8 && !(await isFocused("Pause")); i += 1) await page.keyboard.press("Tab");
-    await expect(dialogOf(page).getByRole("button", { name: "Pause", exact: true })).toBeFocused();
+    await tabTo(page, toolOf(page, "Pause"), 8);
 
     await page.keyboard.press(key);
     await expect(dialogOf(page).getByRole("button", { name: "Play", exact: true })).toBeFocused();
@@ -225,11 +223,9 @@ test.describe("story player", () => {
       await expect(dialogOf(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
       await expect(page.getByRole("button", START)).toBeFocused();
-      const calls = await frameCalls(page);
-      await page.waitForTimeout(500);
-      expect(await frameCalls(page)).toBe(calls);
+      await expectNoFramesFor(page, 500);
 
-      await page.getByRole("button", START).click();
+      await openStory(page);
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
       expect(await progressOf(page)).toBeLessThan(1500);
     });
@@ -254,7 +250,7 @@ test.describe("story player", () => {
   test("should show This story cannot be played when the archival image fails, and still close", async ({ page }) => {
     await page.route(ARCHIVAL_URL, (route) => route.abort("failed"));
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(page.getByText("This story cannot be played")).toBeVisible();
     await page.waitForTimeout(500);
@@ -266,11 +262,11 @@ test.describe("story player", () => {
   });
 
   test("should show This story cannot be played when the artwork image fails inside the player", async ({ page }) => {
-    // Aborted from the start: the browser reuses an image the page has already loaded.
+    // The page asks for the story-size image only when the story starts (spec 006 FR-014); the route is set up first.
     await page.route(ARTWORK_URL, (route) => route.abort("failed"));
     await openPage(page);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(page.getByText("This story cannot be played")).toBeVisible();
     await page.waitForTimeout(500);
@@ -283,7 +279,7 @@ test.describe("story player", () => {
     await openPage(page);
     await holdBack(page, ARCHIVAL_URL);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(page.getByText("Loading story…")).toBeVisible();
     await page.waitForTimeout(500);
@@ -301,7 +297,7 @@ test.describe("story player", () => {
   }) => {
     await openPage(page);
     const fail = await holdBack(page, ARCHIVAL_URL, (route) => route.abort("failed"));
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(playerStatusOf(page)).toHaveCount(1);
     await expect(playerStatusOf(page)).toHaveText("Loading story…");
     const status = await holdPlayerStatus(page);
@@ -317,7 +313,7 @@ test.describe("story player", () => {
   test("should start near 0 when the held back image is let through", async ({ page }) => {
     await openPage(page);
     const release = await holdBack(page, ARCHIVAL_URL);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(page.getByText("Loading story…")).toBeVisible();
     await page.waitForTimeout(2000);
 
@@ -353,18 +349,8 @@ test.describe("story player", () => {
       sliderOf(page),
     ];
     for (const control of controls) {
-      let focused = false;
-      for (let i = 0; i < 10 && !focused; i += 1) {
-        focused = await control.evaluate((el) => el === document.activeElement);
-        if (!focused) await page.keyboard.press("Tab");
-      }
-      await expect(control).toBeFocused();
-      const outline = await control.evaluate((el) => {
-        const style = getComputedStyle(el);
-        return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
-      });
-      expect(outline.style).not.toBe("none");
-      expect(outline.width).toBeGreaterThan(0);
+      await tabTo(page, control);
+      await expectFocusOutline(control);
     }
   });
 
@@ -380,7 +366,7 @@ test.describe("story player", () => {
       ],
     });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(dialogOf(page).getByText(MARKUP)).toBeVisible();
     await expect(dialogOf(page).locator('img[src="x"]')).toHaveCount(0);
@@ -413,7 +399,7 @@ test.describe("story player", () => {
       ],
     });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(dialogOf(page).getByText("Focus caption.")).toBeVisible();
     await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
@@ -446,7 +432,7 @@ test.describe("story player", () => {
   }) => {
     await serveTwoPhotos(page);
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("one", { exact: true })).toBeVisible();
 
     await sliderOf(page).fill("7000");
@@ -477,7 +463,7 @@ test.describe("story player", () => {
       },
     );
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("one", { exact: true })).toBeVisible();
     armed = true;
 
@@ -504,12 +490,6 @@ test.describe("story player seek, skip and end", () => {
   const CAPTION_3 = "The whole room, and the empty chair.";
   const LENGTH = 65000;
   const opacityOf = async (page: Page) => Number(await archivalOf(page).evaluate((el) => getComputedStyle(el).opacity));
-  async function tabTo(page: Page, control: Locator): Promise<void> {
-    for (let i = 0; i < 10 && !(await control.evaluate((el) => el === document.activeElement)); i += 1) {
-      await page.keyboard.press("Tab");
-    }
-    await expect(control).toBeFocused();
-  }
   async function expectFrozenAt(page: Page, value: number): Promise<void> {
     await expect.poll(() => progressOf(page)).toBe(value);
     await page.waitForTimeout(500);
@@ -615,7 +595,7 @@ test.describe("story player seek, skip and end", () => {
       assets: { photo: { url: "/snapshots/media/her-reading-letters.svg" } },
     });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("Over caption.")).toBeVisible();
     await pauseAt(page, 7500);
     await expect.poll(() => opacityOf(page)).toBe(1);
@@ -677,7 +657,7 @@ test.describe("story player seek, skip and end", () => {
     // The room's region grows when the room has loaded, and the browser then moves the scroll position with the page.
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(300);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     const scrollY = () => page.evaluate(() => window.scrollY);
     const before = await scrollY();
@@ -719,7 +699,7 @@ test.describe("story player seek, skip and end", () => {
   }) => {
     await openPage(page);
     const release = await holdBack(page, ARCHIVAL_URL);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(page.getByText("Loading story…")).toBeVisible();
     await expect(toolOf(page, "Close")).toBeFocused();
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -913,12 +893,9 @@ test.describe("story player seek, skip and end", () => {
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
-    const calls = await frameCalls(page);
-    await page.waitForTimeout(500);
-    expect(await frameCalls(page)).toBe(calls);
+    await expectNoFramesFor(page, 500);
 
-    const origin = originOf(baseURL);
     expect(requests.length).toBeGreaterThan(2);
-    expect(requests.filter((r) => r.method() !== "GET" || new URL(r.url()).origin !== origin)).toEqual([]);
+    expectOnlyOwnGets(requests, baseURL, []);
   });
 });

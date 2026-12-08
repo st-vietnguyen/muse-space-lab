@@ -11,6 +11,8 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T001 tests | – | no test written (`tasks.md`) | – | The implementer ran the pinning tests on the unchanged code: 151 unit and 159 browser tests pass. Four behaviours of the touched lines are pinned by no test ("Known limits") | implementer 48 490 · 5 |
 | T001 simplify | – | 1 proposal, applied | – | `ExhibitionPage.tsx`, `useSnapshot.ts`: the hook's result is named `snapshotLoad`, not `state` (altitude). Reuse, simplification, efficiency: nothing | four agents 19 695 · 20 025 · 21 291 · 30 338, each under 1 |
 | T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open, none rejected. The lead's run on the reviewed state: lint, typecheck, 2162 unit tests, 169 of 169 browser tests | implementer 75 956 (continued) · 9; reviewer 38 394 · 3 |
+| T002 tests | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Nits not taken up: `goToPage` also serves the empty exhibition ("Deviations"); `timing-check.spec.ts` repeats two helpers ("Outside this feature"). Staged blobs: support `afd9999`, gallery-support `d372262`, exhibition-page `14991c3`, gallery `75740f7`, gallery-no-webgl `4411845`, story-player `3acdd7f`, story-narration `6668b66`, story-reduced-motion `55bde2c` | implementer 77 021 · 8 (an earlier run ended without a report); reviewer 72 352 · 6 |
+| T002 code | – | tests only: no source change, no `/simplify`, no code review | – | The lead's run: lint, typecheck, unit tests, 169 of 169 browser tests | – |
 
 ## State (2026-12-08)
 
@@ -38,7 +40,7 @@ Taken while drafting (2026-12-08). Each is also an "Assumption" in `spec.md`, so
 
 ## Deviations
 
-None yet.
+- **T002:** the helper `goToPage` (goes to the address only) also opens the exhibition with no artworks in `gallery.spec.ts`, beyond the task's "held-back snapshot or image": that exhibition loads but has no Start Story, which `openPage` waits for. T011 and T012, which change `openPage`, keep this case in mind.
 
 ## Known limits
 
@@ -60,4 +62,4 @@ None yet.
 
 ## Outside this feature
 
-None yet.
+- `tests/e2e/timing-check.spec.ts`: `expectNoFrameRequested` repeats `expectNoFramesFor` of `support.ts`, and `foreignRequests` the GET and own-site part of `expectOnlyOwnGets` (found in the T002 tests review).

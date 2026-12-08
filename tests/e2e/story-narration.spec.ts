@@ -9,11 +9,11 @@ import {
   countFrames,
   dialogOf,
   expectFocusOutline,
+  expectNoFramesFor,
   expectNoScriptRan,
   expectOnlyOwnGets,
   FIRST_PHOTO,
   firstReadingWhere,
-  frameCalls,
   GAP_LIMIT_MS,
   gapOf,
   holdBack,
@@ -25,6 +25,7 @@ import {
   NARRATION_START_MS,
   NARRATION_URL,
   openPage,
+  openStory,
   originOf,
   playerStatusOf,
   playFrom,
@@ -92,7 +93,7 @@ test.describe("story player with narration", () => {
     await page.waitForLoadState("networkidle");
     expect(requests.filter((request) => isNarrationRequest(request.url()))).toEqual([]);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect.poll(() => requests.filter((request) => isNarrationRequest(request.url())).length).toBeGreaterThan(0);
   });
@@ -303,13 +304,11 @@ test.describe("story player with narration", () => {
 
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.locator("audio")).toHaveCount(0);
-    const calls = await frameCalls(page);
     const closed = await element.evaluate((audio) => ({
       isPaused: (audio as HTMLMediaElement).paused,
       positionMs: (audio as HTMLMediaElement).currentTime * 1000,
     }));
-    await page.waitForTimeout(500);
-    expect(await frameCalls(page)).toBe(calls);
+    await expectNoFramesFor(page, 500);
     expect(closed.isPaused).toBe(true);
     expect(await element.evaluate((audio) => (audio as HTMLMediaElement).currentTime * 1000)).toBe(closed.positionMs);
   });
@@ -324,7 +323,7 @@ test.describe("story player with narration", () => {
     const requests = collectRequests(page);
     await openPage(page, NARRATED_PAGE);
     await holdBack(page, NARRATION_URL);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(page.getByText("Loading story…")).toBeVisible();
     await expect.poll(() => requests.filter((request) => isNarrationRequest(request.url())).length).toBe(1);
     await expect(sliderOf(page)).toHaveValue("0");
@@ -342,7 +341,7 @@ test.describe("story player with narration", () => {
   }) => {
     await openPage(page, NARRATED_PAGE);
     const release = await holdBack(page, NARRATION_URL);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(page.getByText("Loading story…")).toBeVisible();
     await page.waitForTimeout(2000);
     await expect(sliderOf(page)).toHaveValue("0");
@@ -371,7 +370,7 @@ test.describe("story player with narration", () => {
     }) => {
       await page.route(NARRATION_URL, (route) => answer(route));
       await openPage(page, NARRATED_PAGE);
-      await page.getByRole("button", START).click();
+      await openStory(page);
 
       await expect(dialogOf(page).getByText("This story cannot be played")).toBeVisible();
       await page.waitForTimeout(500);
@@ -442,11 +441,8 @@ test.describe("story player with narration", () => {
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
 
-    const origin = originOf(baseURL);
     expect(requests.some((request) => isNarrationRequest(request.url()))).toBe(true);
-    expect(
-      requests.filter((request) => request.method() !== "GET" || new URL(request.url()).origin !== origin),
-    ).toEqual([]);
+    expectOnlyOwnGets(requests, baseURL, []);
   });
 });
 
@@ -461,7 +457,7 @@ test.describe("story player status and focus", () => {
     const parts = await serveNarrationInParts(page, request);
     await openPage(page, NARRATED_PAGE);
     const release = await holdBack(page, `**${FIRST_PHOTO}`);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(playerStatusOf(page)).toHaveCount(1);
     await expect(playerStatusOf(page)).toHaveText("Loading story…");
     const status = await holdPlayerStatus(page);
@@ -999,7 +995,7 @@ test.describe("story player volume and mute", () => {
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(toolOf(page, "Pause")).toBeVisible();
 
     await expect(muteOf(page)).toHaveAttribute("aria-pressed", "false");
@@ -1025,7 +1021,7 @@ test("should play the narrated sample through start, pause, seek, mute, transcri
 }) => {
   const requests = collectRequests(page);
   await openPage(page, NARRATED_PAGE);
-  await page.getByRole("button", START).click();
+  await openStory(page);
   await expect(toolOf(page, "Pause")).toBeVisible();
 
   // The narration starts at S (the lead-in shortened by a seek to 4 500 ms) and grows with the story time.
@@ -1074,9 +1070,7 @@ test("should play the narrated sample through start, pause, seek, mute, transcri
   await expect(dialogOf(page)).toHaveCount(0);
   await expect(page.locator("audio")).toHaveCount(0);
   expect(await element.evaluate((audio) => (audio as HTMLMediaElement).paused)).toBe(true);
-  const calls = await frameCalls(page);
-  await page.waitForTimeout(500);
-  expect(await frameCalls(page)).toBe(calls);
+  await expectNoFramesFor(page, 500);
 
   expect(requests.some((request) => isNarrationRequest(request.url()))).toBe(true);
   expectOnlyOwnGets(requests, baseURL, []);
