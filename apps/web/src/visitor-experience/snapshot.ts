@@ -24,7 +24,7 @@ const galleryImageEdge = z.int().positive().max(GALLERY_IMAGE_EDGE_MAX);
 
 const snapshotSchema = z.strictObject({
   snapshotVersion: z.literal(1),
-  exhibition: z.strictObject({ title: z.string(), lang: z.string() }),
+  exhibition: z.strictObject({ title: z.string(), lang: z.string(), description: z.string().optional() }),
   template: z.strictObject({ id: z.string(), version: z.int().positive() }),
   artworks: z.array(
     z.strictObject({

@@ -37,7 +37,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US3 — Know what to do on arrival: the data
 
-- [ ] **T004** `logic` The exhibition's description in the snapshot and in the samples.
+- [x] **T004** `logic` The exhibition's description in the snapshot and in the samples.
   Tests (`tests/web/snapshot.test.ts`): a snapshot with `exhibition.description` as a text passes the check and the result holds that text; one without it passes and the result has no `description`; an empty text passes; a number, `null`, a list or an object as description is refused with `InvalidField`; the two sample files (`sample-exhibition.json`, `sample-narrated.json`) pass the check and each has a description that is not empty.
   Test helpers that exist: `base()` and `artwork()` in `tests/web/snapshot.test.ts`; `tests/web/narrated-sample.test.ts` shows how a sample file is read in a unit test.
   Files: `packages/contracts/src/snapshot.ts`, `apps/web/src/visitor-experience/snapshot.ts`, `apps/web/public/snapshots/exhibitions/sample-exhibition.json`, `apps/web/public/snapshots/exhibitions/sample-narrated.json`, `tests/web/snapshot.test.ts`

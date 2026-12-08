@@ -1,6 +1,10 @@
 {
   "snapshotVersion": 1,
-  "exhibition": { "title": "Sample Exhibition", "lang": "en" },
+  "exhibition": {
+    "title": "Sample Exhibition",
+    "lang": "en",
+    "description": "Three paintings in one quiet room: a chair by a window, a harbour at dawn and three pears on a table. Look at each one, and open the story of the chair."
+  },
   "template": { "id": "minimal", "version": 1 },
   "artworks": [
     {

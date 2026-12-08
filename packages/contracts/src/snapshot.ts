@@ -1,7 +1,8 @@
 // Snapshot format, version 1 (spec 004, plan "Snapshot format"; spec 006 adds the room). Types only: the check lives in apps/web.
 export type Snapshot<TStory = unknown> = {
   snapshotVersion: 1;
-  exhibition: { title: string; lang: string };
+  // Spec 007 FR-023: the description is optional.
+  exhibition: { title: string; lang: string; description?: string };
   // The gallery template the artworks hang in.
   template: { id: string; version: number };
   artworks: {

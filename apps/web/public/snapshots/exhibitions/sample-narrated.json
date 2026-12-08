@@ -1,6 +1,10 @@
 {
   "snapshotVersion": 1,
-  "exhibition": { "title": "Sample Exhibition with Narration", "lang": "en" },
+  "exhibition": {
+    "title": "Sample Exhibition with Narration",
+    "lang": "en",
+    "description": "One painting and its story, told aloud: a chair by a window, the morning light that finds it, and the letters its painter read there."
+  },
   "template": { "id": "minimal", "version": 1 },
   "artworks": [
     {

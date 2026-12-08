@@ -604,6 +604,57 @@ describe("the sample exhibition's room", () => {
   });
 });
 
+// Spec 007 FR-023: the exhibition's description, a text the snapshot may name.
+describe("readSnapshot, the exhibition's description", () => {
+  const withDescription = (description: unknown): Draft => {
+    const draft = base();
+    draft.exhibition.description = description;
+    return draft;
+  };
+
+  test("should accept a description and return that text", () => {
+    const description = "Rooms of morning light, and the letters kept in a wooden box.";
+    expect(readSnapshot(withDescription(description), pageUrl)).toMatchObject({
+      ok: true,
+      snapshot: { exhibition: { title: "Show", lang: "en", description } },
+    });
+  });
+
+  test("should accept an exhibition without a description and return none", () => {
+    const result = readSnapshot(base(), pageUrl);
+    expect(result.ok).toBe(true);
+    if (!result.ok) return;
+    expect(result.snapshot.exhibition).toEqual({ title: "Show", lang: "en" });
+    expect(result.snapshot.exhibition).not.toHaveProperty("description");
+  });
+
+  test("should accept an empty description and return it empty", () => {
+    expect(readSnapshot(withDescription(""), pageUrl)).toMatchObject({
+      ok: true,
+      snapshot: { exhibition: { description: "" } },
+    });
+  });
+
+  test.each([
+    ["a number", 5],
+    ["null", null],
+    ["a list", ["A description."]],
+    ["an object", { text: "A description." }],
+  ])("should reject %s as the description as an invalid field", (_name, description) => {
+    expect(reason(withDescription(description))).toBe(SnapshotReason.InvalidField);
+  });
+
+  test.each([
+    ["sample-exhibition", sampleJson],
+    ["sample-narrated", narratedJson],
+  ])("should accept the sample %s and return its description, which is not empty", (slug, file) => {
+    expect(readSnapshot(file, `https://muse.example/e/${slug}`)).toMatchObject({
+      ok: true,
+      snapshot: { exhibition: { description: expect.stringMatching(/\S/) } },
+    });
+  });
+});
+
 // Spec 006 FR-005, FR-013: the room the 3D view draws, with each artwork hung by its gallery image.
 describe("sceneOf", () => {
   const sampleSnapshot = (): Snapshot => {
