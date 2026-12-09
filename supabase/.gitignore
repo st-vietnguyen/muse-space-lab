@@ -1,0 +1,10 @@
+# Supabase
+.branches
+.temp
+# SQL that local Studio saves; it may hold pasted data.
+snippets
+
+# dotenvx
+.env.keys
+.env.local
+.env.*.local

@@ -25,8 +25,15 @@
     // The next two end in paths the agent guard already protects (.config/git/config, .claude/settings.json): git's
     // config could set core.hooksPath, Claude Code's user settings could register hooks or turn the guard off.
     "GIT_CONFIG_GLOBAL": "/home/vscode/.sign-ins/.config/git/config",
-    "CLAUDE_CONFIG_DIR": "/home/vscode/.sign-ins/.claude"
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.sign-ins/.claude",
+    // The Supabase CLI sends usage data to Supabase and looks for a newer version unless these are set (README "Local
+    // Supabase").
+    "DO_NOT_TRACK": "1",
+    "SUPABASE_NO_UPDATE_NOTIFIER": "1"
   },
+  // The local Supabase (ports 54320-54329) has fixed keys and a Studio without sign-in: VS Code does not forward it to
+  // the host by itself (README "Local Supabase").
+  "portsAttributes": { "54320-54329": { "onAutoForward": "ignore" } },
   // --no-use: nvm fails to load while the version in .nvmrc is not installed yet. The last check fails the setup when the
   // git hooks were not installed ("prepare" in package.json skips them silently when git refuses the repo).
   "postCreateCommand": "bash -c '. \"$NVM_DIR/nvm.sh\" --no-use && nvm install && corepack enable && pnpm install --frozen-lockfile && grep -q lefthook \"$(git rev-parse --git-path hooks/pre-commit)\"'",

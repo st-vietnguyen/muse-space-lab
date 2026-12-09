@@ -82,3 +82,19 @@ The timing check (spec 005, FR-023 to FR-027, FR-031) measures whether the narra
 Git hooks run before code leaves your machine: `pre-commit` scans staged files for secrets (gitleaks), formats, lints and checks boundaries; `pre-push` runs the type check. Do not skip them (`--no-verify`): a secret that reaches GitHub must be treated as leaked and rotated. Partial staging (`git add -p`) is safe: Lefthook hides unstaged changes while Prettier fixes and re-stages files (checked with Lefthook 2.2.2).
 
 AI agents (Claude Code) also run the hooks in `.claude/settings.json`: destructive commands, skipping git hooks, editing the hook files, git config files and the dev container config (listed in `.claude/hooks/rules.mjs`; the scripts in `.claude/hooks/` are reviewed in PRs like other code), merging PRs by a command of the agent's own, pushing to `main`, adding the `ready` label and reading `.env` files are blocked, and every file the agent writes is formatted and linted. The guard fails closed: if it errors, the call is blocked. It matches command text, so it is a safety net, not a security boundary; the `package.json` scripts (e.g. `prepare`) are not protected because agents edit that file routinely. Git hooks and CI remain the gates. The lead agent of the feature lane merges a clean PR labelled `feature` or `bug` only by running the merge gate, `.claude/skills/review-round/merge-gate.mjs` (CLAUDE.md §2.1 step 6); every other PR, and everything labelled `needs-owner`, is merged by the owner. The gate, like the guard, catches mistakes; it is not a security boundary.
+
+## Local Supabase
+
+The database, Auth and Storage run locally with the Supabase CLI (a dev dependency in `package.json`), in the dev container's own Docker (HLD §9.6). Local and CI share `supabase/config.toml`.
+
+```sh
+pnpm exec supabase start              # the first start pulls about 5 GB of images (about 10 minutes); later ones take seconds
+pnpm exec supabase status -o env      # the local URLs and keys, for a script or a test
+pnpm exec supabase stop               # keeps the data; --no-backup deletes it
+```
+
+The local keys are public demo values, the same on every machine. Tests and scripts read them from `supabase status -o env` when they run, never from a `.env` file. `supabase/config.toml` turns off what the MVP does not use (Realtime, Edge Functions, the log analytics) and the CLI's own migrations and seed: migrations come from Drizzle Kit (HLD §9.1), demo data from `pnpm seed` (HLD §9.6). The images and the data stay in the container's Docker storage volume (see "Rebuild and clean up" above).
+
+The local services have fixed keys, the same for everyone, and Studio has no sign-in, so whoever reaches their ports has the local database and Storage. VS Code therefore does not forward ports 54320–54329 to the host by itself (`portsAttributes` in `.devcontainer/devcontainer.json`); to open Studio in the host's browser, forward port 54323 by hand in the Ports view, and remove it when you are done.
+
+The Supabase CLI sends usage data to Supabase unless `DO_NOT_TRACK` is `1`, and looks for a newer version of itself unless `SUPABASE_NO_UPDATE_NOTIFIER` is set; the dev container sets both (`containerEnv`). On another machine, set them yourself, or run `pnpm exec supabase telemetry disable` once.
