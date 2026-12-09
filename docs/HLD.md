@@ -440,7 +440,7 @@ Only `apps/api` and the sign-in part of `apps/web` (`apps/web/src/auth/`) may im
 | Audio Metadata | music-metadata (server-side duration of MP3/M4A; ESM-only, needs Node ≥ 22; approved by the owner 2026-11-18) |
 | Visitor analytics | Cloudflare Web Analytics: page views only, no cookies, no custom events (OQ-18); it is a third-party beacon, not our API, so AC-11 holds |
 | Background Jobs | None in MVP: media processing runs inline (ADR-012); pg-boss when a queue is needed |
-| Local Environment | Supabase CLI, Dev Containers |
+| Local Environment | Supabase CLI, Dev Containers (Docker-in-Docker: the local Supabase runs in the dev container's own Docker, not the host's; owner decision 2026-12-08) |
 | Hosting (demo) | Cloudflare Pages (web, OQ-20), Render (API) |
 | Tests | Vitest (unit; coverage report with `@vitest/coverage-v8`, approved by the owner 2026-11-27), Playwright (E2E; Chromium only until the browser spike of ROADMAP feature 005; approved by the owner 2026-11-29) |
 | Lint | ESLint + typescript-eslint (approved by the owner 2026-11-20, feature 000); import and export order with `eslint-plugin-simple-import-sort` (approved by the owner 2026-11-30) |

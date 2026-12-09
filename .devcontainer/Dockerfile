@@ -14,5 +14,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 # time it is mounted. Only vscode reads it: gh's token and Claude Code's sign-in are plain text there.
 RUN mkdir -p /home/vscode/.sign-ins/gh /home/vscode/.sign-ins/.config/git /home/vscode/.sign-ins/.claude \
     && chown -R vscode:vscode /home/vscode/.sign-ins && chmod 700 /home/vscode/.sign-ins
-# The agent never needs root after the build; the owner can still use `docker exec -u root`.
+# The agent never needs root after the build; the owner can still use `docker exec -u root`. Docker-in-Docker makes
+# root reachable all the same (README "Sandbox").
 RUN rm /etc/sudoers.d/vscode

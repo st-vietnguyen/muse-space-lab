@@ -55,7 +55,7 @@
 /** @typedef {{ code: string, detail: string }} RefusalReason */
 
 // The jobs of .github/workflows/ci.yml; tests/hooks/merge-gate.test.mjs fails when the two differ.
-export const REQUIRED_CI_JOBS = ["checks", "e2e", "secrets"];
+export const REQUIRED_CI_JOBS = ["checks", "e2e", "integration", "secrets"];
 
 export const Refusal = Object.freeze({
   GateNotOnMain: "gate-not-on-main",

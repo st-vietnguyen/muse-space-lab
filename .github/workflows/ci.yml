@@ -61,6 +61,36 @@ jobs:
       - name: Browser tests
         run: pnpm test:e2e
 
+  # Integration tests on the local Supabase (HLD §9.6, §13.2), started by the Supabase CLI from supabase/config.toml
+  # in the runner's Docker, never the cloud. A job of its own, so the checks above report without waiting for the
+  # images.
+  integration:
+    runs-on: ubuntu-latest
+    # The runner has no image cache: each run pulls the local Supabase's images first.
+    timeout-minutes: 20
+    env:
+      # The CLI sends no usage data and does not look for a newer version of itself (README "Local Supabase").
+      DO_NOT_TRACK: "1"
+      SUPABASE_NO_UPDATE_NOTIFIER: "1"
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1, version from package.json "packageManager"
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version-file: .nvmrc
+          cache: pnpm
+      - run: pnpm install --frozen-lockfile
+      # The same services as in the dev container (README "Local Supabase"), so a test passes in both or in neither.
+      - name: Start the local Supabase
+        run: pnpm exec supabase start
+      # Only the root's script, like the other jobs: the merge gate judges every script of the root package.json, but
+      # not a nested one's own scripts, so a package's script could be emptied without the owner; for the same reason the
+      # root script does not hand off to nested ones. --if-present: the step passes while the root has no such script.
+      - name: Integration tests
+        run: pnpm run --if-present test:integration
+
   secrets:
     runs-on: ubuntu-latest
     steps:
