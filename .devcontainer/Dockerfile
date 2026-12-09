@@ -10,5 +10,9 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
     xvfb fonts-noto-color-emoji fonts-unifont libfontconfig1 libfreetype6 xfonts-cyrillic xfonts-scalable \
     fonts-liberation fonts-ipafont-gothic fonts-wqy-zenhei fonts-tlwg-loma-otf fonts-freefont-ttf \
     && rm -rf /var/lib/apt/lists/*
+# The sign-ins volume (devcontainer.json "mounts"): an empty volume takes the content and owner of this folder the first
+# time it is mounted. Only vscode reads it: gh's token and Claude Code's sign-in are plain text there.
+RUN mkdir -p /home/vscode/.sign-ins/gh /home/vscode/.sign-ins/.config/git /home/vscode/.sign-ins/.claude \
+    && chown -R vscode:vscode /home/vscode/.sign-ins && chmod 700 /home/vscode/.sign-ins
 # The agent never needs root after the build; the owner can still use `docker exec -u root`.
 RUN rm /etc/sudoers.d/vscode
