@@ -10,6 +10,7 @@ import {
   findChangedPackageFields,
   findLatestRound,
   Refusal,
+  REQUIRED_CI_JOBS,
   type ReviewComment,
   type SummaryComment,
 } from "../../.claude/skills/review-round/merge-gate-rules.mjs";
@@ -64,7 +65,7 @@ const facts = (overrides: Partial<Facts> = {}): Facts => ({
   changedPaths: ["apps/web/src/audio.ts", "specs/005-player-audio/notes.md"],
   changedPackageFields: [],
   protectedPattern: String.raw`^docs/|(^|/)CLAUDE\.md$`,
-  checkRuns: [checkRun("checks"), checkRun("e2e"), checkRun("secrets")],
+  checkRuns: REQUIRED_CI_JOBS.map((name) => checkRun(name)),
   round: { reviewedSha: HEAD, startedAt: ROUND_START },
   reviewRoundCount: 1,
   summaryComments: [summaryComment(CLEAN_SUMMARY)],
@@ -79,6 +80,10 @@ const facts = (overrides: Partial<Facts> = {}): Facts => ({
 const pullRequest = (overrides: Partial<Facts["pullRequest"]>) => ({
   pullRequest: { ...facts().pullRequest, ...overrides },
 });
+
+// A green run of every CI job, with one job's run replaced.
+const checkRunsWith = (replacement: Facts["checkRuns"][number]) =>
+  facts().checkRuns.map((run) => (run.name === replacement.name ? replacement : run));
 
 const codes = (overrides: Partial<Facts> = {}) => decide(facts(overrides)).map((refusal) => refusal.code);
 
@@ -454,7 +459,7 @@ describe("findChangedPackageFields for the package.json of an app or a package",
 });
 
 describe("decide: CI on the head commit", () => {
-  test.each(["checks", "e2e", "secrets"])("should refuse when the job %s has no run", (missing) => {
+  test.each(REQUIRED_CI_JOBS)("should refuse when the job %s has no run", (missing) => {
     const checkRuns = facts().checkRuns.filter((run) => run.name !== missing);
 
     const refusals = decide(facts({ checkRuns }));
@@ -468,13 +473,13 @@ describe("decide: CI on the head commit", () => {
   });
 
   test("should not count a check of the same name from another app", () => {
-    const checkRuns = [{ ...checkRun("checks"), app: "some-app" }, checkRun("e2e"), checkRun("secrets")];
+    const checkRuns = checkRunsWith({ ...checkRun("checks"), app: "some-app" });
 
     expect(codes({ checkRuns })).toEqual([Refusal.CiMissing]);
   });
 
   test.each(["queued", "in_progress"])("should refuse as pending while a job is %s", (status) => {
-    const checkRuns = [checkRun("checks"), checkRun("e2e", null, status), checkRun("secrets")];
+    const checkRuns = checkRunsWith(checkRun("e2e", null, status));
 
     expect(codes({ checkRuns })).toEqual([Refusal.CiPending]);
   });
@@ -482,14 +487,14 @@ describe("decide: CI on the head commit", () => {
   test.each(["failure", "cancelled", "skipped", "neutral", "timed_out", "action_required"])(
     "should refuse as failed when a job ended as %s",
     (conclusion) => {
-      const checkRuns = [checkRun("checks", conclusion), checkRun("e2e"), checkRun("secrets")];
+      const checkRuns = checkRunsWith(checkRun("checks", conclusion));
 
       expect(codes({ checkRuns })).toEqual([Refusal.CiFailed]);
     },
   );
 
   test("should refuse when one of two runs of the same job failed", () => {
-    const checkRuns = [checkRun("checks"), checkRun("checks", "failure"), checkRun("e2e"), checkRun("secrets")];
+    const checkRuns = [...facts().checkRuns, checkRun("checks", "failure")];
 
     expect(codes({ checkRuns })).toEqual([Refusal.CiFailed]);
   });
@@ -778,7 +783,7 @@ describe("decide with several problems", () => {
     const result = codes({
       ...pullRequest({ labels: ["feature", "needs-owner"] }),
       changedPaths: ["docs/HLD.md"],
-      checkRuns: [checkRun("checks", "failure"), checkRun("e2e"), checkRun("secrets")],
+      checkRuns: checkRunsWith(checkRun("checks", "failure")),
       isMainInHead: false,
     });
 

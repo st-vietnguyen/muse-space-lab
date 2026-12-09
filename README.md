@@ -85,7 +85,7 @@ AI agents (Claude Code) also run the hooks in `.claude/settings.json`: destructi
 
 ## Local Supabase
 
-The database, Auth and Storage run locally with the Supabase CLI (a dev dependency in `package.json`), in the dev container's own Docker (HLD §9.6). Local and CI share `supabase/config.toml`.
+The database, Auth and Storage run locally with the Supabase CLI (a dev dependency in `package.json`), in the dev container's own Docker (HLD §9.6). Local and CI share `supabase/config.toml`: the CI job `integration` (`.github/workflows/ci.yml`) starts the local Supabase from it the same way and then runs the root's script `test:integration`.
 
 ```sh
 pnpm exec supabase start              # the first start pulls about 5 GB of images (about 10 minutes); later ones take seconds
@@ -97,4 +97,4 @@ The local keys are public demo values, the same on every machine. Tests and scri
 
 The local services have fixed keys, the same for everyone, and Studio has no sign-in, so whoever reaches their ports has the local database and Storage. VS Code therefore does not forward ports 54320–54329 to the host by itself (`portsAttributes` in `.devcontainer/devcontainer.json`); to open Studio in the host's browser, forward port 54323 by hand in the Ports view, and remove it when you are done.
 
-The Supabase CLI sends usage data to Supabase unless `DO_NOT_TRACK` is `1`, and looks for a newer version of itself unless `SUPABASE_NO_UPDATE_NOTIFIER` is set; the dev container sets both (`containerEnv`). On another machine, set them yourself, or run `pnpm exec supabase telemetry disable` once.
+The Supabase CLI sends usage data to Supabase unless `DO_NOT_TRACK` is `1`, and looks for a newer version of itself unless `SUPABASE_NO_UPDATE_NOTIFIER` is set; the dev container (`containerEnv`) and the CI job `integration` set both. On another machine, set them yourself, or run `pnpm exec supabase telemetry disable` once.
