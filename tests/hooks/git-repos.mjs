@@ -1,5 +1,5 @@
-// Throwaway folders, git repos and fake tools for the tests that run the scripts under .claude/ as real processes
-// (agent-check.test.mjs, merge-gate.test.mjs).
+// Throwaway folders, git repos and fake tools for the tests that run the repo's scripts as real processes
+// (agent-check.test.mjs, merge-gate.test.mjs, ../sandbox/check-sandbox.test.mjs).
 // (.mjs because the repo has no Node.js type definitions for node:child_process in TypeScript.)
 import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, realpathSync, rmSync, writeFileSync } from "node:fs";
