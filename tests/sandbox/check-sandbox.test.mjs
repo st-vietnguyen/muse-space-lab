@@ -410,7 +410,9 @@ describe("check-sandbox when lefthook's git hooks do not run", () => {
 
   test("should fail outside a git repo with git's own reason, where the hooks cannot be checked", () => {
     const sandbox = makeSandbox();
-    const result = check(sandbox, { cwd: sandbox.root });
+    // Docker-in-Docker mounts a tmpfs on /tmp, where git would stop at that filesystem boundary with another wording;
+    // this lets it look up to / on any machine, so the reason is the same everywhere.
+    const result = check(sandbox, { cwd: sandbox.root, GIT_DISCOVERY_ACROSS_FILESYSTEM: "1" });
     expect(result.status).toBe(1);
     expect(reported(result, "FAIL")).toEqual([
       "FAIL cannot check the git hooks: fatal: not a git repository (or any of the parent directories): .git",
