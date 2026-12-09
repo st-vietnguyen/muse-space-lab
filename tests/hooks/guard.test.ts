@@ -218,6 +218,46 @@ describe("agent guard blocks", () => {
     expect(bash(command)).toMatch(/only by the owner/);
   });
 
+  // The dev container points git and Claude Code at their config through GIT_CONFIG_GLOBAL and CLAUDE_CONFIG_DIR
+  // (.devcontainer/devcontainer.json); without GIT_CONFIG_GLOBAL, git reads $XDG_CONFIG_HOME/git/config. The path in
+  // the command then names no protected file.
+  test.each([
+    // GIT_CONFIG_GLOBAL is the global git config file itself.
+    "echo x > $GIT_CONFIG_GLOBAL",
+    "printf '[core]' >> ${GIT_CONFIG_GLOBAL}",
+    "tee -a $GIT_CONFIG_GLOBAL < /tmp/x",
+    "sed -i 's/a/b/' ${GIT_CONFIG_GLOBAL}",
+    "cp /tmp/x $GIT_CONFIG_GLOBAL",
+    `cp /tmp/x "$GIT_CONFIG_GLOBAL"`,
+    // Its folder, through a parameter expansion or dirname.
+    "cp /tmp/x ${GIT_CONFIG_GLOBAL%/*}/config",
+    "cd ${GIT_CONFIG_GLOBAL%/*} && echo x > config",
+    `cd "$(dirname "$GIT_CONFIG_GLOBAL")" && echo x > config`,
+    // CLAUDE_CONFIG_DIR is the folder of the user's Claude Code settings, which can register hooks.
+    "echo '{}' > $CLAUDE_CONFIG_DIR/settings.json",
+    "printf '{}' >> ${CLAUDE_CONFIG_DIR}/settings.json",
+    "tee ${CLAUDE_CONFIG_DIR}/settings.local.json < /tmp/x",
+    "sed -i 's/a/b/' $CLAUDE_CONFIG_DIR/settings.json",
+    "cp /tmp/x $CLAUDE_CONFIG_DIR/settings.json",
+    `cp /tmp/x "\${CLAUDE_CONFIG_DIR}/settings.json"`,
+    "cd $CLAUDE_CONFIG_DIR && echo '{}' > settings.json",
+    "pushd ${CLAUDE_CONFIG_DIR} && echo '{}' > settings.json",
+    // XDG_CONFIG_HOME holds git/config, which git reads as a global config file when GIT_CONFIG_GLOBAL is not set.
+    "echo x > $XDG_CONFIG_HOME/git/config",
+    "printf '[core]' >> ${XDG_CONFIG_HOME}/git/config",
+    "tee -a $XDG_CONFIG_HOME/git/config < /tmp/x",
+    "sed -i 's/a/b/' ${XDG_CONFIG_HOME}/git/config",
+    "cp /tmp/x $XDG_CONFIG_HOME/git/",
+    "cd $XDG_CONFIG_HOME && echo x > git/config",
+    "cd ${XDG_CONFIG_HOME}/git && echo x > config",
+    // The variable read without `$`, and its name joined from quoted parts.
+    `echo x > "$(printenv GIT_CONFIG_GLOBAL)"`,
+    `cd "$(printenv CLAUDE_CONFIG_DIR)" && echo '{}' > settings.json`,
+    "echo x > $GIT_CONFIG_GLOBA''L",
+  ])("should block writing owner-only files named through a variable from Bash: %s", (command) => {
+    expect(bash(command)).toMatch(/only by the owner/);
+  });
+
   test.each([
     "git config core.hookspath /dev/null",
     "git config CORE.HOOKSPATH /dev/null",
@@ -358,6 +398,25 @@ describe("agent guard allows", () => {
       expect(bash(command)).toBeNull();
     },
   );
+
+  test.each([
+    "cat $GIT_CONFIG_GLOBAL",
+    "cat ${CLAUDE_CONFIG_DIR}/settings.json",
+    "ls -la $XDG_CONFIG_HOME/git",
+    "echo $CLAUDE_CONFIG_DIR",
+    // A redirect before the variable writes somewhere else.
+    "cat $GIT_CONFIG_GLOBAL 2>/dev/null",
+    "cat ${CLAUDE_CONFIG_DIR}/settings.json > /tmp/settings-copy.json",
+    // A write on the next command, or a longer variable name.
+    "cat $GIT_CONFIG_GLOBAL; echo x > /tmp/y",
+    "echo x > $GIT_CONFIG_GLOBAL_BACKUP",
+    // The name as text before the redirect.
+    "printenv GIT_CONFIG_GLOBAL > /tmp/git-config-path.txt",
+    // git writes its own config, and the guard checks the keys (core.hooksPath, include.path) instead of the file.
+    "git config --global user.name x",
+  ])("should allow reading the files a variable names, and writing elsewhere: %s", (command) => {
+    expect(bash(command)).toBeNull();
+  });
 
   // Worktrees live in .claude/worktrees/, and the cd rule covers all of .claude.
   // ponytail: the `-C` form can still reach an owner-only file by a relative path (`pnpm -C .claude exec tee
