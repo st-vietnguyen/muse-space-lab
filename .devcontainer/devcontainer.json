@@ -10,8 +10,9 @@
     "ghcr.io/devcontainers/features/node:1": { "version": "none", "nodeGypDependencies": false },
     "ghcr.io/devcontainers/features/github-cli:1": {},
     // Docker for the local Supabase (Supabase CLI, HLD §9.6). Docker-in-Docker: its containers run in its own Docker, not
-    // the host's; privileged mode still lets them reach Docker Desktop's VM (README "Sandbox").
-    "ghcr.io/devcontainers/features/docker-in-docker:2": {}
+    // the host's; privileged mode still lets them reach Docker Desktop's VM (README "Sandbox"). moby false installs
+    // Docker CE: version 2 of the feature refuses Moby on this image's Ubuntu 26.04.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": false }
   },
   // The sign-ins made in the container (gh, the global git config, Claude Code) live in a Docker volume of their own,
   // not a host folder, so a rebuild keeps them. The Dockerfile creates the folders, so the volume belongs to vscode.
