@@ -1,8 +1,9 @@
-// Runs .devcontainer/check-sandbox.sh as a real process in a fake home and a fresh git repo, with fake `ssh-add`,
-// `gpg` and `gh` first on the PATH. Exit 1 means a check failed; a missing sign-in is only a reminder (exit 0).
+// Runs .devcontainer/check-sandbox.sh as a real process in a fake home and a fresh git repo, with fake tools first on
+// the PATH (`ssh-add`, `gpg`, `gpg-connect-agent`, `gh`, `uname`, `docker`, `mountpoint`). Exit 1 means a check failed;
+// a missing sign-in is only a reminder (exit 0).
 // (.mjs because the repo has no Node.js type definitions for node:child_process in TypeScript.)
 import { spawnSync } from "node:child_process";
-import { mkdirSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
+import { mkdirSync, readFileSync, rmSync, symlinkSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { fileURLToPath, URL } from "node:url";
 
@@ -12,12 +13,14 @@ import { git, removeTempDirs, tempDir, writeTool } from "../hooks/git-repos.mjs"
 
 const SCRIPT = fileURLToPath(new URL("../../.devcontainer/check-sandbox.sh", import.meta.url));
 const FAKE_TOKEN = "ghp_FAKE0123456789";
+const CONTAINER_HOST_NAME = "musespace-dev";
+const DOCKER_SOCKET = "/var/run/docker.sock";
 
 afterEach(removeTempDirs);
 
 // A clean sandbox as the dev container sets it up: git's global config, gh's and Claude Code's sign-ins in the sign-ins
-// folder; no key in the SSH agent, no GPG key, gh signed in, git identity set, lefthook's two git hooks installed.
-// Each test then breaks one thing.
+// folder; no key in the SSH agent, no GPG key, gh signed in, git identity set, lefthook's two git hooks installed,
+// `docker` reaching the container's own Docker. Each test then breaks one thing.
 const makeSandbox = () => {
   const root = tempDir("sandbox-check-");
   const home = join(root, "home");
@@ -38,6 +41,11 @@ const makeSandbox = () => {
   // An agent with no key answers only "OK".
   writeTool(bin, "gpg-connect-agent", ['echo "OK"']);
   writeTool(bin, "gh", ["exit 0"]);
+  // `uname -n` and `docker info --format '{{.Name}}'` give the same name: the Docker runs in this container
+  // (Docker-in-Docker), and its socket is its own, not one mounted in (`mountpoint -q` exits 1).
+  writeTool(bin, "uname", [`echo "${CONTAINER_HOST_NAME}"`]);
+  writeTool(bin, "docker", [`echo "${CONTAINER_HOST_NAME}"`]);
+  writeTool(bin, "mountpoint", ["exit 1"]);
   writeFileSync(join(signIns, "claude", ".credentials.json"), "{}");
   // Only what the script needs, not this process's environment: the container running the tests may itself have
   // VS Code's askpass variables and a forwarded SSH agent.
@@ -287,6 +295,97 @@ describe("check-sandbox when something came in from the host", () => {
     const sandbox = makeSandbox();
     writeTool(sandbox.bin, "gpg-connect-agent", ["exit 127"]);
     expectOneFailure(check(sandbox), "FAIL cannot check the gpg agent: gpg-connect-agent exited with 127");
+  });
+});
+
+describe("check-sandbox when docker does not reach the container's own Docker", () => {
+  test("should fail when docker info names another machine, as Docker Desktop's VM does", () => {
+    const sandbox = makeSandbox();
+    writeTool(sandbox.bin, "docker", ['echo "docker-desktop"']);
+    expectOneFailure(check(sandbox), "FAIL docker reaches a Docker outside this container: docker-desktop");
+  });
+
+  test("should print control characters in the other machine's name as question marks", () => {
+    const sandbox = makeSandbox();
+    writeTool(sandbox.bin, "docker", [String.raw`printf 'evil\033[2K\rname'`]);
+    expectOneFailure(check(sandbox), "FAIL docker reaches a Docker outside this container: evil?[2K?name");
+  });
+
+  test("should fail when the container has no docker, as before a rebuild with Docker-in-Docker", () => {
+    const sandbox = makeSandbox();
+    writeTool(sandbox.bin, "docker", ["exit 127"]);
+    expectOneFailure(check(sandbox), "FAIL the container has no Docker: rebuild it with Docker-in-Docker");
+  });
+
+  test("should fail when docker info does not answer within the time limit", () => {
+    const sandbox = makeSandbox();
+    // The exit status of `timeout` when the command ran out of time.
+    writeTool(sandbox.bin, "docker", ["exit 124"]);
+    expectOneFailure(
+      check(sandbox),
+      "FAIL the container's Docker did not answer within 10 seconds (just after a start, run the check again)",
+    );
+  });
+
+  test("should fail when the Docker daemon does not answer, naming docker's exit status", () => {
+    const sandbox = makeSandbox();
+    writeTool(sandbox.bin, "docker", ['echo "Cannot connect to the Docker daemon" >&2', "exit 1"]);
+    const result = check(sandbox);
+    expectOneFailure(
+      result,
+      "FAIL the container's Docker does not answer: docker info exited with 1 (just after a start, run the check again)",
+    );
+    expect(result.stdout).not.toContain("Cannot connect");
+  });
+
+  test("should fail when docker info answers with no name, as an older docker does while its daemon starts", () => {
+    const sandbox = makeSandbox();
+    writeTool(sandbox.bin, "docker", ['echo ""']);
+    expectOneFailure(
+      check(sandbox),
+      "FAIL the container's Docker does not answer: docker info gave no name (just after a start, run the check again)",
+    );
+  });
+
+  test("should fail when a Docker socket is mounted into the container, even when the names match", () => {
+    const sandbox = makeSandbox();
+    // A mount point only for the exact call the check makes.
+    writeTool(sandbox.bin, "mountpoint", [`[ "$*" = "-q ${DOCKER_SOCKET}" ]`]);
+    expectOneFailure(check(sandbox), `FAIL a Docker socket is mounted into the container: ${DOCKER_SOCKET}`);
+  });
+
+  test("should accept a socket that exists but is not a mount point", () => {
+    const sandbox = makeSandbox();
+    // util-linux's exit status for a path that is not a mount point; 1 (the clean sandbox) is a path that does not exist.
+    writeTool(sandbox.bin, "mountpoint", ["exit 32"]);
+    const result = check(sandbox);
+    expect(result.status).toBe(0);
+    expect(reported(result, "FAIL")).toEqual([]);
+  });
+
+  test("should fail when mountpoint cannot run, instead of passing unchecked", () => {
+    const sandbox = makeSandbox();
+    writeTool(sandbox.bin, "mountpoint", ["exit 127"]);
+    expectOneFailure(check(sandbox), "FAIL cannot check the Docker socket: mountpoint exited with 127");
+  });
+
+  test("should still ask only the container's own socket, with a time limit, when DOCKER_HOST names another", () => {
+    const sandbox = makeSandbox();
+    const calls = join(sandbox.root, "docker-calls");
+    writeTool(sandbox.bin, "docker", [`echo "$*" >> "${calls}"`, `echo "${CONTAINER_HOST_NAME}"`]);
+    writeTool(sandbox.bin, "timeout", [`echo "timeout $1" >> "${calls}"`, "shift", 'exec "$@"']);
+    const result = check(sandbox, { DOCKER_HOST: "ssh://owner@host.example.invalid" });
+    expectOneFailure(result, "FAIL DOCKER_HOST is set: docker may reach a Docker outside this container");
+    expect(readFileSync(calls, "utf8")).toBe(`timeout 10\n--host unix://${DOCKER_SOCKET} info --format {{.Name}}\n`);
+  });
+
+  test.each([
+    ["DOCKER_HOST", "tcp://host.docker.internal:2375"],
+    ["DOCKER_CONTEXT", "desktop-linux"],
+  ])("should fail when %s is set, naming it without printing its value", (name, value) => {
+    const result = check(makeSandbox(), { [name]: value });
+    expectOneFailure(result, `FAIL ${name} is set: docker may reach a Docker outside this container`);
+    expect(result.stdout).not.toContain(value);
   });
 });
 

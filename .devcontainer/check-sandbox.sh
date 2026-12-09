@@ -54,6 +54,42 @@ done < <(compgen -e | grep -i askpass)
 docker_config="${DOCKER_CONFIG:-$HOME/.docker}/config.json"
 [ -e "$docker_config" ] && fail "Docker config exists: $docker_config"
 
+# Docker-in-Docker: the container's own dockerd listens on this socket, so `docker info` names this container's host. A
+# socket mounted in from outside, another name, or a variable that points docker elsewhere means a Docker outside the
+# container (Docker Desktop's virtual machine, for one). The check asks the socket itself, so the Docker a variable
+# names is reported but never contacted.
+docker_socket=/var/run/docker.sock
+docker_wait_seconds=10
+for name in DOCKER_HOST DOCKER_CONTEXT; do
+  [ -n "${!name:-}" ] && fail "$name is set: docker may reach a Docker outside this container"
+done
+# Exit 32 is "not a mount point", 1 a path that does not exist (the docker check below reports a missing socket).
+mountpoint -q "$docker_socket"
+status=$?
+case $status in
+  0) fail "a Docker socket is mounted into the container: $docker_socket" ;;
+  1 | 32) ;;
+  *) fail "cannot check the Docker socket: mountpoint exited with $status" ;;
+esac
+docker_name="$(timeout "$docker_wait_seconds" docker --host "unix://$docker_socket" info --format '{{.Name}}' \
+  2>/dev/null)"
+status=$?
+# The daemon starts with the container and may not answer yet when VS Code attaches.
+retry_hint="just after a start, run the check again"
+case $status in
+  0)
+    if [ -z "$docker_name" ]; then
+      # An older docker prints an empty name and exits 0 when its daemon does not answer.
+      fail "the container's Docker does not answer: docker info gave no name ($retry_hint)"
+    elif [ "$docker_name" != "$(uname -n)" ]; then
+      fail "docker reaches a Docker outside this container: $(printable "$docker_name")"
+    fi
+    ;;
+  124) fail "the container's Docker did not answer within $docker_wait_seconds seconds ($retry_hint)" ;;
+  127) fail "the container has no Docker: rebuild it with Docker-in-Docker" ;;
+  *) fail "the container's Docker does not answer: docker info exited with $status ($retry_hint)" ;;
+esac
+
 secret_keys="$(gpg --list-secret-keys 2>/dev/null)"
 status=$?
 if [ "$status" -ne 0 ]; then
