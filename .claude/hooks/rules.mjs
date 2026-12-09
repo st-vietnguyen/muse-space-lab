@@ -26,12 +26,22 @@ const HOOK_FILE = `(${[
   String.raw`\.devcontainer(\.json)?(?![\w.-])`,
 ].join("|")})`;
 const HOOK_FILE_PATH = new RegExp(`(^|/)${HOOK_FILE}`, "i");
+// Variables that lead to one of the files above: the dev container sets GIT_CONFIG_GLOBAL and CLAUDE_CONFIG_DIR
+// (.devcontainer/devcontainer.json); without GIT_CONFIG_GLOBAL (a shell started outside that environment), git reads
+// $XDG_CONFIG_HOME/git/config as a global config. Bash only: file tools do not expand them. Any write or cd that names
+// one on the same command, with or without `$` (`${X%/*}`, `$(dirname "$X")`, `$(printenv X)`), is blocked, because
+// where it leads cannot be read here. Accepted, because it only blocks more: other cases of the name (the `i` flag of the
+// rules below), and the name as plain text after a write word, such as an inline PR title (`--title "cd into X"`;
+// `--body-file` and `git commit -F` are not affected).
+// ponytail: a variable copied into another name (`d=$X`, `${!name}`), or named after a `|` or `;` inside `$(...)`, is
+// missed.
+const HOOK_PATH_VARIABLE = String.raw`(?<!\w)(GIT_CONFIG_GLOBAL|CLAUDE_CONFIG_DIR|XDG_CONFIG_HOME)(?!\w)`;
 // A write (rm, mv, cp, ln, chmod, tee, truncate, dd, install, sed -i, a redirect but not `2>&1`) to one of them on the
 // same line.
 // ponytail: a write whose target is on a later line (inside `$(...)` or quotes) is missed; the newline limit is what
 // lets `cmd 2>/dev/null` followed by `cat .git/config` through.
 const WRITE_HOOK_FILE = new RegExp(
-  String.raw`(\b(rm|mv|cp|ln|chmod|tee|truncate|dd|install)\b|\bsed\b[^|;&\n]*\s(-[a-zA-Z]*i|--i[\w-]*)|>(\||&(?!\d))?)[^|;&\n]*(?<![\w.-])${HOOK_FILE}`,
+  String.raw`(\b(rm|mv|cp|ln|chmod|tee|truncate|dd|install)\b|\bsed\b[^|;&\n]*\s(-[a-zA-Z]*i|--i[\w-]*)|>(\||&(?!\d))?)[^|;&\n]*((?<![\w.-])${HOOK_FILE}|${HOOK_PATH_VARIABLE})`,
   "i",
 );
 // A cd into a folder that holds one of them, at any depth: a write after it can use a relative path
@@ -39,8 +49,10 @@ const WRITE_HOOK_FILE = new RegExp(
 // Keep the list in step with HOOK_FILE.
 // ponytail: it also blocks reading there (`cd .git && git log`) and a cd into `.claude/hooks` or `.claude/skills`, whose
 // files agents may edit; match `.claude` only as the last part if that gets in the way and `../settings.json` is accepted.
-const CD_HOOK_DIR =
-  /(?<![^\s;&|(`])(cd|pushd|chdir)\b[^|;&\n]*(?<![\w.-])(\.git|\.config|\.claude|\.devcontainer)(?![\w.-])/i;
+const CD_HOOK_DIR = new RegExp(
+  String.raw`(?<![^\s;&|(\`])(cd|pushd|chdir)\b[^|;&\n]*((?<![\w.-])(\.git|\.config|\.claude|\.devcontainer)(?![\w.-])|${HOOK_PATH_VARIABLE})`,
+  "i",
+);
 const HOOK_REASON =
   "Blocked: git hooks, git config files, Lefthook and gitleaks config, Claude Code settings and the dev container config are changed only by the owner.";
 const WRITE_TOOLS = ["Edit", "MultiEdit", "Write", "NotebookEdit"];
