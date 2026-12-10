@@ -85,6 +85,6 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
 
 ## Docs
 
-- [ ] **T008** `config/docs` README: a section "API and database" after "Local Supabase", with the commands of US1 in order, how a change file is made and formatted, `pnpm test:integration`, the row-level-security rule for every new table, the health check's address, and how to remove a lockdown probe (table, function or role) left behind by a killed test run, and how to stop a `main.ts` an interrupted `pnpm test:integration` left running (T005). HLD §11: the driver `postgres` and `tsx`, each "approved by the owner 2026-12-09" (plan, "Docs touched"; owner's answer of 2026-12-10).
+- [x] **T008** `config/docs` README: a section "API and database" after "Local Supabase", with the commands of US1 in order, how a change file is made and formatted, `pnpm test:integration`, the row-level-security rule for every new table, the health check's address, and how to remove a lockdown probe (table, function or role) left behind by a killed test run, and how to stop a `main.ts` an interrupted `pnpm test:integration` left running (T005). HLD §11: the driver `postgres` and `tsx`, each "approved by the owner 2026-12-09" (plan, "Docs touched"; owner's answer of 2026-12-10).
   Files: `README.md`, `docs/HLD.md`
   US1 scenario 1, FR-009, FR-016

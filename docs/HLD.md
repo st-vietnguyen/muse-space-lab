@@ -433,7 +433,8 @@ Only `apps/api` and the sign-in part of `apps/web` (`apps/web/src/auth/`) may im
 | State / Server state | Zustand / TanStack Query |
 | Backend | Node.js (version in `.nvmrc`; owner decision 2026-11-20: 24.x patched release), Fastify (ESM) |
 | Validation | Zod |
-| Database | PostgreSQL (Supabase), Drizzle ORM |
+| Database | PostgreSQL (Supabase), Drizzle ORM, postgres.js driver (`postgres`; approved by the owner 2026-12-09) |
+| Run TypeScript (dev) | tsx (runs the API and the local scripts in development; approved by the owner 2026-12-09) |
 | Auth | Supabase Auth |
 | Media Storage | Supabase Storage (S3 API); Cloudflare R2 as fallback |
 | Image Processing | sharp |
