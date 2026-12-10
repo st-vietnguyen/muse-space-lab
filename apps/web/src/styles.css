@@ -30,6 +30,12 @@ main {
   margin-top: 1rem;
 }
 
+/* The grid view's list (spec 007 FR-012): its artworks stand without a list marker or an indent. */
+.artwork-list {
+  list-style: none;
+  padding: 0;
+}
+
 .artwork img {
   display: block;
   max-width: 100%;

@@ -35,6 +35,7 @@ import {
   sample,
   serveNarrationInParts,
   serveSnapshot,
+  showGrid,
   sliderOf,
   type SoundReading,
   START,
@@ -89,6 +90,7 @@ test.describe("story player with narration", () => {
   }) => {
     const requests = collectRequests(page);
     await openPage(page, NARRATED_PAGE);
+    await showGrid(page);
     await expect(page.getByRole("img", { name: TITLE })).toBeVisible();
     await page.waitForLoadState("networkidle");
     expect(requests.filter((request) => isNarrationRequest(request.url()))).toEqual([]);

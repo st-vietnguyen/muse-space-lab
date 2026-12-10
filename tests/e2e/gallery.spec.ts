@@ -17,13 +17,14 @@ import {
   controlOf,
   edgesOnScreen,
   everyColour,
+  expectGalleryFailedAboveGrid,
   expectList,
   expectMiddleColour,
   expectNothingChanges,
   expectStoryPlays,
   FRAME_MARGIN_MS,
-  GALLERY_FAILED,
   galleryOf,
+  HARBOUR_GALLERY_URL,
   hasComeToRest,
   hungOf,
   hungSample,
@@ -68,10 +69,11 @@ import {
   holdBack,
   MARKUP,
   openPage,
+  ROOM_VIEW,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
-  START,
+  switchOf,
 } from "./support.js";
 
 // Spec 006, T007: the room on the exhibition page, its loading and failure states, and drawing only on change.
@@ -79,7 +81,6 @@ import {
 
 const BACK_ARTWORK = "the-chair-by-the-window";
 const SIDE_ARTWORKS = ["harbour-at-dawn", "three-pears"];
-const HARBOUR_GALLERY_URL = "**/snapshots/media/harbour-at-dawn-gallery.svg";
 // How far a drawn edge may be from the projected one: anti-aliasing blends the edge pixel, and the projected
 // edge falls between whole pixels.
 const EDGE_TOLERANCE_PX = 2;
@@ -326,18 +327,13 @@ function picturesOfMove(
 }
 
 test.describe("3D gallery", () => {
-  test("should show a region named 3D gallery with a canvas above the list, viewing the whole room", async ({
-    page,
-  }) => {
+  // Spec 007 FR-012: the list is no longer below the room; `visit-grid.spec.ts` checks that the room view shows none.
+  test("should show a region named 3D gallery with a canvas, viewing the whole room", async ({ page }) => {
     await openPage(page);
 
-    const gallery = galleryOf(page);
+    await expect(galleryOf(page)).toBeVisible();
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await expect(canvasOf(page)).toHaveCount(1);
-    const galleryBox = await gallery.boundingBox();
-    const firstTitleBox = await page.getByRole("heading", { level: 2, name: sample.artworks[0]?.title }).boundingBox();
-    if (galleryBox === null || firstTitleBox === null) throw new Error("The region or the list has no box");
-    expect(galleryBox.y + galleryBox.height).toBeLessThanOrEqual(firstTitleBox.y);
   });
 
   test("should show each artwork's colour at its projected centre in the overview and wall at the empty slots", async ({
@@ -375,15 +371,14 @@ test.describe("3D gallery", () => {
     await expectOverview(page);
   });
 
-  test("should show The 3D gallery cannot be shown and no canvas when a gallery image fails, and keep the list and the story", async ({
+  test("should show The 3D gallery cannot be shown above the grid and no canvas when a gallery image fails, and keep the list and the story", async ({
     page,
   }) => {
     await page.route(HARBOUR_GALLERY_URL, (route) => route.abort("failed"));
 
     await openPage(page);
 
-    await expect(statusOf(page)).toHaveText(GALLERY_FAILED);
-    await expect(statusOf(page)).toBeVisible();
+    await expectGalleryFailedAboveGrid(page);
     await expect(canvasOf(page)).toHaveCount(0);
     await expectList(page);
     await expectStoryPlays(page);
@@ -413,7 +408,8 @@ test.describe("3D gallery", () => {
     await expectNoFramesFor(page, 1000);
   });
 
-  test("should request no frame after a story from the list is closed, and still show the whole room", async ({
+  // Spec 007 FR-015: a story from the grid closes to the grid; "3D room" shows the room again.
+  test("should request no frame after a story from the grid is closed, and show the whole room with 3D room", async ({
     page,
   }) => {
     await openRoom(page);
@@ -423,6 +419,7 @@ test.describe("3D gallery", () => {
     await expect(dialogOf(page)).toHaveCount(0);
 
     await expectNoFramesFor(page, 500);
+    await switchOf(page, ROOM_VIEW).click();
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await expectOverview(page);
   });
@@ -570,18 +567,12 @@ test.describe("3D gallery, moving between artworks", () => {
     await viewBy(page, previous, THIRD_ARTWORK);
   });
 
-  test("should do what Next and Previous do with the arrow keys on the region or a button, and nothing on Start Story", async ({
-    page,
-  }) => {
+  // Spec 007 FR-012: the room view has no Start Story of the list any more, so the part of this test that pressed the
+  // arrow keys on it has no control to press them on (T007, `tasks.md`).
+  test("should do what Next and Previous do with the arrow keys on the region or a button", async ({ page }) => {
     test.setTimeout(60_000);
     await openRoom(page);
     await recordBusy(page);
-
-    await page.getByRole("button", START).focus();
-    await expectNothingChanges(page, async () => {
-      await page.keyboard.press("ArrowRight");
-      await page.keyboard.press("ArrowLeft");
-    });
 
     await galleryOf(page).focus();
     await expect(galleryOf(page)).toBeFocused();
@@ -761,7 +752,6 @@ test.describe("3D gallery, moving between artworks", () => {
     page,
   }) => {
     await openRoom(page);
-    await recordBusy(page);
     const before = await pictureOf(page);
     const { x, y } = screenPointOf(await overviewOf(page), hungOf(BACK_ARTWORK).center);
     await expectStoryPlays(page);
@@ -771,8 +761,13 @@ test.describe("3D gallery, moving between artworks", () => {
     await page.mouse.click(x, y);
     await dialogOf(page).getByRole("button", { name: "Close" }).click();
     await expect(dialogOf(page)).toHaveCount(0);
+    // Spec 007 FR-015: a story from the grid closes to the grid; "3D room" shows the room again, drawn anew.
+    await switchOf(page, ROOM_VIEW).click();
+    // The room shown again is a new region; its busy changes are watched from the switch on.
+    await recordBusy(page);
 
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await expectOverview(page);
     expect(await busyChanges(page)).toEqual([]);
     expect(isSamePicture(await pictureOf(page), before)).toBe(true);
     // Once the player is closed, the room answers the keyboard again.

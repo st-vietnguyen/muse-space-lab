@@ -1,4 +1,7 @@
-import { SnapshotStatus } from "../enums/index.js";
+import { SnapshotStatus, ViewMode } from "../enums/index.js";
+
+// Spec 007 FR-013: the page opens in the room view when the browser can draw 3D, and in the grid view when it cannot.
+export const initialViewMode = (canDraw3d: boolean): ViewMode => (canDraw3d ? ViewMode.Room : ViewMode.Grid);
 
 // Spec 007 FR-026, HLD §9.4: after unpublish the snapshot file holds exactly `{ "status": "unpublished" }`, as its one own
 // member; anything else goes through the snapshot's check.

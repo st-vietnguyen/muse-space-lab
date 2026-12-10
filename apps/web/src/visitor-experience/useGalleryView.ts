@@ -1,7 +1,7 @@
 import type { Snapshot } from "@musespace/contracts";
-import { canUseWebGl, GalleryStatus } from "@musespace/gallery-engine";
+import { GalleryStatus } from "@musespace/gallery-engine";
 import { neighbour, type Step, visitOrder } from "@musespace/gallery-layout";
-import { type KeyboardEvent, useMemo, useState } from "react";
+import { type KeyboardEvent, useCallback, useMemo, useRef, useState } from "react";
 
 import { sceneOf } from "./snapshot.js";
 
@@ -13,17 +13,18 @@ const KEY_STEPS: ReadonlyMap<string, Step> = new Map([
 ]);
 
 // Spec 006 FR-013, FR-015 to FR-019: the room's scene, what the view shows, and the changes the controls make. The
-// setters handed to the canvas keep their identity from render to render, as the canvas needs.
-export const useGalleryView = (snapshot: Snapshot) => {
-  const [isWebGlUsable] = useState(canUseWebGl);
-  const [engineStatus, setEngineStatus] = useState(GalleryStatus.Loading);
+// handlers given to the canvas keep their identity from render to render, as the canvas needs, so `onUnavailable` must
+// keep its own. Spec 007 FR-013: a room that fails is reported with `onUnavailable`, which is told whether the keyboard
+// focus is in the room's region (`regionRef`); the page then shows the grid.
+export const useGalleryView = (snapshot: Snapshot, onUnavailable: (hasFocus: boolean) => void) => {
+  const regionRef = useRef<HTMLElement>(null);
+  const [status, setStatus] = useState(GalleryStatus.Loading);
   // `null` is the whole room.
   const [viewedArtworkId, setViewedArtworkId] = useState<string | null>(null);
   const [isMoving, setIsMoving] = useState(false);
   // Kept from render to render: the canvas compares the artworks' identity and loads its images again when they change.
   const scene = useMemo(() => sceneOf(snapshot), [snapshot]);
   const order = scene === null ? [] : visitOrder(scene.template, scene.artworks);
-  const status = scene !== null && isWebGlUsable ? engineStatus : GalleryStatus.Failed;
   const isRoomShown = status === GalleryStatus.Ready;
   const viewedArtwork = snapshot.artworks.find(({ id }) => id === viewedArtworkId);
   const viewing =
@@ -39,8 +40,17 @@ export const useGalleryView = (snapshot: Snapshot) => {
     event.preventDefault();
     handleStep(step);
   };
+  const handleStatusChange = useCallback(
+    (nextStatus: GalleryStatus) => {
+      setStatus(nextStatus);
+      if (nextStatus === GalleryStatus.Failed)
+        onUnavailable(regionRef.current?.contains(document.activeElement) ?? false);
+    },
+    [onUnavailable],
+  );
 
   return {
+    regionRef,
     scene,
     status,
     isRoomShown,
@@ -52,6 +62,6 @@ export const useGalleryView = (snapshot: Snapshot) => {
     handleWholeRoom: () => setViewedArtworkId(null),
     handleSelect: setViewedArtworkId,
     handleMovingChange: setIsMoving,
-    handleStatusChange: setEngineStatus,
+    handleStatusChange,
   };
 };

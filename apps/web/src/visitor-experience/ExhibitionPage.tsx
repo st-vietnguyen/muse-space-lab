@@ -1,8 +1,9 @@
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
 
-import { LoadKind, RouteKind } from "../enums/index.js";
+import { LoadKind, RouteKind, ViewMode } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
+import { ArtworkGrid } from "./ArtworkGrid.js";
 import { GalleryView } from "./GalleryView.js";
 import { slugFromPath } from "./route.js";
 import { useExhibitionVisit } from "./useExhibitionVisit.js";
@@ -28,8 +29,20 @@ type ExhibitionViewProps = {
 const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
   const snapshotLoad = useSnapshot(slug);
-  const { isReducedMotion, toggleReducedMotion, playingArtworkId, handleStartStory, handleCloseStory } =
-    useExhibitionVisit();
+  const {
+    isReducedMotion,
+    toggleReducedMotion,
+    viewMode,
+    canShowRoom,
+    shouldFocusGrid,
+    hasSwitchedView,
+    handleShowGrid,
+    handleShowRoom,
+    handleRoomUnavailable,
+    openStory,
+    handleStartStory,
+    handleCloseStory,
+  } = useExhibitionVisit();
   const snapshot = snapshotLoad.kind === LoadKind.Ready ? snapshotLoad.snapshot : null;
   const assetUrls = useMemo(
     () => Object.fromEntries(Object.entries(snapshot?.assets ?? {}).map(([id, asset]) => [id, asset.url])),
@@ -42,39 +55,49 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
     );
   }
   const { exhibition, artworks } = snapshotLoad.snapshot;
-  const playingArtwork = artworks.find((artwork) => artwork.id === playingArtworkId);
+  const playingArtwork = artworks.find((artwork) => artwork.id === openStory?.artworkId);
+  // Spec 007 FR-017: the page's own Reduced Motion control, offered in both views.
+  const reducedMotionControl = (
+    <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
+      {t("exhibition.reducedMotion")}
+    </button>
+  );
+  // Spec 007 FR-014: after a switch the keyboard focus is on the switch control of the view now shown.
   return (
     <>
       <h1 lang={exhibition.lang}>{exhibition.title}</h1>
-      <GalleryView snapshot={snapshotLoad.snapshot} isMotionReduced={isReducedMotion}>
-        {/* Spec 007 FR-017: the page's own Reduced Motion control. */}
-        <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
-          {t("exhibition.reducedMotion")}
-        </button>
-      </GalleryView>
-      {artworks.map((artwork) => (
-        <section className="artwork" key={artwork.id}>
-          <h2>{artwork.title}</h2>
-          {/* Spec 006 FR-014: the list shows the gallery image; the story-size image waits for the story. */}
-          <img
-            src={artwork.galleryImage.url}
-            alt={artwork.title}
-            width={artwork.galleryImage.width}
-            height={artwork.galleryImage.height}
-          />
-          {artwork.story ? (
-            <button type="button" onClick={() => handleStartStory(artwork.id)}>
-              {t("exhibition.startStory")}
-            </button>
-          ) : null}
-        </section>
-      ))}
-      {playingArtwork?.story ? (
+      {viewMode === ViewMode.Room ? (
+        <GalleryView
+          snapshot={snapshotLoad.snapshot}
+          isMotionReduced={isReducedMotion}
+          onUnavailable={handleRoomUnavailable}
+        >
+          <button type="button" autoFocus={hasSwitchedView} onClick={handleShowGrid}>
+            {t("gallery.gridView")}
+          </button>
+          {reducedMotionControl}
+        </GalleryView>
+      ) : (
+        <>
+          {/* Spec 007 FR-013: without the room, the reason stands above the grid. */}
+          {canShowRoom ? null : <p role="status">{t("gallery.cannotBeShown")}</p>}
+          <ArtworkGrid artworks={artworks} shouldTakeFocus={shouldFocusGrid} onStartStory={handleStartStory}>
+            {canShowRoom ? (
+              <button type="button" autoFocus={hasSwitchedView} onClick={handleShowRoom}>
+                {t("grid.roomView")}
+              </button>
+            ) : null}
+            {reducedMotionControl}
+          </ArtworkGrid>
+        </>
+      )}
+      {openStory !== null && playingArtwork?.story ? (
         <StoryPlayer
+          key={openStory.opening}
           story={playingArtwork.story}
           artwork={{ ...playingArtwork.image, title: playingArtwork.title }}
           assets={assetUrls}
-          onClose={handleCloseStory}
+          onClose={() => handleCloseStory(openStory.opening)}
         />
       ) : null}
     </>

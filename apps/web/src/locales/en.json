@@ -16,7 +16,13 @@
     "viewingArtwork": "Viewing {{title}}, artwork {{number}} of {{total}}",
     "previousArtwork": "Previous artwork",
     "nextArtwork": "Next artwork",
-    "wholeRoom": "Whole room"
+    "wholeRoom": "Whole room",
+    "gridView": "Grid view"
+  },
+  "grid": {
+    "regionLabel": "Artworks",
+    "roomView": "3D room",
+    "empty": "This exhibition has no artworks"
   },
   "player": {
     "loading": "Loading story…",

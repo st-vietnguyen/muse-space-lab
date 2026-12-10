@@ -25,6 +25,7 @@ import {
   SECOND_PHOTO,
   serveSnapshot,
   serveTwoPhotos,
+  showGrid,
   sliderOf,
   START,
   startStory,
@@ -329,6 +330,7 @@ test.describe("story player", () => {
     page,
   }) => {
     await openPage(page);
+    await showGrid(page);
 
     await page.getByRole("button", START).dblclick();
 
@@ -656,6 +658,8 @@ test.describe("story player seek, skip and end", () => {
     await openPage(page);
     // The room's region grows when the room has loaded, and the browser then moves the scroll position with the page.
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    // Spec 007 FR-012, FR-015: the list is in the grid view, which stays behind the story it opens.
+    await showGrid(page);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(300);
     await openStory(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();

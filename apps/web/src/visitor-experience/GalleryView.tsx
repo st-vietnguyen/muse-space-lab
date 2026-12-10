@@ -14,15 +14,17 @@ const STATUS_KEYS = {
 type GalleryViewProps = PropsWithChildren<{
   snapshot: Snapshot;
   isMotionReduced: boolean;
+  onUnavailable: (hasFocus: boolean) => void;
 }>;
 
-// Spec 006 FR-013, FR-015 to FR-019: the exhibition's room, or a message instead of it while it loads or when it cannot
-// be drawn; the controls that change the view, and the status that names what is viewed. Spec 007 FR-018: with Reduced
-// Motion every change of view is a cut. `children` are the page's own controls, after the room's in the same row, which
-// is there in every state.
-export const GalleryView = ({ snapshot, isMotionReduced, children }: GalleryViewProps) => {
+// Spec 006 FR-013, FR-015 to FR-019: the exhibition's room, with a message while it loads; the controls that change the
+// view, and the status that names what is viewed. Spec 007 FR-018: with Reduced Motion every change of view is a cut.
+// `children` are the page's own controls, after the room's in the same row, which is there in every state. Spec 007
+// FR-013: when the room fails, `onUnavailable` is called and the page shows the grid instead of this view.
+export const GalleryView = ({ snapshot, isMotionReduced, onUnavailable, children }: GalleryViewProps) => {
   const { t } = useTranslation();
   const {
+    regionRef,
     scene,
     status,
     isRoomShown,
@@ -35,17 +37,18 @@ export const GalleryView = ({ snapshot, isMotionReduced, children }: GalleryView
     handleSelect,
     handleMovingChange,
     handleStatusChange,
-  } = useGalleryView(snapshot);
+  } = useGalleryView(snapshot, onUnavailable);
 
   return (
     <section
+      ref={regionRef}
       className="gallery"
       aria-label={t("gallery.regionLabel")}
       aria-busy={isMoving}
       tabIndex={0}
       onKeyDown={handleKeyDown}
     >
-      {scene !== null && status !== GalleryStatus.Failed ? (
+      {scene !== null ? (
         <div className="gallery-stage">
           <GalleryCanvas
             template={scene.template}

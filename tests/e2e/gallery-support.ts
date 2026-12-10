@@ -17,9 +17,10 @@ import {
   type ScreenView,
 } from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
-import { openStory, progressOf, sample } from "./support.js";
+import { gridOf, openStory, progressOf, sample, showGrid } from "./support.js";
 
-// The room of spec 006 and the list below it, for every browser test that looks at them.
+// The room of spec 006 and the grid view that replaces the list below it (spec 007), for every browser test that looks
+// at them.
 
 const GALLERY = { name: "3D gallery" };
 export const WHOLE_ROOM = "Viewing the whole room";
@@ -28,6 +29,9 @@ export const GALLERY_FAILED = "The 3D gallery cannot be shown";
 export const PREVIOUS_ARTWORK = "Previous artwork";
 export const NEXT_ARTWORK = "Next artwork";
 export const WHOLE_ROOM_CONTROL = "Whole room";
+/** Two of the sample's gallery images, for tests that hold one back or make it fail. */
+export const HARBOUR_GALLERY_URL = "**/snapshots/media/harbour-at-dawn-gallery.svg";
+export const PEARS_GALLERY_URL = "**/snapshots/media/three-pears-gallery.svg";
 /** The sample's artworks in the order of their places in the room (left wall, back wall, right wall). */
 export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three-pears"] as const;
 // How long a test waits to see that something did not happen.
@@ -206,17 +210,34 @@ export async function coloursAt(page: Page, points: readonly ScreenPoint[]): Pro
   );
 }
 
-/** Starts the first artwork's story from the list and checks that it opens and plays. */
+/** Starts the first artwork's story from the grid view and checks that it opens and plays. */
 export async function expectStoryPlays(page: Page): Promise<void> {
   await openStory(page);
   await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
 }
 
-/** Checks that the list of artworks shows each title. */
+/** Shows the grid view and checks that it shows each title. */
 export async function expectList(page: Page): Promise<void> {
+  await showGrid(page);
   for (const { title } of sample.artworks) {
-    await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    await expect(gridOf(page).getByRole("heading", { level: 2, name: title })).toBeVisible();
   }
+}
+
+/**
+ * Checks that the page shows the grid view instead of the room, with "The 3D gallery cannot be shown" as a status above
+ * the grid's list (spec 007 FR-013).
+ */
+export async function expectGalleryFailedAboveGrid(page: Page): Promise<void> {
+  const failure = page.getByRole("status").filter({ hasText: GALLERY_FAILED });
+  await expect(failure).toHaveText(GALLERY_FAILED);
+  await expect(failure).toBeVisible();
+  await expect(gridOf(page)).toBeVisible();
+  await expect(galleryOf(page)).toHaveCount(0);
+  const failureBox = await failure.boundingBox();
+  const listBox = await gridOf(page).getByRole("list").boundingBox();
+  if (failureBox === null || listBox === null) throw new Error("The status or the grid's list has no box");
+  expect(failureBox.y + failureBox.height).toBeLessThanOrEqual(listBox.y);
 }
 
 /**

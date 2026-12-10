@@ -8,3 +8,4 @@ export * from "./sound-event.js";
 export * from "./timing-phase.js";
 export * from "./timing-row.js";
 export * from "./timing-verdict.js";
+export * from "./view-mode.js";

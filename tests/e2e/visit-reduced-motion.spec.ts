@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 import { MOVE_MS } from "../../packages/gallery-engine/src/camera-move.js";
 import {
@@ -21,6 +21,7 @@ import {
   NEXT_ARTWORK,
   NOTHING_HAPPENS_MS,
   overviewOf,
+  PEARS_GALLERY_URL,
   pictureOf,
   PREVIOUS_ARTWORK,
   recordBusy,
@@ -41,6 +42,7 @@ import {
   goToPage,
   holdBack,
   openPage,
+  reducedMotionOf,
   SAMPLE_STORY_SIZE_IMAGES,
   switchPressed,
   type SystemSetting,
@@ -55,15 +57,12 @@ import {
 type Artwork = (typeof VISIT_ORDER)[number];
 
 const [FIRST_ARTWORK, SECOND_ARTWORK, THIRD_ARTWORK] = VISIT_ORDER;
-const PEARS_GALLERY_URL = "**/snapshots/media/three-pears-gallery.svg";
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
 test.beforeEach(async ({ page }) => {
   await countFrames(page);
 });
-
-const reducedMotionOf = (page: Page): Locator => page.getByRole("button", { name: "Reduced motion", exact: true });
 
 /**
  * Sets the system's motion setting, opens the sample and waits until the room is drawn in the overview (the back

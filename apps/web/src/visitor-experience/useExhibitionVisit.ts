@@ -1,18 +1,51 @@
-import { useState } from "react";
+import { canUseWebGl } from "@musespace/gallery-engine";
+import { useCallback, useState } from "react";
 
+import { ViewMode } from "../enums/index.js";
 import { useReducedMotion } from "../ui/useReducedMotion.js";
+import { initialViewMode } from "./visit.js";
 
-// Spec 007: the state of one visit of an exhibition page. FR-017: the page's own Reduced Motion state. The open story:
-// the id of its artwork, or `null`; a second Start Story while one is open is ignored.
+/** One opening of the story player: the artwork whose story it plays, and its number among the page's openings. */
+type OpenStory = { artworkId: string; opening: number };
+
+// Spec 007: the state of one visit of an exhibition page. FR-012 to FR-014: the view shown; the room can be shown while
+// the browser can draw 3D and the room has not failed, and without it the grid is shown. Whether the Visitor has used a
+// switch, so the control of the view now shown takes the focus then and not when the page opens. FR-013: whether the grid
+// takes the focus, because the room had it when it failed. FR-017: the page's own Reduced Motion state. The open story,
+// or `null`. Each Start Story is a new opening; a close ends only its own opening, because a dialog closed by Escape
+// reports its close after a Start Story used at once after it.
 export const useExhibitionVisit = () => {
   const { isReducedMotion, toggleReducedMotion } = useReducedMotion();
-  const [playingArtworkId, setPlayingArtworkId] = useState<string | null>(null);
+  const [room, setRoom] = useState(() => ({ canShow: canUseWebGl(), shouldFocusGrid: false }));
+  const canShowRoom = room.canShow;
+  const [chosenViewMode, setChosenViewMode] = useState(() => initialViewMode(canShowRoom));
+  const [hasSwitchedView, setHasSwitchedView] = useState(false);
+  const [openStory, setOpenStory] = useState<OpenStory | null>(null);
+  const viewMode = canShowRoom ? chosenViewMode : ViewMode.Grid;
+
+  // Kept from render to render: the room's canvas loads its images again when its status handler changes.
+  const handleRoomUnavailable = useCallback(
+    (hasFocus: boolean) => setRoom({ canShow: false, shouldFocusGrid: hasFocus }),
+    [],
+  );
+  const switchTo = (mode: ViewMode) => {
+    setChosenViewMode(mode);
+    setHasSwitchedView(true);
+  };
 
   return {
     isReducedMotion,
     toggleReducedMotion,
-    playingArtworkId,
-    handleStartStory: (artworkId: string) => setPlayingArtworkId((current) => current ?? artworkId),
-    handleCloseStory: () => setPlayingArtworkId(null),
+    viewMode,
+    canShowRoom,
+    shouldFocusGrid: room.shouldFocusGrid,
+    hasSwitchedView,
+    handleShowGrid: () => switchTo(ViewMode.Grid),
+    handleShowRoom: () => switchTo(ViewMode.Room),
+    handleRoomUnavailable,
+    openStory,
+    handleStartStory: (artworkId: string) =>
+      setOpenStory((current) => ({ artworkId, opening: (current?.opening ?? 0) + 1 })),
+    handleCloseStory: (opening: number) => setOpenStory((current) => (current?.opening === opening ? null : current)),
   };
 };

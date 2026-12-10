@@ -195,6 +195,18 @@ export async function expectFocusOutline(control: Locator): Promise<void> {
   expect(outline.width).toBeGreaterThan(0);
 }
 
+/** Checks that the image named `name` in `scope` is shown and has loaded; with `isExact` its whole name must match. */
+export async function expectImageLoaded(scope: Page | Locator, name: string, isExact = false): Promise<void> {
+  const image = scope.getByRole("img", { name, exact: isExact });
+  await expect(image).toBeVisible();
+  await expect.poll(() => image.evaluate((element) => (element as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+}
+
+/** The control "Reduced motion" in `scope`: the page, or a part of it such as a view's region. */
+export function reducedMotionOf(scope: Page | Locator): Locator {
+  return scope.getByRole("button", { name: "Reduced motion", exact: true });
+}
+
 /** The system's motion setting, as `page.emulateMedia({ reducedMotion })` takes it. */
 export type SystemSetting = "reduce" | "no-preference";
 
@@ -209,10 +221,30 @@ export async function switchPressed(control: Locator, isOn: boolean): Promise<vo
   await expectPressed(control, isOn);
 }
 
-/** Opens an exhibition page and waits for its Start Story button. */
+/** The controls that switch between the room view and the grid view (spec 007 FR-014). */
+export const GRID_VIEW = "Grid view";
+export const ROOM_VIEW = "3D room";
+
+/** The grid view: a region named "Artworks" (spec 007 FR-016). */
+export function gridOf(page: Page): Locator {
+  return page.getByRole("region", { name: "Artworks" });
+}
+
+/** The control that switches to a view, by its exact name (`GRID_VIEW` or `ROOM_VIEW`). */
+export function switchOf(page: Page, name: string): Locator {
+  return page.getByRole("button", { name, exact: true });
+}
+
+/** Shows the grid view, with "Grid view" unless the page shows it already, and waits for it. */
+export async function showGrid(page: Page): Promise<void> {
+  if (!(await gridOf(page).isVisible())) await switchOf(page, GRID_VIEW).click();
+  await expect(gridOf(page)).toBeVisible();
+}
+
+/** Opens an exhibition page and waits until it shows the exhibition in one of its two views (spec 007 FR-012). */
 export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await page.goto(path);
-  await expect(page.getByRole("button", START)).toBeVisible();
+  await expect(switchOf(page, GRID_VIEW).or(gridOf(page))).toBeVisible();
 }
 
 /**
@@ -223,9 +255,10 @@ export async function goToPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await page.goto(path, { waitUntil: "commit" });
 }
 
-/** Starts the first story of the list on the open page and waits for the player's dialog. */
+/** Starts the story of the grid view on the open page, switching to that view first, and waits for the player's dialog. */
 export async function openStory(page: Page): Promise<void> {
-  await page.getByRole("button", START).click();
+  await showGrid(page);
+  await gridOf(page).getByRole("button", START).click();
   await expect(dialogOf(page)).toBeVisible();
 }
 

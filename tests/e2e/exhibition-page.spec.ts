@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectList, galleryOf } from "./gallery-support.js";
 import {
   collectRequests,
+  expectImageLoaded,
   expectNoScriptRan,
   expectOnlyOwnGets,
   goToPage,
@@ -13,6 +14,7 @@ import {
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
+  showGrid,
   SNAPSHOT_PATTERN,
   START,
 } from "./support.js";
@@ -30,15 +32,10 @@ async function expectUnavailable(page: Page): Promise<void> {
   await expect(page.getByRole("button", START)).toHaveCount(0);
 }
 
-async function expectImageLoaded(page: Page, name: string): Promise<void> {
-  const image = page.getByRole("img", { name });
-  await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
-}
-
 test.describe("exhibition page", () => {
   test("should show the title, the artwork with its loaded image and the Start Story button", async ({ page }) => {
     await openPage(page);
+    await showGrid(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByText("The Chair by the Window")).toBeVisible();
@@ -50,6 +47,7 @@ test.describe("exhibition page", () => {
     const requests = collectRequests(page);
 
     await openPage(page);
+    await showGrid(page);
     await expectImageLoaded(page, "The Chair by the Window");
     await page.waitForLoadState("networkidle");
 
@@ -230,6 +228,7 @@ test.describe("exhibition page", () => {
     });
 
     await openPage(page);
+    await showGrid(page);
 
     await expect(page.getByText("Silent Piece")).toBeVisible();
     await expect(page.getByText("The Chair by the Window")).toBeVisible();
@@ -245,6 +244,7 @@ test.describe("exhibition page", () => {
     });
 
     await openPage(page);
+    await showGrid(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Show ${MARKUP}`);
     await expect(page.getByText(`Art ${MARKUP}`)).toBeVisible();
@@ -269,6 +269,7 @@ test.describe("exhibition page", () => {
     const requestedPaths = () => requests.map((request) => new URL(request.url()).pathname);
 
     await openPage(page);
+    await showGrid(page);
     for (const { title } of sample.artworks) await expectImageLoaded(page, title);
     await page.waitForLoadState("networkidle");
 
