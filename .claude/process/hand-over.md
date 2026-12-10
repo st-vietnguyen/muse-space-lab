@@ -12,7 +12,7 @@ The lead decides everything else itself and records it in `notes.md`. It hands o
 - a check would be loosened: a lint, boundary or type rule turned off or narrowed (also for one line, by a comment in code: `@ts-ignore`, `@ts-expect-error`, `@ts-nocheck`, `eslint-disable`, a coverage ignore), a path excluded from the checks, a reviewed test deleted, skipped or loosened;
 - a `[blocker]` or `[should-fix]` is still open after 2 review rounds at a breakpoint, or the `reviewer` keeps a finding the lead rejected (a rejected finding always goes back to the reviewer with the reason; the lead never drops one alone);
 - the lead rejects a `[blocker]` or `[should-fix]` of the Claude review on CI;
-- the checks still fail after 3 attempts at the same problem, or a tool's own version, integrity or install check fails (§6);
+- the checks still fail after 3 attempts at the same problem, a tool's own version, integrity or install check fails (§6), or a browser test run does not get the shared lock within 30 minutes (`run-features` step 4);
 - §2.1 step 5 or 6 says so (a Claude review round, a merge the gate refuses), or §2.2 does (a bug whose fix changes approved behaviour or needs a new package, CI red on `main`).
 
 How: commit and push what is reviewed; add the label `needs-owner` to the PR (to the issue when there is no PR yet); post one comment whose first line is `**Hand-over from the agent**`, with the problem, the options with their trade-offs, a recommendation and what is already done; end the session (§2 feature lane).
