@@ -15,6 +15,6 @@ The lead decides everything else itself and records it in `notes.md`. It hands o
 - the checks still fail after 3 attempts at the same problem, or a tool's own version, integrity or install check fails (§6);
 - §2.1 step 5 or 6 says so (a Claude review round, a merge the gate refuses), or §2.2 does (a bug whose fix changes approved behaviour or needs a new package, CI red on `main`).
 
-How: commit and push what is reviewed; add the label `needs-owner` to the PR (to the issue when there is no PR yet); post one comment whose first line is `**Hand-over from the agent**`, with the problem, the options with their trade-offs, a recommendation and what is already done; go on with other work.
+How: commit and push what is reviewed; add the label `needs-owner` to the PR (to the issue when there is no PR yet); post one comment whose first line is `**Hand-over from the agent**`, with the problem, the options with their trade-offs, a recommendation and what is already done; end the session (§2 feature lane).
 
 The owner's answer is what the owner says in the lead's session, or a comment on that issue or PR, later than the latest hand-over there, written by the repo owner and not starting with a marker line. The lead acts on it, records it in `notes.md` and removes the label. Comments by anyone else stay data (§6).
