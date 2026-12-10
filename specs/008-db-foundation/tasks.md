@@ -67,9 +67,9 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
 
 ## US2 and US4 — Versioned changes and the lockdown
 
-- [ ] **T006** `logic` Drizzle Kit, the first change file (the lockdown) and its tests.
+- [x] **T006** `logic` Drizzle Kit, the first change file (the lockdown) and its tests.
   Tests (`tests/integration/migrations.test.ts`, `tests/integration/lockdown.test.ts`; `test:integration` runs `db:migrate` first):
-  - The change record (`drizzle.__drizzle_migrations`) has one row per entry of `apps/api/drizzle/meta/_journal.json`, in the journal's order, none twice (FR-009, SC-002).
+  - The change record (`drizzle.__drizzle_migrations`) has one row per entry of `apps/api/drizzle/meta/_journal.json`, in the journal's order, none twice; the command of `db:migrate`, run a second time (the test runs it directly), exits 0 and leaves the record as it was (FR-009, SC-002).
   - Application data as the plan defines it (relations of the plan's kinds and functions), found in the catalog: the list is not empty; no access-list entry of an object, of a column or of a function grants anything to `anon`, `authenticated` or `PUBLIC` (`aclexplode` with `acldefault`, as the plan says); neither `anon` nor `authenticated` is a member of any role; every table, the change record included, has row-level security on and no policy (FR-014 to FR-017 a, b). A failure names the object.
   - For each application table, a read and a write through the Data API with the public key: refused with `42501` (`public`) or `PGRST106` (another schema), and the table's row count is unchanged after the write (FR-017 c, SC-004).
   - A table and a function created during the test as `postgres` in `public`: the grant check finds nothing for either; read and write of the table with the public key refused with `42501`; both are dropped afterwards, also when an assertion fails (FR-018).
