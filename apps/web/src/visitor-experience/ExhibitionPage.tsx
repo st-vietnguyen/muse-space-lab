@@ -43,6 +43,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
     openStory,
     isRoomPaused,
     handleStartStory,
+    handleLeaveStory,
     handleCloseStory,
   } = useExhibitionVisit();
   const snapshot = snapshotLoad.kind === LoadKind.Ready ? snapshotLoad.snapshot : null;
@@ -58,6 +59,16 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   }
   const { exhibition, artworks } = snapshotLoad.snapshot;
   const playingArtwork = artworks.find((artwork) => artwork.id === openStory?.artworkId);
+  const openedInRoom = openStory?.room ?? null;
+  // Spec 007 FR-009: a story started in the room leaves into it: the room draws again, and the picture moves back to
+  // the artwork's frame for the room's box at that moment.
+  const handleLeave =
+    openStory === null || openedInRoom === null
+      ? undefined
+      : () => {
+          handleLeaveStory(openStory.opening);
+          return openedInRoom.frameOf();
+        };
   // Spec 007 FR-017: the page's own Reduced Motion control, offered in both views.
   const reducedMotionControl = (
     <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
@@ -103,7 +114,8 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           assets={assetUrls}
           lang={exhibition.lang}
           initialReducedMotion={reducedMotionChoice}
-          enterFrom={openStory.enterFrom}
+          enterFrom={openedInRoom?.enterFrom ?? null}
+          onLeave={handleLeave}
           onClose={() => handleCloseStory(openStory.opening)}
         />
       ) : null}

@@ -205,10 +205,15 @@ export async function animationDurationsOf(page: Page): Promise<number[]> {
   );
 }
 
-/** Waits until the page has an animation, and gives the duration of each it has then (`animationDurationsOf`). */
-export async function heldAnimationsOf(page: Page): Promise<number[]> {
-  await expect.poll(async () => (await animationDurationsOf(page)).length).toBeGreaterThan(0);
-  return animationDurationsOf(page);
+/**
+ * Waits until the page has made an animation after the first `madeBefore` (`animationsMade`, none by default), and
+ * gives the duration of each animation it has then (`animationDurationsOf`), of which there is at least one.
+ */
+export async function heldAnimationsOf(page: Page, madeBefore = 0): Promise<number[]> {
+  await expect.poll(() => animationsMade(page)).toBeGreaterThan(madeBefore);
+  const durations = await animationDurationsOf(page);
+  expect(durations).not.toEqual([]);
+  return durations;
 }
 
 /** Sets every animation of the page to `share` of its duration (0 its start, 1 its end); a held one stays paused. */
@@ -423,6 +428,46 @@ export async function readSound(page: Page): Promise<SoundReading> {
     if (!audio || !slider) throw new Error("the dialog has no sound element or no progress bar");
     return { progressMs: Number(slider.value), positionMs: audio.currentTime * 1000, isPaused: audio.paused };
   });
+}
+
+/** The highest story time the progress bar was given, and how many times a sound element began to play. */
+export type PlaybackRecord = { highestProgressMs: number; narrationPlays: number };
+type PlaybackLog = { __playback: PlaybackRecord };
+
+/**
+ * From the page's start on, records the highest value the player's progress bar ("Progress") is given and every start
+ * of a sound element's playing, also of a bar or an element no longer on the page; read them with `playbackRecordOf`.
+ */
+export async function recordPlayback(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const record: PlaybackRecord = { highestProgressMs: 0, narrationPlays: 0 };
+    (window as unknown as PlaybackLog).__playback = record;
+    const value = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value");
+    const { get, set } = value ?? {};
+    if (get === undefined || set === undefined) throw new Error("An input element has no value property");
+    Object.defineProperty(HTMLInputElement.prototype, "value", {
+      ...value,
+      set(this: HTMLInputElement, next: string) {
+        if (this.getAttribute("aria-label") === "Progress") {
+          record.highestProgressMs = Math.max(record.highestProgressMs, Number(next));
+        }
+        set.call(this, next);
+      },
+    });
+    // `play` does not bubble; a listener of the capture phase on the document hears it from every element.
+    document.addEventListener(
+      "play",
+      () => {
+        record.narrationPlays += 1;
+      },
+      { capture: true },
+    );
+  });
+}
+
+/** What `recordPlayback` has recorded so far. */
+export async function playbackRecordOf(page: Page): Promise<PlaybackRecord> {
+  return page.evaluate(() => (window as unknown as PlaybackLog).__playback);
 }
 
 /** |progress − (S + the narration's position)|. */

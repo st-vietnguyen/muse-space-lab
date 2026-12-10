@@ -16,7 +16,7 @@ type GalleryViewProps = PropsWithChildren<{
   isMotionReduced: boolean;
   isPaused: boolean;
   onUnavailable: (hasFocus: boolean) => void;
-  onStartStory: (artworkId: string, frame: FrameBox) => void;
+  onStartStory: (artworkId: string, frameOf: () => FrameBox) => void;
 }>;
 
 // Spec 006 FR-013, FR-015 to FR-019: the exhibition's room, with a message while it loads; the controls that change the

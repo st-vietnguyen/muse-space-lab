@@ -118,7 +118,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   Files: `packages/gallery-engine/src/GalleryCanvas.tsx`, `apps/web/src/visitor-experience/GalleryView.tsx`, `apps/web/src/visitor-experience/useGalleryView.ts`, `apps/web/src/visitor-experience/useExhibitionVisit.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/ui/useStoryPlayer.ts`, `apps/web/src/ui/picture-move.ts` (new), `apps/web/src/enums/player-status.ts`, `apps/web/src/styles.css`, `tests/web/picture-move.test.ts` (new), `tests/e2e/visit-story.spec.ts` (new), `tests/e2e/support.ts`, `tests/e2e/gallery-support.ts`, `tests/e2e/gallery.spec.ts` (a count of controls, and the two tests named above)
   FR-001, FR-002, FR-004, FR-005, FR-006, FR-018 (a story), FR-031 · SC-001, SC-002 · AC-11
 
-- [ ] **T010** `logic` The closing move, and one story at a time.
+- [x] **T010** `logic` The closing move, and one story at a time.
   Tests (`tests/e2e/visit-story.spec.ts`):
   - Close, Escape and the story's end (a seek to just before the end, then playing), each from the room: the story has stopped when the move begins: the caption and every control of the player are gone, in the narrated sample the narration's element is gone too, and while the move's animations are held for 500 ms the page requests fewer than 10 frames (the room's own redraw: 2 to 4 in the trial; a playing story requests one per screen refresh). With the move's animations paused at their end each edge of the picture is within 2 px of the artwork's edge on screen; after they finish there is no dialog, the wall beside the artwork has its own colour, the status text is the one from before the story, the focus is on Start Story, and at rest no frame is requested.
   - Closed while zoomed in (paused inside the second scene): at the move's time 0 the picture's box equals its box just before Close (1 px).
@@ -133,7 +133,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   - Two stories (a served snapshot in which a second artwork has a story with its own caption and narration): the first story is watched and closed, the second artwork is viewed and its story started: only the second story's caption and narration are there, one sound element exists, and the first story's narration address is requested no more.
   - Request check.
   Test helpers that exist: those of T009, with its animation helpers and draw counter; `seekTo`, `pauseAt`, `serveSnapshot`, `serveTwoPhotos`, `readSound`, `isNarrationRequest` (`support.ts`).
-  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/ui/useStoryPlayer.ts`, `apps/web/src/visitor-experience/useExhibitionVisit.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/styles.css`, `tests/e2e/visit-story.spec.ts`, `tests/e2e/support.ts`
+  Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/ui/useStoryPlayer.ts`, `apps/web/src/visitor-experience/useExhibitionVisit.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/enums/player-status.ts`, `apps/web/src/visitor-experience/useGalleryView.ts`, `apps/web/src/visitor-experience/GalleryView.tsx`, `tests/e2e/visit-story.spec.ts`, `tests/e2e/support.ts`
   FR-007, FR-009, FR-010, FR-011, FR-031 · SC-001 · AC-11
 
 ## US3 — Know what to do on arrival

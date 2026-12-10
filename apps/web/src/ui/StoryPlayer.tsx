@@ -30,6 +30,12 @@ export type StoryPlayerProps = {
    * without one the player opens at once, over a black background.
    */
   enterFrom?: Box | null;
+  /**
+   * Spec 007 FR-009: called once the story has stopped, when the player closes with its picture shown and Reduced
+   * Motion off; the opener resumes what is behind and answers with the box the picture moves back to. Without it the
+   * player closes at once.
+   */
+  onLeave?: () => Box;
   onClose: () => void;
 };
 
@@ -41,12 +47,16 @@ const PLAY_PAUSE_KEYS = {
   [ClockStatus.Paused]: "player.play",
 } as const satisfies Record<ClockStatus, string>;
 
+// While the picture moves back no archival image is shown (spec 007 FR-009).
+const NO_ARCHIVAL_IMAGES: readonly string[] = [];
+
 // The status's text by the player's status, unless the narration waits; empty when there is none to show.
 const STATUS_KEYS = {
   [PlayerStatus.Loading]: "player.loading",
   [PlayerStatus.Entering]: null,
   [PlayerStatus.Ready]: null,
   [PlayerStatus.Failed]: null,
+  [PlayerStatus.Leaving]: null,
 } as const satisfies Record<PlayerStatus, string | null>;
 
 // One player for the Visitor page and, later, the story editor's preview (spec 004 FR-026): it knows a story,
@@ -58,6 +68,7 @@ export const StoryPlayer = ({
   lang,
   initialReducedMotion,
   enterFrom = null,
+  onLeave,
   onClose,
 }: StoryPlayerProps) => {
   const { t } = useTranslation();
@@ -70,11 +81,12 @@ export const StoryPlayer = ({
     hasNarration,
     lengthMs,
     elements,
+    requestClose,
     togglePlaying,
     skip,
     seek,
     seekWithKey,
-  } = useStoryPlayer({ story, artwork, assets, isReducedMotion, enterFrom });
+  } = useStoryPlayer({ story, artwork, assets, isReducedMotion, enterFrom, onLeave });
   // Spec 005 FR-017: whether the transcript is shown is the player's UI state only; the playback never reads it.
   const [isTranscriptShown, setIsTranscriptShown] = useState(false);
   const { volume, isMuted, setVolume, toggleMuted } = useSoundLevel(elements.audioRef);
@@ -85,8 +97,10 @@ export const StoryPlayer = ({
   const statusKey = isWaiting ? "player.waiting" : STATUS_KEYS[status];
   // Spec 005 FR-015: the transcript is offered with the other controls of a story that plays.
   const transcript = status === PlayerStatus.Ready ? story.transcript : undefined;
-  // Spec 007 FR-002: opened from a box, the player shows the page behind it, dimmed, until the story plays.
-  const isOverRoom = enterFrom !== null && status !== PlayerStatus.Ready;
+  // Spec 007 FR-002: opened from a box, the player shows the page behind it, dimmed, until the story plays; FR-009: and
+  // again while its picture moves back.
+  const isLeaving = status === PlayerStatus.Leaving;
+  const isOverRoom = isLeaving || (enterFrom !== null && status !== PlayerStatus.Ready);
 
   const handleSeekKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (!isSeekKey(event.key)) return;
@@ -113,69 +127,78 @@ export const StoryPlayer = ({
           isHiddenFromAssistiveTechnology
         />
       ) : null}
-      {/* Spec 007 FR-004: the opening move moves this picture, the one the story then plays in. */}
-      {status === PlayerStatus.Entering || status === PlayerStatus.Ready ? (
-        <PictureLayer layer={elements.picture} artwork={artwork} archivalIds={archivalIds} assets={assets} />
+      {/* Spec 007 FR-004, FR-009: the opening move moves this picture, the one the story then plays in, and the closing
+          move moves it back, without the archival images. */}
+      {status === PlayerStatus.Entering || status === PlayerStatus.Ready || isLeaving ? (
+        <PictureLayer
+          layer={elements.picture}
+          artwork={artwork}
+          archivalIds={isLeaving ? NO_ARCHIVAL_IMAGES : archivalIds}
+          assets={assets}
+        />
       ) : null}
       <p role="status">{statusKey === null ? null : t(statusKey)}</p>
       {status === PlayerStatus.Failed ? <p role="alert">{t("player.cannotBePlayed")}</p> : null}
-      {hasNarration ? <audio ref={elements.audioRef} preload="auto" /> : null}
-      <div className="story-overlay">
-        {caption ? (
-          <p className="story-caption" lang={lang}>
-            {caption}
-          </p>
-        ) : null}
-        <div className="story-controls">
-          {status === PlayerStatus.Ready ? (
-            <button ref={elements.playPauseRef} type="button" onClick={togglePlaying}>
-              {t(PLAY_PAUSE_KEYS[playback])}
+      {/* Spec 007 FR-009: once the story has stopped, its sound element, caption and controls are gone. */}
+      {hasNarration && !isLeaving ? <audio ref={elements.audioRef} preload="auto" /> : null}
+      {isLeaving ? null : (
+        <div className="story-overlay">
+          {caption ? (
+            <p className="story-caption" lang={lang}>
+              {caption}
+            </p>
+          ) : null}
+          <div className="story-controls">
+            {status === PlayerStatus.Ready ? (
+              <button ref={elements.playPauseRef} type="button" onClick={togglePlaying}>
+                {t(PLAY_PAUSE_KEYS[playback])}
+              </button>
+            ) : null}
+            {status === PlayerStatus.Ready ? (
+              <button type="button" onClick={skip}>
+                {t("player.skip")}
+              </button>
+            ) : null}
+            <button ref={elements.closeRef} type="button" onClick={requestClose}>
+              {t("player.close")}
             </button>
-          ) : null}
-          {status === PlayerStatus.Ready ? (
-            <button type="button" onClick={skip}>
-              {t("player.skip")}
-            </button>
-          ) : null}
-          <button ref={elements.closeRef} type="button" onClick={() => elements.dialogRef.current?.close()}>
-            {t("player.close")}
-          </button>
-          <input
-            ref={elements.sliderRef}
-            type="range"
-            aria-label={t("player.progress")}
-            min={0}
-            max={lengthMs}
-            step="any"
-            defaultValue={0}
-            disabled={status !== PlayerStatus.Ready}
-            onChange={handleSeekChange}
-            onKeyDown={handleSeekKeyDown}
-          />
-          {status === PlayerStatus.Ready && hasNarration ? (
-            <SoundControls volume={volume} isMuted={isMuted} onVolumeChange={setVolume} onMuteToggle={toggleMuted} />
-          ) : null}
-          {status === PlayerStatus.Ready ? (
-            <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
-              {t("player.reducedMotion")}
-            </button>
-          ) : null}
-          {/* Last in the row and followed by its panel, so the shown panel is the next Tab stop after the button. */}
+            <input
+              ref={elements.sliderRef}
+              type="range"
+              aria-label={t("player.progress")}
+              min={0}
+              max={lengthMs}
+              step="any"
+              defaultValue={0}
+              disabled={status !== PlayerStatus.Ready}
+              onChange={handleSeekChange}
+              onKeyDown={handleSeekKeyDown}
+            />
+            {status === PlayerStatus.Ready && hasNarration ? (
+              <SoundControls volume={volume} isMuted={isMuted} onVolumeChange={setVolume} onMuteToggle={toggleMuted} />
+            ) : null}
+            {status === PlayerStatus.Ready ? (
+              <button type="button" aria-pressed={isReducedMotion} onClick={toggleReducedMotion}>
+                {t("player.reducedMotion")}
+              </button>
+            ) : null}
+            {/* Last in the row and followed by its panel, so the shown panel is the next Tab stop after the button. */}
+            {transcript === undefined ? null : (
+              <button
+                type="button"
+                aria-expanded={isTranscriptShown}
+                aria-controls={transcriptId}
+                onClick={() => setIsTranscriptShown(!isTranscriptShown)}
+              >
+                {t("player.transcript")}
+              </button>
+            )}
+          </div>
           {transcript === undefined ? null : (
-            <button
-              type="button"
-              aria-expanded={isTranscriptShown}
-              aria-controls={transcriptId}
-              onClick={() => setIsTranscriptShown(!isTranscriptShown)}
-            >
-              {t("player.transcript")}
-            </button>
+            <TranscriptPanel id={transcriptId} transcript={transcript} lang={lang} isShown={isTranscriptShown} />
           )}
         </div>
-        {transcript === undefined ? null : (
-          <TranscriptPanel id={transcriptId} transcript={transcript} lang={lang} isShown={isTranscriptShown} />
-        )}
-      </div>
+      )}
     </dialog>
   );
 };

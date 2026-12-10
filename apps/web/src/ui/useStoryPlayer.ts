@@ -10,7 +10,16 @@ import {
   stageSize,
 } from "@musespace/story-runtime";
 import { archivalAssetIds, type Story, totalDurationMs } from "@musespace/story-schema";
-import { createRef, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  createRef,
+  type RefObject,
+  useEffect,
+  useEffectEvent,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 
 import { PlayerStatus } from "../enums/index.js";
 import { firstPlace, MOVE_MS, transformOf, transformOnto } from "./picture-move.js";
@@ -25,6 +34,11 @@ type UseStoryPlayerOptions = {
   isReducedMotion: boolean;
   /** Spec 007 FR-004: the box the picture moves in from once the media have loaded; `null` opens at once. */
   enterFrom: Box | null;
+  /**
+   * Spec 007 FR-009: asked once the story has stopped, for the box the picture moves back to; without it the player
+   * closes at once.
+   */
+  onLeave?: () => Box;
 };
 
 /** The elements of one picture the frame loop draws into: its stage, the clipped artwork and the archival images. */
@@ -59,6 +73,8 @@ type StoryPlayerControls = {
   hasNarration: boolean;
   lengthMs: number;
   elements: StoryPlayerElements;
+  /** Spec 007 FR-009 to FR-011: Close; Escape and the story's end close the same way. */
+  requestClose: () => void;
   togglePlaying: () => void;
   skip: () => void;
   seek: (timeMs: number) => void;
@@ -131,40 +147,38 @@ const createPictureLayer = (): PictureLayerElements => {
 // player takes over.
 const MOVE_TIMING: KeyframeAnimationOptions = { duration: MOVE_MS, easing: "ease-in-out", fill: "forwards" };
 
-type StatusFacts = { hasFailed: boolean; isLoaded: boolean; hasEntered: boolean };
+type StatusFacts = { hasFailed: boolean; isLoaded: boolean; hasEntered: boolean; isLeaving: boolean };
 
-const statusOf = ({ hasFailed, isLoaded, hasEntered }: StatusFacts): PlayerStatus => {
+const statusOf = ({ hasFailed, isLoaded, hasEntered, isLeaving }: StatusFacts): PlayerStatus => {
+  if (isLeaving) return PlayerStatus.Leaving;
   if (hasFailed) return PlayerStatus.Failed;
   if (!isLoaded) return PlayerStatus.Loading;
   return hasEntered ? PlayerStatus.Ready : PlayerStatus.Entering;
 };
 
-type OpeningMoveOptions = { dialog: HTMLDialogElement; layer: PictureLayerElements; from: Box; artworkSize: Size };
+/** One end of a move: where the picture is (its transform) and the dialog's background behind it. */
+type MoveEnd = { transform: string; background: string };
+type Move = { from: MoveEnd; to: MoveEnd };
+type MoveOptions = Move & { dialog: HTMLDialogElement; layer: PictureLayerElements };
 
-// Spec 007 FR-004: the artwork's picture goes from `from` to the story's first place for the window it begins in, while
-// the dialog's dimmed background turns to the player's own. The picture's own place is the first place already, so it
-// stays there when the animations are taken away; it is shown whole across the window, in which nothing else is drawn.
-// Gives the animations, to wait for and to cancel; none when the picture is not there.
-const startOpeningMove = ({ dialog, layer, from, artworkSize }: OpeningMoveOptions): Animation[] => {
+// Spec 007 FR-004, FR-009: the artwork's picture goes from one place to the other while the dialog's background
+// changes behind it. The picture's own place is the end already, so it stays there when the animations are taken away;
+// it is shown whole across the window, in which nothing else is drawn. Gives the animations, to wait for and to
+// cancel; none when the picture is not there.
+const startMove = ({ dialog, layer, from, to }: MoveOptions): Animation[] => {
   const image = layer.artworkRef.current;
   const clip = layer.clipRef.current;
   if (!image || !clip) return [];
-  const windowSize = { width: dialog.clientWidth, height: dialog.clientHeight };
-  const to = transformOnto(firstPlace(windowSize, artworkSize), artworkSize);
-  const dialogStyle = getComputedStyle(dialog);
-  clip.style.width = `${windowSize.width}px`;
-  image.style.transform = to;
+  clip.style.width = `${dialog.clientWidth}px`;
+  image.style.transform = to.transform;
   return [
-    image.animate([{ transform: transformOnto(from, artworkSize) }, { transform: to }], MOVE_TIMING),
-    dialog.animate(
-      [
-        { backgroundColor: dialogStyle.backgroundColor },
-        { backgroundColor: dialogStyle.getPropertyValue("--player-background").trim() },
-      ],
-      MOVE_TIMING,
-    ),
+    image.animate([{ transform: from.transform }, { transform: to.transform }], MOVE_TIMING),
+    dialog.animate([{ backgroundColor: from.background }, { backgroundColor: to.background }], MOVE_TIMING),
   ];
 };
+
+// Spec 007 FR-009: the closing move ends with the page behind wholly shown, so nothing changes when the player goes.
+const PAGE_SHOWN = "transparent";
 
 const loadImage = (url: string): Promise<Size> =>
   new Promise((resolve, reject) => {
@@ -183,6 +197,7 @@ export const useStoryPlayer = ({
   assets,
   isReducedMotion,
   enterFrom,
+  onLeave,
 }: UseStoryPlayerOptions): StoryPlayerControls => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [picture] = useState(createPictureLayer);
@@ -204,6 +219,10 @@ export const useStoryPlayer = ({
   const [hasFailed, setHasFailed] = useState(false);
   // Spec 007 FR-004, FR-005: a player opened from a box starts its story once its picture has moved in.
   const [hasEntered, setHasEntered] = useState(enterFrom === null);
+  // Spec 007 FR-009: the closing move once it is asked for; while it runs the story is stopped. Whether a close was
+  // asked for at all is a ref, so a second request in the same turn (Escape and the story's end together) is ignored.
+  const [closingMove, setClosingMove] = useState<Move | null>(null);
+  const isClosingRef = useRef(false);
   const [playback, setPlayback] = useState<ClockStatus>(ClockStatus.Playing);
   const [caption, setCaption] = useState<string | null>(null);
   // Stable between renders: the image-loading effect depends on this list, and a new one at each render would
@@ -212,7 +231,8 @@ export const useStoryPlayer = ({
   const lengthMs = totalDurationMs(story);
   const { url: artworkUrl, width: artworkWidth, height: artworkHeight } = artwork;
   const isLoaded = areImagesLoaded && isNarrationLoaded;
-  const status = statusOf({ hasFailed, isLoaded, hasEntered });
+  const status = statusOf({ hasFailed, isLoaded, hasEntered, isLeaving: closingMove !== null });
+  const artworkSize = useMemo(() => ({ width: artworkWidth, height: artworkHeight }), [artworkWidth, artworkHeight]);
 
   // A command on the story's playback, drawn at once; nothing before it exists (the controls are disabled then).
   const command = (action: (storyPlayback: StoryPlayback) => void): void => {
@@ -235,6 +255,28 @@ export const useStoryPlayer = ({
       if (target !== undefined) storyPlayback.seek(target);
     });
 
+  // Spec 007 FR-009 to FR-011: the one way out, once. While the picture is shown (its image is on the page only while
+  // it moves in or the story plays: not while the media load, nor after a failure), with Reduced Motion off and an
+  // opener that takes the picture back, the closing move runs from where the picture and the dialog's background are
+  // now (in the middle of the opening move too, read before it is cancelled), to the box the opener gives; otherwise
+  // the dialog closes at once. The dialog's `close` event then tells the opener.
+  const requestClose = (): void => {
+    const dialog = dialogRef.current;
+    const image = picture.artworkRef.current;
+    if (isClosingRef.current || !dialog) return;
+    isClosingRef.current = true;
+    if (!onLeave || !image || isReducedMotionRef.current) {
+      dialog.close();
+      return;
+    }
+    setClosingMove({
+      from: { transform: getComputedStyle(image).transform, background: getComputedStyle(dialog).backgroundColor },
+      to: { transform: transformOnto(onLeave(), artworkSize), background: PAGE_SHOWN },
+    });
+  };
+  // For the frame loop and the Escape key, which are set up once and close with what is true at the moment they do.
+  const closeFromEffect = useEffectEvent(requestClose);
+
   const elements: StoryPlayerElements = {
     dialogRef,
     picture,
@@ -248,6 +290,19 @@ export const useStoryPlayer = ({
   useEffect(() => {
     const dialog = dialogRef.current;
     if (dialog && !dialog.open) dialog.showModal();
+  }, []);
+
+  // Spec 007 FR-009: Escape closes through `requestClose`, never by the browser's own close of the dialog, which would
+  // end a closing move. Listened to on the window: once Close has gone with the closing move, the focus is on no
+  // element of the dialog.
+  useEffect(() => {
+    const handleKeyDown = (event: globalThis.KeyboardEvent): void => {
+      if (event.key !== "Escape") return;
+      event.preventDefault();
+      closeFromEffect();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
   }, []);
 
   // Drawn in the commit that switches, before the page can be painted or read: the layer underneath, mounted by it,
@@ -285,8 +340,17 @@ export const useStoryPlayer = ({
       setHasEntered(true);
       return;
     }
-    const artworkSize = { width: artworkWidth, height: artworkHeight };
-    const moves = startOpeningMove({ dialog, layer: picture, from: enterFrom, artworkSize });
+    const dialogStyle = getComputedStyle(dialog);
+    const windowSize = { width: dialog.clientWidth, height: dialog.clientHeight };
+    const moves = startMove({
+      dialog,
+      layer: picture,
+      from: { transform: transformOnto(enterFrom, artworkSize), background: dialogStyle.backgroundColor },
+      to: {
+        transform: transformOnto(firstPlace(windowSize, artworkSize), artworkSize),
+        background: dialogStyle.getPropertyValue("--player-background").trim(),
+      },
+    });
     let isCancelled = false;
     Promise.all(moves.map((move) => move.finished)).then(
       () => {
@@ -299,7 +363,22 @@ export const useStoryPlayer = ({
       isCancelled = true;
       moves.forEach((move) => move.cancel());
     };
-  }, [status, enterFrom, artworkWidth, artworkHeight, picture]);
+  }, [status, enterFrom, artworkSize, picture]);
+
+  // Spec 007 FR-009: once the story has stopped (the effect below has disposed of it), the picture moves back to the
+  // opener's box while the page behind comes back from dark; then the dialog closes. Taken away if the player goes
+  // before the move ends.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (closingMove === null || !dialog) return;
+    const moves = startMove({ dialog, layer: picture, ...closingMove });
+    Promise.all(moves.map((move) => move.finished)).then(
+      () => dialog.close(),
+      // A move cancelled by the clean-up below, when the player goes before it ends: nothing is left to close.
+      () => {},
+    );
+    return () => moves.forEach((move) => move.cancel());
+  }, [closingMove, picture]);
 
   useEffect(() => {
     // Spec 005 FR-009: with a failure every control but Close goes away or is disabled, so the focus goes to Close.
@@ -309,7 +388,6 @@ export const useStoryPlayer = ({
     // Without narration `audioRef` holds no element, and the playback passes everything to the clock.
     const storyPlayback = createStoryPlayback(story, clock, audioRef.current);
     const canvas = createStoryCanvas(story);
-    const artworkSize = { width: artworkWidth, height: artworkHeight };
     storyPlaybackRef.current = storyPlayback;
     storyPlayback.play();
     // Only a focus still on Close moves: it started there while the images loaded (FR-024).
@@ -351,14 +429,14 @@ export const useStoryPlayer = ({
       }
     };
     renderRef.current = render;
-    // Spec 007 FR-008: the story closes at its end, as with Close: in the frame that reaches it when it plays to its end,
-    // and in the next frame after a command that reaches it (Skip, a seek, End). Not in the command's event: a dialog
-    // closed while the mouse is pressed on the progress bar gives the focus back to its opener, and the browser's
-    // handling of that press then takes it away again.
+    // Spec 007 FR-008, FR-009: the story closes at its end as with Close, with the closing move: in the frame that
+    // reaches it when it plays to its end, and in the next frame after a command that reaches it (Skip, a seek, End).
+    // Not in the command's event: a dialog closed while the mouse is pressed on the progress bar gives the focus back
+    // to its opener, and the browser's handling of that press then takes it away again.
     const loop = (): void => {
       render();
       if (shownPlayback === ClockStatus.Finished) {
-        dialogRef.current?.close();
+        closeFromEffect();
         return;
       }
       frameRequest = requestAnimationFrame(loop);
@@ -376,7 +454,7 @@ export const useStoryPlayer = ({
       storyPlaybackRef.current = null;
       renderRef.current = null;
     };
-  }, [status, story, artworkWidth, artworkHeight, picture, previousPicture]);
+  }, [status, story, artworkSize, picture, previousPicture]);
 
   // The narration's file is loaded when the player opens and given up when it closes (spec 005 FR-008, FR-009). This
   // effect comes after the one above, so on close `dispose()` has removed the playback's listeners before `load()`
@@ -406,6 +484,7 @@ export const useStoryPlayer = ({
     hasNarration,
     lengthMs,
     elements,
+    requestClose,
     togglePlaying,
     skip,
     seek,

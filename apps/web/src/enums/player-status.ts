@@ -5,4 +5,6 @@ export enum PlayerStatus {
   Entering = "entering",
   Ready = "ready",
   Failed = "failed",
+  /** Spec 007 FR-009: the story has stopped and the closing move runs; the dialog closes when it has ended. */
+  Leaving = "leaving",
 }

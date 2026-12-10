@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import narratedSample from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import {
   clickInOverview,
   coloursAt,
@@ -7,10 +8,12 @@ import {
   edgesOnScreen,
   everyColour,
   expectMiddleColour,
+  expectNothingChanges,
   galleryOf,
   HARBOUR_GALLERY_URL,
   hungOf,
   LOADING_GALLERY,
+  middleOf,
   moveBy,
   nearestColour,
   NEXT_ARTWORK,
@@ -18,6 +21,7 @@ import {
   PREVIOUS_ARTWORK,
   recordBusy,
   type Rgb,
+  sampleArtworkOf,
   type ScreenPoint,
   type ScreenRect,
   screenRectOf,
@@ -33,6 +37,7 @@ import {
   animationDurationsOf,
   animationsMade,
   ARTWORK_SOURCE,
+  artworkOf,
   type Box,
   CAPTION_1,
   collectRequests,
@@ -41,23 +46,34 @@ import {
   dialogOf,
   drawCalls,
   expectFocusKeptInDialog,
+  expectNoFramesFor,
   expectOnlyOwnGets,
+  expectPressed,
   finishAnimations,
   FIRST_PHOTO,
+  frameCalls,
   goToPage,
   GRID_VIEW,
   heldAnimationsOf,
   holdAnimations,
   holdBack,
+  isNarrationRequest,
   NARRATED_PAGE,
+  NARRATION_PATH,
+  NARRATION_START_MS,
   openPage,
   pauseAt,
+  playbackRecordOf,
   playerStatusOf,
+  playFrom,
   progressOf,
   readSound,
+  recordPlayback,
   reducedMotionOf,
+  sample,
   SAMPLE_STORY_SIZE_IMAGES,
   seekAnimations,
+  serveSnapshot,
   shownPicturesOf,
   sliderOf,
   START,
@@ -68,16 +84,31 @@ import {
 
 // Spec 007 FR-001, FR-002, FR-004, FR-005, FR-006, FR-018 (a story), FR-031; SC-001, SC-002; AC-11. Start Story in the
 // room, the dimmed and paused room behind the player, and the opening move: the story-size picture goes from the
-// artwork's frame to the story's first place, and the story starts after it. A story still closes at once (T010 adds
-// the closing move). The move's animations are held at their start by `holdAnimations`, so a test looks at them at
-// any time without waiting on real time.
+// artwork's frame to the story's first place, and the story starts after it. FR-007, FR-009 to FR-011 (T010): the
+// closing move back onto the frame, the room as before after it, and one story at a time. The moves' animations are
+// held at their start by `holdAnimations`, so a test looks at them at any time without waiting on real time.
 
-const [FIRST_ARTWORK, CHAIR] = VISIT_ORDER;
+const [FIRST_ARTWORK, CHAIR, PEARS] = VISIT_ORDER;
 /** The story-size image of the chair, the one artwork of the samples with a story. */
 const CHAIR_IMAGE_URL = `**${ARTWORK_SOURCE}`;
 const START_STORY = START.name;
 /** Spec 007 FR-004: the opening move lasts 600 ms. */
 const OPENING_MOVE_MS = 600;
+/** Spec 007 FR-009: the closing move lasts 600 ms too. */
+const CLOSING_MOVE_MS = 600;
+// The page requests fewer frames than this while a closing move is held for `NOTHING_HAPPENS_MS`: the room's own
+// redraw takes a few (2 to 4 in the trial), a story that still played one per screen refresh (about 30).
+const FRAMES_WHILE_HELD_BELOW = 10;
+// The sample story's length and last caption; a time in its second scene, where the picture is zoomed in on the chair
+// and the archival image is shown beside it (wholly, after its fade of 1 500 ms from 15 000 ms on).
+const STORY_LENGTH_MS = 65_000;
+const LAST_CAPTION = "The whole room, and the empty chair.";
+const SECOND_SCENE_MS = 20_000;
+// How long before the story's end it is paused, to play from there to its end.
+const END_LEAD_MS = 500;
+// A story started from time 0 is less than this far in when its first caption is read: the time from its start to the
+// reading, with room for a slow machine (the bound of the "started again" checks of story-player.spec.ts).
+const STARTED_NEAR_ZERO_MS = 1500;
 // How far the picture's edge may be from the artwork's drawn edge at the start of the move (FR-004, SC-001); the
 // drawn edges are whole pixels.
 const FRAME_TOLERANCE_PX = 2;
@@ -118,7 +149,6 @@ const TALL_WINDOW = { width: 1100, height: 900 };
  */
 const FIRST_PLACE_WIDE: Box = { x: 121.6, y: 36, width: 1036.8, height: 648 };
 const FIRST_PLACE_TALL: Box = { x: 55, y: 140.625, width: 990, height: 618.75 };
-
 test.use({ viewport: WIDE_WINDOW });
 
 test.beforeEach(async ({ page }) => {
@@ -143,6 +173,16 @@ async function openRoom(page: Page, path?: string): Promise<void> {
 async function faceChair(page: Page): Promise<ScreenRect> {
   await clickInOverview(page, hungOf(CHAIR).center);
   await expect(statusOf(page)).toContainText(`Viewing ${TITLE},`);
+  const drawn = await chairDrawnAtRest(page);
+  await expect(galleryOf(page)).not.toHaveAttribute("aria-busy", "true");
+  return drawn;
+}
+
+/**
+ * Waits until the room draws the chair where the pose that faces it puts it for the window of now, and gives the
+ * chair's edges as drawn on screen.
+ */
+async function chairDrawnAtRest(page: Page): Promise<ScreenRect> {
   let drawn: ScreenRect = { left: Number.NaN, top: Number.NaN, right: Number.NaN, bottom: Number.NaN };
   await expect(async () => {
     const view = await viewOf(page, CHAIR);
@@ -152,7 +192,6 @@ async function faceChair(page: Page): Promise<ScreenRect> {
       expect(Math.abs(drawn[side] - projected[side])).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
     }
   }).toPass({ timeout: 5000 });
-  await expect(galleryOf(page)).not.toHaveAttribute("aria-busy", "true");
   return drawn;
 }
 
@@ -188,10 +227,10 @@ function windowMiddleOf(page: Page): ScreenPoint {
 
 /**
  * The box of the player's picture: checks that the story-size picture of the chair is the one picture of the story
- * shown, wholly opaque and seen at the middle of the window, and gives its box.
+ * shown, wholly opaque and seen at `point` (the middle of the window unless given), and gives its box.
  */
-async function pictureBoxOf(page: Page): Promise<Box> {
-  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], windowMiddleOf(page));
+async function pictureBoxOf(page: Page, point: ScreenPoint = windowMiddleOf(page)): Promise<Box> {
+  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], point);
   expect(pictures.map(({ source, opacity, isAtPoint }) => ({ source, opacity, isAtPoint }))).toEqual([
     { source: ARTWORK_SOURCE, opacity: 1, isAtPoint: true },
   ]);
@@ -224,10 +263,13 @@ function sharesOfWay(start: Box, end: Box, box: Box): number[] {
   );
 }
 
-/** Checks that the page has no animation now and has made none since `holdAnimations`. */
-async function expectNoAnimation(page: Page): Promise<void> {
+/**
+ * Checks that the page has no animation now and has made none since `holdAnimations`, or none beyond the `madeBefore`
+ * it had made then.
+ */
+async function expectNoAnimation(page: Page, madeBefore = 0): Promise<void> {
   expect(await animationDurationsOf(page)).toEqual([]);
-  expect(await animationsMade(page)).toBe(0);
+  expect(await animationsMade(page)).toBe(madeBefore);
 }
 
 /** Uses an unavailable Start Story with a click and with Enter, and checks that it is announced so and opens nothing. */
@@ -240,6 +282,115 @@ async function expectStartsNothing(page: Page): Promise<void> {
   await page.waitForTimeout(NOTHING_HAPPENS_MS);
   await expect(dialogOf(page)).toHaveCount(0);
 }
+
+/** What the room shows at rest facing the chair, to compare with once a story has closed (FR-010). */
+type RoomAtRest = { status: string; wallPoint: ScreenPoint; wall: Rgb };
+
+/** Reads the room at rest facing the chair: its status text, a point of the wall beside the chair and its colour. */
+async function roomAtRest(page: Page): Promise<RoomAtRest> {
+  const wallPoint = await wallBesideChair(page);
+  const wall = await wallColourAt(page, wallPoint);
+  return { status: (await statusOf(page).textContent()) ?? "", wallPoint, wall };
+}
+
+/**
+ * Checks that the room is back as it was before the story (FR-010): no dialog, the same status text, the focus on
+ * Start Story, and the wall beside the chair at its own colour again.
+ */
+async function expectRoomBack(page: Page, { status, wallPoint, wall }: RoomAtRest): Promise<void> {
+  await expect(dialogOf(page)).toHaveCount(0);
+  await expect(statusOf(page)).toHaveText(status);
+  await expect(startOf(page)).toBeFocused();
+  await expect.poll(async () => coloursAt(page, [wallPoint])).toEqual([wall]);
+}
+
+/** Starts the chair's story with Start Story, lets the held opening move end and waits for the first caption. */
+async function startPastOpeningMove(page: Page): Promise<void> {
+  const madeBefore = await animationsMade(page);
+  await startOf(page).click();
+  await heldAnimationsOf(page, madeBefore);
+  await finishAnimations(page);
+  await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+}
+
+/**
+ * Closes the playing story with `close` and waits for the closing move's animations, held at their start; gives the
+ * duration of each animation the page has then.
+ */
+async function closeIntoMove(page: Page, close: (page: Page) => Promise<void>): Promise<number[]> {
+  const madeBefore = await animationsMade(page);
+  await close(page);
+  return heldAnimationsOf(page, madeBefore);
+}
+
+const closeWithButton = (page: Page): Promise<void> => toolOf(page, "Close").click();
+
+/** Pauses the story just before its end, then plays it to its end (FR-008). */
+async function playToTheEnd(page: Page): Promise<void> {
+  await pauseAt(page, STORY_LENGTH_MS - END_LEAD_MS);
+  await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
+  await toolOf(page, "Play").click();
+}
+
+/**
+ * Checks that the story has stopped and its parts have gone while the player is still there (FR-009): no caption, no
+ * control and no sound element.
+ */
+async function expectStoryGone(page: Page): Promise<void> {
+  await expect(dialogOf(page)).toBeVisible();
+  for (const caption of [CAPTION_1, LAST_CAPTION]) await expect(dialogOf(page).getByText(caption)).toHaveCount(0);
+  await expect(dialogOf(page).getByRole("button")).toHaveCount(0);
+  await expect(dialogOf(page).getByRole("slider")).toHaveCount(0);
+  await expect(page.locator("audio")).toHaveCount(0);
+}
+
+/**
+ * Checks that the held move takes the picture from `start` to `end` slowly at the start and at the end (FR-004,
+ * FR-009): at a tenth of its time each edge has gone less than a tenth of the way, at the middle strictly between, at
+ * nine tenths more than nine tenths of the way. A move that jumps or runs at an even pace fails.
+ */
+async function expectEasedMove(page: Page, start: Box, end: Box): Promise<void> {
+  await seekAnimations(page, EARLY_SHARE);
+  const early = sharesOfWay(start, end, await pictureBoxOf(page));
+  await seekAnimations(page, MIDDLE_SHARE);
+  const middle = sharesOfWay(start, end, await pictureBoxOf(page));
+  await seekAnimations(page, LATE_SHARE);
+  const late = sharesOfWay(start, end, await pictureBoxOf(page));
+
+  for (const share of early) expect(share).toBeLessThan(EARLY_SHARE);
+  for (const share of middle) {
+    expect(share).toBeGreaterThan(0);
+    expect(share).toBeLessThan(1);
+  }
+  for (const share of late) expect(share).toBeGreaterThan(LATE_SHARE);
+}
+
+/**
+ * Checks that the wall at `point` shows again (FR-009, the room back from dark): each channel at least the share of
+ * its colour at rest `wall` that the dimmed room keeps, so neither black nor hidden.
+ */
+async function expectWallShown(page: Page, point: ScreenPoint, wall: Rgb): Promise<void> {
+  const [colour] = await coloursAt(page, [point]);
+  for (const channel of ["red", "green", "blue"] as const) {
+    expect(colour?.[channel]).toBeGreaterThanOrEqual(DIMMED_AT_LEAST * wall[channel]);
+  }
+}
+
+/** The middle of a rectangle on screen. */
+const centreOf = ({ left, top, right, bottom }: ScreenRect): ScreenPoint => ({
+  x: (left + right) / 2,
+  y: (top + bottom) / 2,
+});
+
+/** The largest distance between an edge of `one` and the same edge of `other`. */
+const largestEdgeGap = (one: ScreenRect, other: ScreenRect): number =>
+  Math.max(...(["left", "top", "right", "bottom"] as const).map((side) => Math.abs(one[side] - other[side])));
+
+/** An address as the browser asks for it: its path and its query. */
+const addressOf = (url: string): string => {
+  const { pathname, search } = new URL(url);
+  return `${pathname}${search}`;
+};
 
 test.describe("Start Story in the room", () => {
   test("should offer Start Story after the room's other buttons once the room is shown, and not while it loads", async ({
@@ -536,5 +687,380 @@ test.describe("The opening move and Reduced Motion", () => {
     await finishAnimations(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
+  });
+});
+
+// The three ways a story closes (FR-008), each from the room.
+const CLOSINGS = [
+  { way: "Close", close: closeWithButton },
+  { way: "Escape", close: (page: Page) => page.keyboard.press("Escape") },
+  { way: "the story's end", close: playToTheEnd },
+] as const;
+
+test.describe("The closing move", () => {
+  for (const { way, close } of CLOSINGS) {
+    test(`should stop the story, move the picture onto the artwork's frame over 600 ms, eased, while the room comes back from dark, and show the room as before, with only GET requests to the own site, after ${way}`, async ({
+      page,
+      baseURL,
+    }) => {
+      await holdAnimations(page);
+      const requests = collectRequests(page);
+      await openRoom(page, NARRATED_PAGE);
+      const frame = await faceChair(page);
+      const room = await roomAtRest(page);
+      await startPastOpeningMove(page);
+      const drawnWhileOpen = await drawCalls(page);
+
+      const durations = await closeIntoMove(page, close);
+
+      expect(durations.every((duration) => duration === CLOSING_MOVE_MS)).toBe(true);
+      await expectStoryGone(page);
+      const frames = await frameCalls(page);
+      await page.waitForTimeout(NOTHING_HAPPENS_MS);
+      expect((await frameCalls(page)) - frames).toBeLessThan(FRAMES_WHILE_HELD_BELOW);
+      // The room draws again while the picture moves (FR-009).
+      expect(await drawCalls(page)).toBeGreaterThan(drawnWhileOpen);
+      // The room comes back from dark while the picture moves (FR-009): the move starts on the player's black, which
+      // the story's first place leaves free only outside the room's canvas, and ends with the wall beside the frame shown.
+      await seekAnimations(page, 0);
+      const start = await pictureBoxOf(page);
+      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([BLACK]);
+      await seekAnimations(page, 1);
+      const end = await pictureBoxOf(page);
+      expectEdgesNear(end, frame, FRAME_TOLERANCE_PX);
+      await expectWallShown(page, room.wallPoint, room.wall);
+      await expectEasedMove(page, start, end);
+
+      await finishAnimations(page);
+
+      await expectRoomBack(page, room);
+      await expectNoFramesFor(page, NOTHING_HAPPENS_MS);
+      await page.waitForLoadState("networkidle");
+      expectOnlyOwnGets(requests, baseURL, []);
+    });
+  }
+
+  test("should start the closing move from the box the zoomed-in picture has, with the archival image gone", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await openRoom(page);
+    await faceChair(page);
+    await startPastOpeningMove(page);
+    await pauseAt(page, SECOND_SCENE_MS);
+    const archival = await shownPicturesOf(page, [FIRST_PHOTO], windowMiddleOf(page));
+    const zoomed = await artworkOf(page).boundingBox();
+    if (zoomed === null) throw new Error("The picture has no box");
+    // Zoomed in: larger than the whole artwork at the story's first place, and beside the archival image.
+    expect(zoomed.width).toBeGreaterThan(FIRST_PLACE_WIDE.width);
+    expect(archival.map(({ opacity }) => opacity)).toEqual([1]);
+
+    await closeIntoMove(page, closeWithButton);
+    await seekAnimations(page, 0);
+
+    expectEdgesNear(await pictureBoxOf(page), edgesOf(zoomed), PLACE_TOLERANCE_PX);
+    await finishAnimations(page);
+    await expect(dialogOf(page)).toHaveCount(0);
+  });
+
+  test("should end the closing move on the artwork's frame for the window it was resized to during the story", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await openRoom(page);
+    const wideFrame = await faceChair(page);
+    await startPastOpeningMove(page);
+    await page.setViewportSize(TALL_WINDOW);
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+
+    await closeIntoMove(page, closeWithButton);
+    await seekAnimations(page, 1);
+    const end = await pictureBoxOf(page);
+    await finishAnimations(page);
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    const tallFrame = await chairDrawnAtRest(page);
+    expect(largestEdgeGap(tallFrame, wideFrame)).toBeGreaterThan(FRAME_TOLERANCE_PX);
+    expectEdgesNear(end, tallFrame, FRAME_TOLERANCE_PX);
+  });
+
+  test("should end a closing move held at its middle on the frame of the window it began in, and then draw the artwork for the window resized to", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await openRoom(page);
+    const frame = await faceChair(page);
+    await startPastOpeningMove(page);
+    await closeIntoMove(page, closeWithButton);
+    await seekAnimations(page, MIDDLE_SHARE);
+
+    await page.setViewportSize(TALL_WINDOW);
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+    await seekAnimations(page, 1);
+
+    expectEdgesNear(await pictureBoxOf(page, centreOf(frame)), frame, FRAME_TOLERANCE_PX);
+    await finishAnimations(page);
+    await expect(dialogOf(page)).toHaveCount(0);
+    // `chairDrawnAtRest` checks the drawn chair against the calculation for the window now.
+    expect(largestEdgeGap(await chairDrawnAtRest(page), frame)).toBeGreaterThan(FRAME_TOLERANCE_PX);
+  });
+
+  test("should keep a closing move held at its middle, with the same animations, through three Escapes and a click where Close was, then show the room", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await openRoom(page);
+    await faceChair(page);
+    const room = await roomAtRest(page);
+    await startPastOpeningMove(page);
+    const closeBox = await toolOf(page, "Close").boundingBox();
+    if (closeBox === null) throw new Error("Close has no box");
+    const durations = await closeIntoMove(page, closeWithButton);
+    const madeByMove = await animationsMade(page);
+    await seekAnimations(page, MIDDLE_SHARE);
+    const middle = await pictureBoxOf(page);
+
+    for (const key of ["Escape", "Escape", "Escape"]) await page.keyboard.press(key);
+    const { x, y } = middleOf(closeBox);
+    await page.mouse.click(x, y);
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+
+    await expect(dialogOf(page)).toBeVisible();
+    expect(await animationsMade(page)).toBe(madeByMove);
+    expect(await animationDurationsOf(page)).toEqual(durations);
+    expect(await pictureBoxOf(page)).toEqual(middle);
+    await finishAnimations(page);
+    await expectRoomBack(page, room);
+  });
+
+  test("should keep Tab in the player and leave the room unchanged by a click on Previous artwork during the closing move", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await openRoom(page);
+    await faceChair(page);
+    await recordBusy(page);
+    const previous = await controlOf(page, PREVIOUS_ARTWORK).boundingBox();
+    if (previous === null) throw new Error("Previous artwork has no box");
+    await startPastOpeningMove(page);
+    const drawnWhileOpen = await drawCalls(page);
+    await closeIntoMove(page, closeWithButton);
+    // The room draws again during the move; the picture `expectNothingChanges` compares is the one drawn then.
+    await expect.poll(() => drawCalls(page)).toBeGreaterThan(drawnWhileOpen);
+
+    await expectFocusKeptInDialog(page);
+    const { x, y } = middleOf(previous);
+    await expectNothingChanges(page, () => page.mouse.click(x, y));
+    await expect(dialogOf(page)).toBeVisible();
+  });
+
+  test("should let a closing move held at its middle end on the frame and show the room when the system's setting is switched on", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openRoom(page);
+    const frame = await faceChair(page);
+    const room = await roomAtRest(page);
+    await startPastOpeningMove(page);
+    const durations = await closeIntoMove(page, closeWithButton);
+    const madeByMove = await animationsMade(page);
+    await seekAnimations(page, MIDDLE_SHARE);
+
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expect.poll(() => page.evaluate(() => matchMedia("(prefers-reduced-motion: reduce)").matches)).toBe(true);
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+
+    await expect(dialogOf(page)).toBeVisible();
+    expect(await animationDurationsOf(page)).toEqual(durations);
+    expect(await animationsMade(page)).toBe(madeByMove);
+    await seekAnimations(page, 1);
+    expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
+    await finishAnimations(page);
+    await expectRoomBack(page, room);
+  });
+});
+
+test.describe("Closing without a move", () => {
+  test("should show the room again at once, without any animation, and request no frame at rest, when closed while the story-size image is held back", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await holdBack(page, CHAIR_IMAGE_URL);
+    await openRoom(page);
+    await faceChair(page);
+    const room = await roomAtRest(page);
+    await startOf(page).click();
+    await expect(playerStatusOf(page)).toHaveText("Loading story…");
+
+    await closeWithButton(page);
+
+    await expectRoomBack(page, room);
+    await expectNoFramesFor(page, NOTHING_HAPPENS_MS);
+    await expectNoAnimation(page);
+  });
+
+  test("should show This story cannot be played over the dimmed room when the story-size image fails, and the room again at once without any animation, and no frame at rest, after Close", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await page.route(CHAIR_IMAGE_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await openRoom(page);
+    await faceChair(page);
+    const room = await roomAtRest(page);
+    await startOf(page).click();
+    await expect(dialogOf(page).getByRole("alert")).toHaveText("This story cannot be played");
+    await expectDimmedWall(page, room.wallPoint, room.wall);
+
+    await closeWithButton(page);
+
+    await expectRoomBack(page, room);
+    await expectNoFramesFor(page, NOTHING_HAPPENS_MS);
+    await expectNoAnimation(page);
+  });
+});
+
+test.describe("Closing with the player's own Reduced Motion", () => {
+  test("should show the room again at once, without any animation and with no frame at rest, when Reduced motion was switched on in the player, and leave the page's control off", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openRoom(page);
+    await faceChair(page);
+    const room = await roomAtRest(page);
+    await startPastOpeningMove(page);
+    await switchPressed(reducedMotionOf(dialogOf(page)), true);
+    const madeBefore = await animationsMade(page);
+
+    await closeWithButton(page);
+
+    await expectRoomBack(page, room);
+    await expectNoFramesFor(page, NOTHING_HAPPENS_MS);
+    await expectNoAnimation(page, madeBefore);
+    await expectPressed(reducedMotionOf(galleryOf(page)), false);
+  });
+
+  test("should run the closing move onto the frame when the page's Reduced motion is on and the player's was switched off, and leave the page's control on", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await openRoom(page);
+    await switchPressed(reducedMotionOf(galleryOf(page)), true);
+    const frame = await faceChair(page);
+    await startOf(page).click();
+    await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+    await expectNoAnimation(page);
+    await switchPressed(reducedMotionOf(dialogOf(page)), false);
+
+    const durations = await closeIntoMove(page, closeWithButton);
+
+    expect(durations.every((duration) => duration === CLOSING_MOVE_MS)).toBe(true);
+    await seekAnimations(page, 1);
+    expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
+    await finishAnimations(page);
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expectPressed(reducedMotionOf(galleryOf(page)), true);
+  });
+});
+
+test.describe("Closed during the opening move", () => {
+  test("should move the picture back to the frame from where the opening move was held, with the progress never past 0 and the narration never played", async ({
+    page,
+  }) => {
+    await holdAnimations(page);
+    await recordPlayback(page);
+    await openRoom(page, NARRATED_PAGE);
+    const frame = await faceChair(page);
+    await startOf(page).click();
+    await heldAnimationsOf(page);
+    await seekAnimations(page, MIDDLE_SHARE);
+    const middle = await pictureBoxOf(page);
+
+    await closeIntoMove(page, closeWithButton);
+    await seekAnimations(page, 0);
+
+    expectEdgesNear(await pictureBoxOf(page), edgesOf(middle), PLACE_TOLERANCE_PX);
+    await seekAnimations(page, 1);
+    expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
+    await finishAnimations(page);
+    await expect(dialogOf(page)).toHaveCount(0);
+    expect(await playbackRecordOf(page)).toEqual({ highestProgressMs: 0, narrationPlays: 0 });
+
+    // The record sees a story that does play: the same story started again, its narration reached.
+    await startPastOpeningMove(page);
+    await playFrom(page, NARRATION_START_MS + 1000);
+    const played = await playbackRecordOf(page);
+    expect(played.highestProgressMs).toBeGreaterThan(0);
+    expect(played.narrationPlays).toBeGreaterThan(0);
+  });
+});
+
+/** The second story's narration: the narrated sample's sound file at an address of its own. */
+const SECOND_NARRATION = `${NARRATION_PATH}?as=second`;
+/** The second story's first caption. */
+const SECOND_CAPTION_1 = "Three pears, part 1.";
+
+/**
+ * Serves the sample with two stories: the chair's narrated story of the narrated sample, and for the pears the same
+ * story with captions and a narration address of its own ("Three pears, part 1." and so on).
+ */
+async function serveTwoStories(page: Page): Promise<void> {
+  const [narratedChair] = narratedSample.artworks;
+  if (narratedChair === undefined) throw new Error("The narrated sample has no artwork");
+  const chairStory = narratedChair.story;
+  const pearsStory = {
+    ...chairStory,
+    narration: { ...chairStory.narration, assetId: "second-narration" },
+    scenes: chairStory.scenes.map((scene, index) => ({ ...scene, caption: `Three pears, part ${index + 1}.` })),
+  };
+  const stories: Record<string, unknown> = { [CHAIR]: chairStory, [PEARS]: pearsStory };
+  await serveSnapshot(page, {
+    ...sample,
+    artworks: sample.artworks.map((artwork) => ({ ...artwork, story: stories[artwork.id] })),
+    assets: { ...narratedSample.assets, "second-narration": { url: SECOND_NARRATION } },
+  });
+}
+
+test.describe("One story at a time", () => {
+  test("should play only the second artwork's story, from 0 with its own picture, caption and narration and only GET requests to the own site, after the first was watched and closed", async ({
+    page,
+    baseURL,
+  }) => {
+    await serveTwoStories(page);
+    const requests = collectRequests(page);
+    await openRoom(page);
+    await recordBusy(page);
+    await faceChair(page);
+    await startOf(page).click();
+    await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+    await playFrom(page, NARRATION_START_MS + 1000);
+    await closeWithButton(page);
+    await expect(dialogOf(page)).toHaveCount(0);
+    const requestsOfFirst = requests.length;
+
+    await moveBy(page, () => controlOf(page, NEXT_ARTWORK).click());
+    await expect(statusOf(page)).toHaveText(viewingInSample(PEARS));
+    await startOf(page).click();
+
+    await expect(dialogOf(page).getByText(SECOND_CAPTION_1)).toBeVisible();
+    expect(await progressOf(page)).toBeLessThan(STARTED_NEAR_ZERO_MS);
+    await expect(dialogOf(page).getByText(CAPTION_1)).toHaveCount(0);
+    await expect(dialogOf(page).getByRole("img", { name: sampleArtworkOf(PEARS).title, exact: true })).toBeVisible();
+    await expect(artworkOf(page)).toHaveCount(0);
+    await playFrom(page, NARRATION_START_MS + 1000);
+    await expect(page.locator("audio")).toHaveCount(1);
+    expect(addressOf(await page.locator("audio").evaluate((audio) => (audio as HTMLMediaElement).src))).toBe(
+      SECOND_NARRATION,
+    );
+    const narrationsAsked = requests
+      .slice(requestsOfFirst)
+      .filter((request) => isNarrationRequest(request.url()))
+      .map((request) => addressOf(request.url()));
+    expect(narrationsAsked).toContain(SECOND_NARRATION);
+    expect(narrationsAsked).not.toContain(NARRATION_PATH);
+    await page.waitForLoadState("networkidle");
+    expectOnlyOwnGets(requests, baseURL, []);
   });
 });
