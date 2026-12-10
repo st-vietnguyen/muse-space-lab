@@ -8,16 +8,38 @@
   "build": { "dockerfile": "Dockerfile" },
   "features": {
     "ghcr.io/devcontainers/features/node:1": { "version": "none", "nodeGypDependencies": false },
-    "ghcr.io/devcontainers/features/github-cli:1": {}
+    "ghcr.io/devcontainers/features/github-cli:1": {},
+    // Docker for the local Supabase (Supabase CLI, HLD §9.6). Docker-in-Docker: its containers run in its own Docker, not
+    // the host's; privileged mode still lets them reach Docker Desktop's VM (README "Sandbox"). moby false installs
+    // Docker CE: version 2 of the feature refuses Moby on this image's Ubuntu 26.04.
+    "ghcr.io/devcontainers/features/docker-in-docker:2": { "moby": false }
   },
+  // The sign-ins made in the container (gh, the global git config, Claude Code) live in a Docker volume of their own,
+  // not a host folder, so a rebuild keeps them. The Dockerfile creates the folders, so the volume belongs to vscode.
+  "mounts": ["source=musespace-sign-ins-${devcontainerId},target=/home/vscode/.sign-ins,type=volume"],
   "containerEnv": {
     "COREPACK_ENABLE_DOWNLOAD_PROMPT": "0",
     // The repo is on another filesystem than the home folder, so pnpm would put its store inside the repo.
-    "npm_config_store_dir": "/home/vscode/.local/share/pnpm/store"
+    "npm_config_store_dir": "/home/vscode/.local/share/pnpm/store",
+    "GH_CONFIG_DIR": "/home/vscode/.sign-ins/gh",
+    // The next two end in paths the agent guard already protects (.config/git/config, .claude/settings.json): git's
+    // config could set core.hooksPath, Claude Code's user settings could register hooks or turn the guard off.
+    "GIT_CONFIG_GLOBAL": "/home/vscode/.sign-ins/.config/git/config",
+    "CLAUDE_CONFIG_DIR": "/home/vscode/.sign-ins/.claude",
+    // The Supabase CLI sends usage data to Supabase and looks for a newer version unless these are set (README "Local
+    // Supabase").
+    "DO_NOT_TRACK": "1",
+    "SUPABASE_NO_UPDATE_NOTIFIER": "1"
   },
+  // The local Supabase (ports 54320-54329) has fixed keys and a Studio without sign-in: VS Code does not forward it to
+  // the host by itself (README "Local Supabase").
+  "portsAttributes": { "54320-54329": { "onAutoForward": "ignore" } },
   // --no-use: nvm fails to load while the version in .nvmrc is not installed yet. The last check fails the setup when the
   // git hooks were not installed ("prepare" in package.json skips them silently when git refuses the repo).
   "postCreateCommand": "bash -c '. \"$NVM_DIR/nvm.sh\" --no-use && nvm install && corepack enable && pnpm install --frozen-lockfile && grep -q lefthook \"$(git rev-parse --git-path hooks/pre-commit)\"'",
+  // On attach, not on start: VS Code forwards its agents and credential helper when it attaches (README "Sandbox"
+  // step 3).
+  "postAttachCommand": "bash .devcontainer/check-sandbox.sh",
   "customizations": {
     "vscode": {
       "extensions": ["anthropic.claude-code"],

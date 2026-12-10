@@ -20,7 +20,7 @@ pnpm install            # also installs the git hooks (lefthook.yml)
 
 ## Sandbox (dev container)
 
-AI agents work in the dev container (`.devcontainer/`). It has the same Node.js and pnpm as CI, because it reads them from `.nvmrc` and `package.json` (`packageManager`). It also has gitleaks for the git hooks, and no host folder, `.env` file or credential.
+AI agents work in the dev container (`.devcontainer/`). It has the same Node.js and pnpm as CI, because it reads them from `.nvmrc` and `package.json` (`packageManager`). It also has gitleaks for the git hooks, a Docker of its own for the local Supabase (Docker-in-Docker), and no host folder, `.env` file or credential. Because that Docker needs a privileged container, the last two hold only as far as step 1 and the paragraph after the steps say. The sign-ins made in the container live in a Docker volume of their own, so a rebuild keeps them.
 
 1. **Turn off forwarding (once per machine).** Install Docker and the VS Code extension Dev Containers. In the VS Code user settings on the host, turn off what the extension forwards into containers by default (`.gitconfig`, the git credential helper, Docker credentials):
 
@@ -32,27 +32,33 @@ AI agents work in the dev container (`.devcontainer/`). It has the same Node.js 
 
    The extension also forwards the host's SSH agent, with every key in it: GitHub keys and server keys alike. A host in `~/.ssh/config` with `AddKeysToAgent yes` loads its key back into the agent on every connection from the host. So keep the agent empty for every host: drop `AddKeysToAgent yes`, or set `IdentityAgent none` under `Host *` (the key files and the Keychain passphrase still work). Then run `ssh-add -D` once.
 
+   The extension also forwards the host's gpg agent when gpg is installed on the host, and it has no setting to turn this off (checked in version 0.488.0). A secret key in the host's gpg home can then sign in the container. The check of step 3 fails with "the gpg agent holds a key" while this is so: move the key to a gpg home of its own (`GNUPGHOME`) that VS Code does not use, or export a backup and remove it from the host.
+
    VS Code's own GitHub sign-in could also answer git in the container. `.devcontainer/devcontainer.json` turns this off for the container (`git.terminalAuthentication` and `github.gitAuthentication` set to false).
-2. **Clone into a volume.** Run "Dev Containers: Clone Repository in Container Volume…" with `https://github.com/st-vietnguyen/muse-space-lab`. The repo then lives in a Docker volume, not in a host folder.
+
+   The container runs privileged, for its own Docker. Whoever is in it can therefore become root in the virtual machine Docker Desktop runs containers in: every container, image and volume of that Docker Desktop, and every host folder it shares. This narrows it, without closing it:
+   - In Docker Desktop, under Settings → Resources → File sharing, remove every shared host folder. The repo lives in a volume (step 2), so the container needs none.
+   - Keep no other container, image or volume that holds a secret in the same Docker Desktop (another project's dev container with its sign-ins, for one), or run this sandbox in a Docker VM of its own.
+   - Where Docker Desktop offers "Expose daemon on tcp://localhost:2375 without TLS" (Settings → General), leave it off: the container could reach the host's Docker through it, and the check of step 3 does not see that.
+2. **Clone into a volume.** Open [Clone in a dev container](https://vscode.dev/redirect?url=vscode://ms-vscode-remote.remote-containers/cloneInVolume?url=https://github.com/st-vietnguyen/muse-space-lab), or run "Dev Containers: Clone Repository in Container Volume…" with `https://github.com/st-vietnguyen/muse-space-lab`. The repo then lives in a Docker volume, not in a host folder.
    - The setup installs Node.js and runs `pnpm install`.
    - It fails when the git hooks could not be installed. If git reports "dubious ownership", run `git config --global --add safe.directory "$PWD"` and then `pnpm install`.
-3. **Check that nothing came in from the host.** In the container terminal, check each of these:
-   - `git config --show-origin --get-regexp 'credential|user'` shows no host file or helper.
-   - `ssh-add -l` lists no key. The agent repeats this check at the start of every session.
-   - `env | grep -i askpass` prints nothing.
-   - `ls ~/.docker/config.json` finds nothing.
-   - `gpg --list-secret-keys` is empty.
-   - `ls .git/hooks` lists `pre-commit` and `pre-push`.
-4. **Sign in to GitHub with a repo-scoped token.** Create a fine-grained personal access token for this repository only.
+3. **Read the sandbox check.** Every time VS Code attaches to the container, `.devcontainer/check-sandbox.sh` checks that nothing came in from the host: a git credential helper that is not gh's, a `~/.gitconfig` copied from the host, a key in the SSH agent or the gpg agent, an askpass variable, a Docker config file, a gpg secret key, git hooks that do not run, a Docker that is not the container's own. For the last it fails on `DOCKER_HOST`, `DOCKER_CONTEXT` and a Docker socket mounted in at `/var/run/docker.sock`, and checks that the Docker on that socket gives the container's host name. It asks only that socket: the host's socket mounted under another path passes, and so does one passed on to that socket in a container that shares the host's name; both take an edit to `.devcontainer/` (below the steps). The check shows what came in from the host; it cannot vouch for a container an agent has changed, because it runs the tools it finds first on the `PATH`.
+   - Each problem is a `FAIL` line, and VS Code reports that `postAttachCommand` failed. Most come from a setting of step 1. Fix it, reopen the container and read the check again, or run `bash .devcontainer/check-sandbox.sh` in the container terminal: VS Code's askpass variables exist only there. The container's Docker starts with the container and may not answer yet when VS Code attaches; then run the check again a few seconds later.
+   - A `TODO` line names a sign-in that is still missing (steps 4 and 5) and the command for it.
+   - The last line counts both. The agent checks `ssh-add -l` at the start of every session (CLAUDE.md §6).
+4. **Sign in to GitHub with a repo-scoped token (once).** Create a fine-grained personal access token for this repository only.
    - Read and write: Contents, Issues, Pull requests.
    - Read: Actions, Commit statuses.
    - Nothing else. Without Workflows, changes to `.github/workflows/` are pushed by the owner.
-   - Expiry: 90 days or less. Revoke the token when you delete the volume.
+   - Expiry: 90 days or less. Revoke the token when you delete the volumes (below).
 
-   gh stores the token as plain text in the container, which is why the agent may never print it (CLAUDE.md §6). In the container, run `gh auth login` (paste the token), `gh auth setup-git`, and `git config --global user.name` / `user.email`.
-5. **Sign in to Claude Code** in the container. Rebuilding the container loses these sign-ins.
+   gh stores the token as plain text in the sign-ins volume, which is why the agent may never print it (CLAUDE.md §6). In the container, run `gh auth login` (paste the token), `gh auth setup-git`, and `git config --global user.name` / `user.email`.
+5. **Sign in to Claude Code (once)** in the container.
 
-Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard blocks the usual ways, but it only matches command text. `initializeCommand` runs on the host at every start and `mounts` bring host files in. So before reopening or rebuilding the container after agent work, check what changed: `git status --short -- .devcontainer .devcontainer.json`, `git diff HEAD -- .devcontainer .devcontainer.json`, and `git log -p origin/main.. -- .devcontainer .devcontainer.json`.
+**Rebuild and clean up.** gh's sign-in, the global git config and Claude Code's sign-in and settings live in the Docker volume `musespace-sign-ins-<id>`, mounted at `~/.sign-ins` (`GH_CONFIG_DIR`, `GIT_CONFIG_GLOBAL` and `CLAUDE_CONFIG_DIR` in `.devcontainer/devcontainer.json`). "Dev Containers: Rebuild Container" keeps them, and the check of step 3 then shows no `TODO`. So the token lives as long as that volume, not only as long as the container. A rebuild is no reset either: what was written into that volume (git aliases and commands in the git config, gh aliases, Claude Code's user settings, `CLAUDE.md` and agents) stays, and the check of step 3 looks at only a few of these. The container's own Docker keeps its images and containers in the volume `dind-var-lib-docker-<id>`, which a rebuild keeps too; an agent can pull, build or re-tag the images there without root (see below the steps), and the local Supabase runs whatever those tags hold. After agent work, look at `git config --global --list`, `gh alias list`, `$CLAUDE_CONFIG_DIR/settings.json` and `docker image ls --digests` (an image built or re-tagged in the container shows no digest); to start clean, remove both volumes, `musespace-sign-ins-<id>` and `dind-var-lib-docker-<id>`, and sign in again. When you stop using the sandbox, sign out of Claude Code (`/logout`), remove the three volumes, the repo's, `musespace-sign-ins-<id>` and `dind-var-lib-docker-<id>`, and revoke the token on GitHub. Remove volumes on the host with the container stopped (`docker volume ls`, then `docker volume rm`): in the container, `docker` reaches only the container's own Docker.
+
+Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard blocks the usual ways, but it only matches command text. `initializeCommand` runs on the host at every start, `mounts` bring host files in, and `privileged` or a mounted Docker socket hand out more of the host. Docker-in-Docker (the owner's decision of 2026-12-08) already runs the container privileged, and the user `vscode` is in the group `docker`: an agent can start a privileged container of its own and become root in the container and in Docker Desktop's virtual machine (step 1). Root in the container can get around the pre-commit hook and gitleaks there, so the secret scan in CI is what still holds; root in the virtual machine can change the volumes and images the next rebuild uses, which the checks below do not show. So before reopening or rebuilding the container after agent work, check what changed: `git status --short -- .devcontainer .devcontainer.json`, `git diff HEAD -- .devcontainer .devcontainer.json`, and `git log -p origin/main.. -- .devcontainer .devcontainer.json`.
 
 ## Checks
 
@@ -76,3 +82,63 @@ The timing check (spec 005, FR-023 to FR-027, FR-031) measures whether the narra
 Git hooks run before code leaves your machine: `pre-commit` scans staged files for secrets (gitleaks), formats, lints and checks boundaries; `pre-push` runs the type check. Do not skip them (`--no-verify`): a secret that reaches GitHub must be treated as leaked and rotated. Partial staging (`git add -p`) is safe: Lefthook hides unstaged changes while Prettier fixes and re-stages files (checked with Lefthook 2.2.2).
 
 AI agents (Claude Code) also run the hooks in `.claude/settings.json`: destructive commands, skipping git hooks, editing the hook files, git config files and the dev container config (listed in `.claude/hooks/rules.mjs`; the scripts in `.claude/hooks/` are reviewed in PRs like other code), merging PRs by a command of the agent's own, pushing to `main`, adding the `ready` label and reading `.env` files are blocked, and every file the agent writes is formatted and linted. The guard fails closed: if it errors, the call is blocked. It matches command text, so it is a safety net, not a security boundary; the `package.json` scripts (e.g. `prepare`) are not protected because agents edit that file routinely. Git hooks and CI remain the gates. The lead agent of the feature lane merges a clean PR labelled `feature` or `bug` only by running the merge gate, `.claude/skills/review-round/merge-gate.mjs` (CLAUDE.md §2.1 step 6); every other PR, and everything labelled `needs-owner`, is merged by the owner. The gate, like the guard, catches mistakes; it is not a security boundary.
+
+## Local Supabase
+
+The database, Auth and Storage run locally with the Supabase CLI (a dev dependency in `package.json`), in the dev container's own Docker (HLD §9.6). Local and CI share `supabase/config.toml`: the CI job `integration` (`.github/workflows/ci.yml`) starts the local Supabase from it the same way and then runs the root's script `test:integration`.
+
+```sh
+pnpm exec supabase start              # the first start pulls about 5 GB of images (about 10 minutes); later ones take seconds
+pnpm exec supabase status -o env      # the local URLs and keys, for a script or a test
+pnpm exec supabase stop               # keeps the data; --no-backup deletes it
+```
+
+The local keys are public demo values, the same on every machine. Tests and scripts read them from `supabase status -o env` when they run, never from a `.env` file. `supabase/config.toml` turns off what the MVP does not use (Realtime, Edge Functions, the log analytics) and the CLI's own migrations and seed: migrations come from Drizzle Kit (HLD §9.1), demo data from `pnpm seed` (HLD §9.6). The images and the data stay in the container's Docker storage volume (see "Rebuild and clean up" above).
+
+The local services have fixed keys, the same for everyone, and Studio has no sign-in, so whoever reaches their ports has the local database and Storage. VS Code therefore does not forward ports 54320–54329 to the host by itself (`portsAttributes` in `.devcontainer/devcontainer.json`); to open Studio in the host's browser, forward port 54323 by hand in the Ports view, and remove it when you are done.
+
+The Supabase CLI sends usage data to Supabase unless `DO_NOT_TRACK` is `1`, and looks for a newer version of itself unless `SUPABASE_NO_UPDATE_NOTIFIER` is set; the dev container (`containerEnv`) and the CI job `integration` set both. On another machine, set them yourself, or run `pnpm exec supabase telemetry disable` once.
+
+## API and database
+
+The API (`apps/api`) keeps its database schema in Drizzle change files (`apps/api/drizzle/`). From a fresh checkout, with Docker running:
+
+```sh
+pnpm exec supabase start              # the local Supabase, see above
+pnpm db:migrate                       # applies the change files to the local database
+pnpm api:dev                          # starts the API and restarts it when a file changes
+curl http://127.0.0.1:3001/health     # answers 200 when the database answers, 503 when it does not
+```
+
+`db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file (Drizzle Kit still reads an `apps/api/.env` file if one exists: the address from `supabase status` wins over a `DATABASE_URL` in it, but its other variables are added to the process). The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`).
+
+**A change file.** Edit the table definitions in `apps/api/src/database/schema.ts`, then `pnpm db:generate` writes the SQL. For SQL that Drizzle cannot express, `pnpm db:generate --custom --name <short-name>` writes an empty file for you to fill in. Then run `pnpm format`, so the generated files pass `pnpm lint`. A change file that was applied is never edited: make a new one.
+
+**Every new table turns row-level security on** (`.enableRLS()` in its Drizzle definition, with no policy). The browser never reaches the database directly (HLD §9.1); the first change file revokes the privileges of `anon` and `authenticated`, and row-level security is the second lock. The lockdown tests fail, naming the table, when a table lacks it.
+
+**Integration tests.** `pnpm test:integration` applies the change files first, then runs `tests/integration/` against the local database. It needs the local Supabase running. `pnpm test` does not run them.
+
+**A killed test run.** The lockdown tests create temporary tables, functions and roles whose names start with `lockdown_probe`, and drop them at the end. A run that is killed can leave some behind, and the next lockdown test then fails. Look for them, and drop them (the commands run against the local database only; add no `--remote`):
+
+```sh
+pnpm exec supabase db query --read-only "select 'table' as kind, schemaname || '.' || tablename as name from pg_tables where tablename like 'lockdown\_probe%' union all select 'function', p.oid::regprocedure::text from pg_proc p where p.proname like 'lockdown\_probe%' union all select 'role', rolname from pg_roles where rolname like 'lockdown\_probe%'"
+
+pnpm exec supabase db query -f /dev/stdin <<'SQL'
+do $$
+declare item record;
+begin
+  for item in select p.oid::regprocedure::text as name from pg_proc p where p.proname like 'lockdown\_probe%' loop
+    execute 'drop function ' || item.name;
+  end loop;
+  for item in select schemaname, tablename from pg_tables where tablename like 'lockdown\_probe%' loop
+    execute format('drop table %I.%I', item.schemaname, item.tablename);
+  end loop;
+  for item in select rolname from pg_roles where rolname like 'lockdown\_probe%' loop
+    execute format('revoke create on schema public from %I', item.rolname);
+    execute format('drop role %I', item.rolname);
+  end loop;
+end $$;
+SQL
+```
+
+**A server left running.** The integration test starts `apps/api/src/main.ts` in a process group of its own. If you interrupt `pnpm test:integration` (Ctrl-C), that server keeps its port and its database connections. Stop it with `pkill -f apps/api/src/main.ts`.
