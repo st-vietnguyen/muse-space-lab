@@ -1,14 +1,15 @@
-import { afterAll, beforeAll, describe, expect, inject, test } from "vitest";
+import { describe, expect, inject, test } from "vitest";
 
 import {
   canAnonCall,
   findDataApiFailures,
   findPublicGrants,
   findRolesOfPublicRoles,
-  findTablesWithoutRowRule,
+  findTablesNotLockedByRowSecurity,
   listApplicationObjects,
   listApplicationTables,
-  openLocalDatabase,
+  type Probe,
+  useLocalDatabase,
   waitForDataApi,
   withMembershipProbe,
   withOwnedFunctionProbe,
@@ -22,13 +23,7 @@ import {
 const RECORD_TABLE = "drizzle.__drizzle_migrations";
 const RECORD_SEQUENCE = "drizzle.__drizzle_migrations_id_seq";
 
-let connection: ReturnType<typeof openLocalDatabase>;
-
-beforeAll(() => {
-  connection = openLocalDatabase();
-});
-
-afterAll(() => connection.close());
+const connection = useLocalDatabase();
 
 describe("the application data in the catalog", () => {
   test("should find the change record and its sequence, so the checks below do not pass on an empty list", async () => {
@@ -51,7 +46,7 @@ describe("the application data in the catalog", () => {
     const tables = await listApplicationTables(connection.database);
 
     expect(tables.map((table) => `${table.schema}.${table.name}`)).toContain(RECORD_TABLE);
-    expect(await findTablesWithoutRowRule(connection.database)).toEqual([]);
+    expect(await findTablesNotLockedByRowSecurity(connection.database)).toEqual([]);
   });
 
   test("should refuse a read and a write with the public key on every table, and leave its rows as they were", async () => {
@@ -106,66 +101,58 @@ describe("a table and a function created after the lockdown", () => {
 describe("the checks can fail", () => {
   test("should name a table that has no row-level security", async () => {
     await withProbe(connection.database, async (probe) => {
-      expect(await findTablesWithoutRowRule(connection.database)).toEqual([probe.fullTable]);
+      expect(await findTablesNotLockedByRowSecurity(connection.database)).toEqual([probe.fullTable]);
     });
   });
 
   test("should name nothing for a table with row-level security on and no policy, and name it again with a policy", async () => {
     await withProbe(connection.database, async (probe) => {
       await connection.database.execute(`alter table ${probe.fullTable} enable row level security`);
-      expect(await findTablesWithoutRowRule(connection.database)).toEqual([]);
+      expect(await findTablesNotLockedByRowSecurity(connection.database)).toEqual([]);
 
       await connection.database.execute(`create policy lockdown_probe_policy on ${probe.fullTable} using (true)`);
-      expect(await findTablesWithoutRowRule(connection.database)).toEqual([probe.fullTable]);
+      expect(await findTablesNotLockedByRowSecurity(connection.database)).toEqual([probe.fullTable]);
     });
   });
 
   const GRANT_VARIANTS = [
     {
       name: "a privilege on the table granted to anon",
-      grant: (table: string) => `grant select on ${table} to anon`,
-      revoke: (table: string) => `revoke select on ${table} from anon`,
-      found: (probe: { fullTable: string }) => probe.fullTable,
+      grant: ({ fullTable: table }: Probe) => `grant select on ${table} to anon`,
+      revoke: ({ fullTable: table }: Probe) => `revoke select on ${table} from anon`,
+      found: (probe: Probe) => probe.fullTable,
     },
     {
       name: "a privilege on the table granted to authenticated",
-      grant: (table: string) => `grant select on ${table} to authenticated`,
-      revoke: (table: string) => `revoke select on ${table} from authenticated`,
-      found: (probe: { fullTable: string }) => probe.fullTable,
+      grant: ({ fullTable: table }: Probe) => `grant select on ${table} to authenticated`,
+      revoke: ({ fullTable: table }: Probe) => `revoke select on ${table} from authenticated`,
+      found: (probe: Probe) => probe.fullTable,
     },
     {
       name: "a privilege on one column granted to anon",
-      grant: (table: string) => `grant select (id) on ${table} to anon`,
-      revoke: (table: string) => `revoke select (id) on ${table} from anon`,
-      found: (probe: { fullTable: string }) => `${probe.fullTable}.id`,
+      grant: ({ fullTable: table }: Probe) => `grant select (id) on ${table} to anon`,
+      revoke: ({ fullTable: table }: Probe) => `revoke select (id) on ${table} from anon`,
+      found: (probe: Probe) => `${probe.fullTable}.id`,
+    },
+    {
+      name: "the right to call the function granted to PUBLIC",
+      grant: (probe: Probe) => `grant execute on function ${probe.qualifiedFunction} to public`,
+      revoke: (probe: Probe) => `revoke execute on function ${probe.qualifiedFunction} from public`,
+      found: (probe: Probe) => probe.qualifiedFunction,
     },
   ];
 
-  test.each(GRANT_VARIANTS)("should name the table for $name, and no longer after the revoke", async (variant) => {
+  test.each(GRANT_VARIANTS)("should name the object for $name, and no longer after the revoke", async (variant) => {
     await withProbe(connection.database, async (probe) => {
       const before = await findPublicGrants(connection.database);
-      await connection.database.execute(variant.grant(probe.fullTable));
+      await connection.database.execute(variant.grant(probe));
       const granted = await findPublicGrants(connection.database);
-      await connection.database.execute(variant.revoke(probe.fullTable));
+      await connection.database.execute(variant.revoke(probe));
       const revoked = await findPublicGrants(connection.database);
 
       expect(before).not.toContain(variant.found(probe));
       expect(granted).toContain(variant.found(probe));
       expect(revoked).not.toContain(variant.found(probe));
-    });
-  });
-
-  test("should name the function for the right to call it granted to PUBLIC, and no longer after the revoke", async () => {
-    await withProbe(connection.database, async (probe) => {
-      const before = await findPublicGrants(connection.database);
-      await connection.database.execute(`grant execute on function ${probe.qualifiedFunction} to public`);
-      const granted = await findPublicGrants(connection.database);
-      await connection.database.execute(`revoke execute on function ${probe.qualifiedFunction} from public`);
-      const revoked = await findPublicGrants(connection.database);
-
-      expect(before).not.toContain(probe.qualifiedFunction);
-      expect(granted).toContain(probe.qualifiedFunction);
-      expect(revoked).not.toContain(probe.qualifiedFunction);
     });
   });
 

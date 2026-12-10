@@ -1,15 +1,16 @@
 import { createHash } from "node:crypto";
 import { readFileSync } from "node:fs";
+import { join } from "node:path";
 
-import { afterAll, beforeAll, describe, expect, test } from "vitest";
+import { describe, expect, test } from "vitest";
 
-import { runTsx } from "../support/processes.js";
-import { openLocalDatabase } from "./support.js";
+import { ROOT, runTsx } from "../support/processes.js";
+import { useLocalDatabase } from "./support.js";
 
 // Spec 008 T006: the change record holds each entry of the journal once, in order, and a second run of the change
 // command applies nothing (FR-009, SC-002).
 
-const DRIZZLE_FOLDER = `${import.meta.dirname}/../../apps/api/drizzle`;
+const DRIZZLE_FOLDER = join(ROOT, "apps/api/drizzle");
 const MIGRATE_ARGUMENTS = [
   "scripts/with-local-supabase.ts",
   "pnpm",
@@ -24,13 +25,7 @@ const RECORD_QUERY = "select id, hash, created_at::text as created_at from drizz
 
 type JournalEntry = { tag: string; when: number };
 
-let connection: ReturnType<typeof openLocalDatabase>;
-
-beforeAll(() => {
-  connection = openLocalDatabase();
-});
-
-afterAll(() => connection.close());
+const connection = useLocalDatabase();
 
 describe("the change record drizzle.__drizzle_migrations", () => {
   test("should hold one row per journal entry, in the journal's order", async () => {

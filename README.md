@@ -110,7 +110,7 @@ pnpm api:dev                          # starts the API and restarts it when a fi
 curl http://127.0.0.1:3001/health     # answers 200 when the database answers, 503 when it does not
 ```
 
-`db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file. The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`).
+`db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file (Drizzle Kit still reads an `apps/api/.env` file if one exists: the address from `supabase status` wins over a `DATABASE_URL` in it, but its other variables are added to the process). The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`).
 
 **A change file.** Edit the table definitions in `apps/api/src/database/schema.ts`, then `pnpm db:generate` writes the SQL. For SQL that Drizzle cannot express, `pnpm db:generate --custom --name <short-name>` writes an empty file for you to fill in. Then run `pnpm format`, so the generated files pass `pnpm lint`. A change file that was applied is never edited: make a new one.
 

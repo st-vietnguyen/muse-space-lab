@@ -12,6 +12,7 @@ import { ROOT } from "../support/processes.js";
 
 type SecretKind = { kind: string; variable: string };
 type Needle = { kind: string; value: string };
+type SecretNeedle = Needle & { variable: string };
 
 // In the order of `secretValues` (scripts/local-supabase.ts): the four keys, then the database address.
 const SECRET_KINDS: SecretKind[] = [
@@ -21,6 +22,8 @@ const SECRET_KINDS: SecretKind[] = [
   { kind: "signing secret", variable: "SUPABASE_JWT_SECRET" },
   { kind: "database address", variable: "DATABASE_URL" },
 ];
+// The prefix Vite exposes to website code: a secret under such a name would reach the bundle.
+const WEBSITE_VARIABLE_PREFIX = "VITE_";
 const WEB_DIRECTORY = join(ROOT, "apps/web");
 const VITE_BINARY = join(WEB_DIRECTORY, "node_modules/.bin/vite");
 const BUILD_LIMIT_MS = 120_000;
@@ -36,9 +39,13 @@ function secretNeedles() {
   const { secretValues, databaseUrl } = inject("localSupabase");
   expect(secretValues.length).toBe(SECRET_KINDS.length);
   expect(secretValues.at(-1) === databaseUrl).toBe(true);
-  const needles = SECRET_KINDS.map(({ kind }, index) => ({ kind, value: secretValues[index] ?? "" }));
+  const needles: SecretNeedle[] = SECRET_KINDS.map(({ kind, variable }, index) => ({
+    kind,
+    variable,
+    value: secretValues[index] ?? "",
+  }));
   expect(needles.every(({ value }) => value.length > 0)).toBe(true);
-  return { needles, secretValues };
+  return needles;
 }
 
 // The environment `pnpm build` has: the parent's, without Vitest's NODE_ENV=test, which would build the development
@@ -85,13 +92,17 @@ function buildWebsite(outDirectory: string, environment: Record<string, string |
 afterAll(removeTempDirs);
 
 describe("the website's build with the local secrets in its environment", () => {
-  // Passes when written: the website reads no secret today (FR-021).
+  // Passes when written: the website reads no secret today, under the plain name or under a VITE_ one (FR-021).
   test(
-    "should build without any local secret in an output file",
+    "should build without any local secret in an output file, each set under its name and under a VITE_ name",
+    { timeout: BUILD_LIMIT_MS * 2 },
     async () => {
-      const { needles, secretValues } = secretNeedles();
+      const needles = secretNeedles();
       const environment = buildEnvironment();
-      SECRET_KINDS.forEach(({ variable }, index) => (environment[variable] = secretValues[index]));
+      needles.forEach(({ variable, value }) => {
+        environment[variable] = value;
+        environment[`${WEBSITE_VARIABLE_PREFIX}${variable}`] = value;
+      });
       const outDirectory = join(tempDir("musespace-web-build-"), "dist");
 
       const exitCode = await buildWebsite(outDirectory, environment);
@@ -100,11 +111,11 @@ describe("the website's build with the local secrets in its environment", () => 
       expect(readdirSync(outDirectory)).toContain("index.html");
       expect(findLeaks(outDirectory, needles)).toEqual([]);
     },
-    BUILD_LIMIT_MS,
   );
 
   test(
     "should report the file and the kind of a value that is in the output, never the value",
+    { timeout: BUILD_LIMIT_MS * 2 },
     async () => {
       const outDirectory = join(tempDir("musespace-web-build-"), "dist");
 
@@ -120,7 +131,6 @@ describe("the website's build with the local secrets in its environment", () => 
         `index.html: ${PAGE_TITLE_KIND}`,
       ]);
     },
-    BUILD_LIMIT_MS,
   );
 });
 
@@ -129,7 +139,7 @@ describe("the repo's files", () => {
   // Every file of `git ls-files -co --exclude-standard` is searched, binary and large ones too; a path that is listed
   // but deleted from the disk, or a link to a folder, is skipped.
   test("should hold none of the local secrets in any file", () => {
-    const { needles } = secretNeedles();
+    const needles = secretNeedles();
     const listing = spawnSync("git", ["ls-files", "-co", "--exclude-standard", "-z"], { cwd: ROOT, encoding: "utf8" });
     expect(listing.status).toBe(0);
     const files = listing.stdout

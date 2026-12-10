@@ -3,7 +3,7 @@ import { inspect } from "node:util";
 
 import { afterEach, describe, expect, test } from "vitest";
 
-import { readLocalSupabase } from "../../scripts/local-supabase.js";
+import { readLocalSupabase, type StatusRun } from "../../scripts/local-supabase.js";
 import { envWithToolsFirst, removeTempDirs, tempDir, writeTool } from "../hooks/git-repos.mjs";
 import { ROOT, runTsx } from "../support/processes.js";
 
@@ -48,7 +48,9 @@ afterEach(removeTempDirs);
 
 const answer = (exitCode: number, stdout: string) => () => ({ exitCode, stdout });
 
-function messageOfFailure(runStatus: () => { exitCode: number | null; stdout: string }) {
+const expectNoSecret = (text: string | null) => SECRET_VALUES.forEach((secret) => expect(text).not.toContain(secret));
+
+function messageOfFailure(runStatus: () => StatusRun) {
   try {
     readLocalSupabase(runStatus);
   } catch (error) {
@@ -82,11 +84,13 @@ describe("readLocalSupabase", () => {
     ["the output is JSON null", answer(0, "null")],
     ["the output is a JSON array holding a secret", answer(0, JSON.stringify([STATUS.JWT_SECRET]))],
     ["the output is a JSON string holding a secret", answer(0, JSON.stringify(STATUS.SECRET_KEY))],
+    ["a field is empty", answer(0, JSON.stringify({ ...STATUS, DB_URL: "" }))],
+    ["the exit code is null, even with a full status", () => ({ exitCode: null, stdout: JSON.stringify(STATUS) })],
   ])("should say to start the local Supabase and print no secret when %s", (_situation, runStatus) => {
     const message = messageOfFailure(runStatus);
 
     expect(message).toContain(START_HINT);
-    SECRET_VALUES.forEach((secret) => expect(message).not.toContain(secret));
+    expectNoSecret(message);
   });
 
   test.each(STATUS_FIELDS)(
@@ -95,23 +99,9 @@ describe("readLocalSupabase", () => {
       const message = messageOfFailure(answer(0, JSON.stringify(statusWithout(field))));
 
       expect(message).toContain(START_HINT);
-      SECRET_VALUES.forEach((secret) => expect(message).not.toContain(secret));
+      expectNoSecret(message);
     },
   );
-
-  test("should say to start the local Supabase and print no secret when a field is empty", () => {
-    const message = messageOfFailure(answer(0, JSON.stringify({ ...STATUS, DB_URL: "" })));
-
-    expect(message).toContain(START_HINT);
-    SECRET_VALUES.forEach((secret) => expect(message).not.toContain(secret));
-  });
-
-  test("should say to start the local Supabase and print no secret when the exit code is null, even with a full status", () => {
-    const message = messageOfFailure(() => ({ exitCode: null, stdout: JSON.stringify(STATUS) }));
-
-    expect(message).toContain(START_HINT);
-    SECRET_VALUES.forEach((secret) => expect(message).not.toContain(secret));
-  });
 });
 
 // The stub answers the status JSON only for `status -o json` with both variables the CLI must get (the dev container
@@ -123,12 +113,8 @@ function localSupabaseEnvironment(bin: string, extra: Record<string, string> = {
   return environment;
 }
 
-function writeStubSupabase(bin: string, answerLines: string[]) {
-  writeTool(bin, "supabase", answerLines);
-}
-
 const workingStub = (bin: string) =>
-  writeStubSupabase(bin, [
+  writeTool(bin, "supabase", [
     'if [ "$DO_NOT_TRACK" = "1" ] && [ "$SUPABASE_NO_UPDATE_NOTIFIER" = "1" ] && [ "$1 $2 $3" = "status -o json" ]; then',
     `  echo '${JSON.stringify(STATUS)}'`,
     "  exit 0",
@@ -155,7 +141,7 @@ describe("with-local-supabase", () => {
       expect(result.stdout.trim()).toBe(STATUS.DB_URL);
       expect(result.exitCode).toBe(0);
       expect(result.hasTimedOut).toBe(false);
-      SECRET_VALUES.forEach((secret) => expect(result.stderr).not.toContain(secret));
+      expectNoSecret(result.stderr);
     },
   );
 
@@ -174,7 +160,7 @@ describe("with-local-supabase", () => {
     async () => {
       const bin = tempDir("local-supabase-bin-");
       const markerFile = `${tempDir("local-supabase-marker-")}/ran`;
-      writeStubSupabase(bin, [`echo '${JSON.stringify(STATUS)}'`, "exit 1"]);
+      writeTool(bin, "supabase", [`echo '${JSON.stringify(STATUS)}'`, "exit 1"]);
 
       const result = await runScript(
         ["node", "-e", `require("node:fs").writeFileSync(${JSON.stringify(markerFile)}, "x")`],
@@ -184,10 +170,8 @@ describe("with-local-supabase", () => {
       expect(result.exitCode).not.toBe(0);
       expect(result.exitCode).not.toBeNull();
       expect(result.stderr).toContain(START_HINT);
-      SECRET_VALUES.forEach((secret) => {
-        expect(result.stdout).not.toContain(secret);
-        expect(result.stderr).not.toContain(secret);
-      });
+      expectNoSecret(result.stdout);
+      expectNoSecret(result.stderr);
       expect(existsSync(markerFile)).toBe(false);
     },
   );
@@ -198,7 +182,7 @@ describe("with-local-supabase", () => {
     async () => {
       const bin = tempDir("local-supabase-bin-");
       const markerFile = `${tempDir("local-supabase-marker-")}/ran`;
-      writeStubSupabase(bin, [`echo ran > '${markerFile}'`, `echo '${JSON.stringify(STATUS)}'`]);
+      writeTool(bin, "supabase", [`echo ran > '${markerFile}'`, `echo '${JSON.stringify(STATUS)}'`]);
 
       const result = await runScript([], localSupabaseEnvironment(bin));
 
@@ -222,10 +206,8 @@ describe("with-local-supabase", () => {
       expect(result.hasTimedOut).toBe(false);
       expect(result.exitCode).toBe(1);
       expect(result.stderr).toMatch(/^no-such-command-for-the-test did not run: .*ENOENT\n$/);
-      SECRET_VALUES.forEach((secret) => {
-        expect(result.stdout).not.toContain(secret);
-        expect(result.stderr).not.toContain(secret);
-      });
+      expectNoSecret(result.stdout);
+      expectNoSecret(result.stderr);
     },
   );
 
@@ -234,7 +216,7 @@ describe("with-local-supabase", () => {
     { timeout: TEST_TIME_LIMIT_MS },
     async () => {
       const bin = tempDir("local-supabase-bin-");
-      writeStubSupabase(bin, [`echo '${JSON.stringify(STATUS)}'`, "exit 1"]);
+      writeTool(bin, "supabase", [`echo '${JSON.stringify(STATUS)}'`, "exit 1"]);
 
       const result = await runTsx({
         args: [`${ROOT}node_modules/vitest/vitest.mjs`, "run", "--project", "integration"],
@@ -248,7 +230,7 @@ describe("with-local-supabase", () => {
       expect(result.exitCode).not.toBeNull();
       expect(output).toContain(START_HINT);
       expect(output).not.toContain("charCodeAt");
-      SECRET_VALUES.forEach((secret) => expect(output).not.toContain(secret));
+      expectNoSecret(output);
     },
   );
 

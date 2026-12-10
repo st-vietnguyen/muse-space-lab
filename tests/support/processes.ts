@@ -1,19 +1,30 @@
 import { spawn } from "node:child_process";
-import { createServer } from "node:net";
+import { createServer, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 // The binary of the `tsx` package (a root devDependency). Its cli starts a child node process that runs the file, in
 // the same process group; killing the group is what ends that process.
-export const TSX_BINARY = `${ROOT}node_modules/.bin/tsx`;
+const TSX_BINARY = `${ROOT}node_modules/.bin/tsx`;
 
-export type ProcessResult = {
+type ProcessResult = {
   exitCode: number | null;
   signal: NodeJS.Signals | null;
   stderr: string;
   stdout: string;
   hasTimedOut: boolean;
 };
+
+// main.ts of the API, and the time limits of a test that starts it: the process, then the whole test.
+export const MAIN_FILE = "apps/api/src/main.ts";
+export const MAIN_START_LIMIT_MS = 10_000;
+export const MAIN_TEST_LIMIT_MS = MAIN_START_LIMIT_MS * 2;
+
+// The port a listening server holds.
+export function portOf(server: Server) {
+  const address = server.address();
+  return typeof address === "object" && address !== null ? address.port : 0;
+}
 
 type TsxOptions = {
   args: string[];
@@ -60,16 +71,35 @@ export function startTsx({ args, env, timeLimitMs }: TsxOptions) {
 // killed and the result says so, so a hanging process never outlives the test.
 export const runTsx = (options: TsxOptions) => startTsx(options).result;
 
+// The sockets of a test server: `track` follows one until it closes, `destroyAll` ends those still open.
+export function trackSockets() {
+  const sockets = new Set<Socket>();
+  return {
+    track: (socket: Socket) => {
+      sockets.add(socket);
+      socket.on("close", () => sockets.delete(socket));
+      socket.on("error", () => socket.destroy());
+    },
+    destroyAll: () => sockets.forEach((socket) => socket.destroy()),
+  };
+}
+
 // A port on 127.0.0.1 held by this server until `close` is called, so a test can start a server on a port that was
-// just free, or prove that a process which listens before it checks fails on it.
+// just free, or prove that a process which listens before it checks fails on it. Also a port that accepts a TCP
+// connection and never answers, while it is held.
 export function holdPort() {
   return new Promise<{ port: number; close: () => Promise<void> }>((resolve, reject) => {
-    const server = createServer();
+    const sockets = trackSockets();
+    const server = createServer(sockets.track);
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address !== null ? address.port : 0;
-      resolve({ port, close: () => new Promise<void>((done) => server.close(() => done())) });
+      // Also ends the connections it accepted, so closing does not wait for a client that holds one.
+      const closeServer = () =>
+        new Promise<void>((done) => {
+          server.close(() => done());
+          sockets.destroyAll();
+        });
+      resolve({ port: portOf(server), close: closeServer });
     });
   });
 }

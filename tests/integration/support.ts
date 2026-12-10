@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 
-import { inject, vi } from "vitest";
+import { afterAll, beforeAll, inject, vi } from "vitest";
 
 import { connectDatabase } from "../../apps/api/src/database/database.js";
 
@@ -8,10 +8,11 @@ import { connectDatabase } from "../../apps/api/src/database/database.js";
 // the list and a second test can show the check fails (FR-017 d). All SQL goes through the server's database module
 // (`tests/` may not import `postgres` or `drizzle-orm`: rule `db-only-api`).
 
-export type Database = ReturnType<typeof connectDatabase>["database"];
+type Database = ReturnType<typeof connectDatabase>["database"];
 
 const PUBLIC_SCHEMA = "public";
 const SYSTEM_SCHEMAS = "'pg_catalog', 'information_schema', 'pg_toast'";
+const PUBLIC_ROLES = "'anon', 'authenticated'";
 const DATA_API_WAIT_MS = 5000;
 const DATA_API_POLL_MS = 100;
 // PostgREST's answer for a table its schema cache does not hold (yet).
@@ -34,17 +35,28 @@ const APPLICATION_FUNCTIONS = `
   where n.nspname = '${PUBLIC_SCHEMA}' or (p.proowner = 'postgres'::regrole and n.nspname not in (${SYSTEM_SCHEMAS}))`;
 
 // An access-list entry for PUBLIC (grantee 0), `anon` or `authenticated`.
-const IS_PUBLIC_GRANTEE = `(entry.grantee = 0 or entry.grantee in (select oid from pg_roles where rolname in ('anon', 'authenticated')))`;
+const IS_PUBLIC_GRANTEE = `(entry.grantee = 0 or entry.grantee in (select oid from pg_roles where rolname in (${PUBLIC_ROLES})))`;
 
-export function openLocalDatabase() {
-  return connectDatabase(inject("localSupabase").databaseUrl);
+// Opens the local database before the tests of the file and closes it after them. `database` is read in a test.
+export function useLocalDatabase() {
+  let connection: ReturnType<typeof connectDatabase> | undefined;
+  beforeAll(() => {
+    connection = connectDatabase(inject("localSupabase").databaseUrl);
+  });
+  afterAll(() => connection?.close());
+  return {
+    get database() {
+      if (connection === undefined) throw new Error("The local database is open only inside a test");
+      return connection.database;
+    },
+  };
 }
 
-export function uniqueName(prefix: string) {
+function uniqueName(prefix: string) {
   return `${prefix}_${randomBytes(4).toString("hex")}`;
 }
 
-export function quoteIdentifier(identifier: string) {
+function quoteIdentifier(identifier: string) {
   return `"${identifier.replaceAll('"', '""')}"`;
 }
 
@@ -53,7 +65,7 @@ async function queryColumn(database: Database, text: string) {
   return rows.map((row) => String(Object.values(row)[0]));
 }
 
-export type ApplicationTable = { schema: string; name: string };
+type ApplicationTable = { schema: string; name: string };
 
 // Every application object (relation or function), by name.
 export function listApplicationObjects(database: Database) {
@@ -97,12 +109,12 @@ export function findRolesOfPublicRoles(database: Database) {
     `select granted.rolname from pg_auth_members membership
        join pg_roles granted on granted.oid = membership.roleid
        join pg_roles member on member.oid = membership.member
-       where member.rolname in ('anon', 'authenticated') order by 1`,
+       where member.rolname in (${PUBLIC_ROLES}) order by 1`,
   );
 }
 
-// Names of the tables with row-level security off, or with a policy.
-export function findTablesWithoutRowRule(database: Database) {
+// Names of the tables that row-level security does not lock: it is off, or a policy exists.
+export function findTablesNotLockedByRowSecurity(database: Database) {
   return queryColumn(
     database,
     `select schema_name || '.' || name from (${APPLICATION_RELATIONS}) relations
@@ -112,7 +124,7 @@ export function findTablesWithoutRowRule(database: Database) {
   );
 }
 
-export async function countRows(database: Database, table: ApplicationTable) {
+async function countRows(database: Database, table: ApplicationTable) {
   const rows = await database.execute(
     `select count(*)::int as total from ${quoteIdentifier(table.schema)}.${quoteIdentifier(table.name)}`,
   );
@@ -127,7 +139,7 @@ type DataApiRequest = {
 };
 
 // One request to the Data API with the public key. `code` is the error code of the answer's body, if it has one.
-export async function callDataApi({ restUrl, anonKey, table, method }: DataApiRequest) {
+async function callDataApi({ restUrl, anonKey, table, method }: DataApiRequest) {
   const profileHeader = method === "GET" ? "Accept-Profile" : "Content-Profile";
   const response = await fetch(`${restUrl}/${encodeURIComponent(table.name)}`, {
     method,

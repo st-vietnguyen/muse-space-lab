@@ -3,9 +3,9 @@ import { spawnSync } from "node:child_process";
 // The local Supabase at run time (spec 008, FR-011, FR-012). `supabase status -o json` prints keys, so no failure
 // ever carries its output: the error holds the start hint and nothing else.
 
-type StatusRun = { exitCode: number | null; stdout: string };
+export type StatusRun = { exitCode: number | null; stdout: string };
 
-type LocalSupabase = {
+export type LocalSupabase = {
   databaseUrl: string;
   restUrl: string;
   anonKey: string;
