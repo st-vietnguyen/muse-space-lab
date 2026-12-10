@@ -78,8 +78,8 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
   Files: `apps/api/drizzle.config.ts`, `apps/api/drizzle/0000_lockdown.sql`, `apps/api/drizzle/meta/_journal.json`, `apps/api/drizzle/meta/0000_snapshot.json`, `apps/api/src/database/schema.ts`, `apps/api/package.json` (`drizzle-kit`), `package.json` (scripts `db:migrate`, `db:generate`, and `pnpm db:migrate &&` put in front of `test:integration`), `pnpm-lock.yaml`, `tests/integration/support.ts`, `tests/integration/migrations.test.ts`, `tests/integration/lockdown.test.ts`
   FR-009, FR-010, FR-014 to FR-018 · SC-002, SC-004
 
-- [ ] **T007** `logic` No local secret in the website's build.
-  Tests (`tests/integration/secrets.test.ts`): `apps/web` built with Vite into a `tempDir`, with the five `secretValues` in the build's environment under the names the plan lists; no file of the output contains any of them; a failure names the file and the kind of value, never the value. The test passes when written, because the website reads no secret today; the tests step says so, and shows that it would fail by checking a value that is in the output (for example the page's title) through the same function once.
+- [x] **T007** `logic` No local secret in the website's build.
+  Tests (`tests/integration/secrets.test.ts`): `apps/web` built with Vite into a `tempDir` as `pnpm build` builds it (no `NODE_ENV` of the test run), with the five `secretValues` in the build's environment under the names the plan lists; no file of the output contains any of them; a failure names the file and the kind of value, never the value. The test passes when written, because the website reads no secret today; the tests step says so, and shows that it would fail by checking a value that is in the output (for example the page's title) through the same function once, in the top file and in a file under `assets/`. FR-020: no file of the repo (`git ls-files -co --exclude-standard`) holds any of the five values, by the same search (T007 tests review).
   Files: `tests/integration/secrets.test.ts`, `tests/integration/support.ts` (if the build helper is shared)
   FR-020, FR-021
 
