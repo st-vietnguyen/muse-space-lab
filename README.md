@@ -98,3 +98,47 @@ The local keys are public demo values, the same on every machine. Tests and scri
 The local services have fixed keys, the same for everyone, and Studio has no sign-in, so whoever reaches their ports has the local database and Storage. VS Code therefore does not forward ports 54320–54329 to the host by itself (`portsAttributes` in `.devcontainer/devcontainer.json`); to open Studio in the host's browser, forward port 54323 by hand in the Ports view, and remove it when you are done.
 
 The Supabase CLI sends usage data to Supabase unless `DO_NOT_TRACK` is `1`, and looks for a newer version of itself unless `SUPABASE_NO_UPDATE_NOTIFIER` is set; the dev container (`containerEnv`) and the CI job `integration` set both. On another machine, set them yourself, or run `pnpm exec supabase telemetry disable` once.
+
+## API and database
+
+The API (`apps/api`) keeps its database schema in Drizzle change files (`apps/api/drizzle/`). From a fresh checkout, with Docker running:
+
+```sh
+pnpm exec supabase start              # the local Supabase, see above
+pnpm db:migrate                       # applies the change files to the local database
+pnpm api:dev                          # starts the API and restarts it when a file changes
+curl http://127.0.0.1:3001/health     # answers 200 when the database answers, 503 when it does not
+```
+
+`db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file (Drizzle Kit still reads an `apps/api/.env` file if one exists: the address from `supabase status` wins over a `DATABASE_URL` in it, but its other variables are added to the process). The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`).
+
+**A change file.** Edit the table definitions in `apps/api/src/database/schema.ts`, then `pnpm db:generate` writes the SQL. For SQL that Drizzle cannot express, `pnpm db:generate --custom --name <short-name>` writes an empty file for you to fill in. Then run `pnpm format`, so the generated files pass `pnpm lint`. A change file that was applied is never edited: make a new one.
+
+**Every new table turns row-level security on** (`.enableRLS()` in its Drizzle definition, with no policy). The browser never reaches the database directly (HLD §9.1); the first change file revokes the privileges of `anon` and `authenticated`, and row-level security is the second lock. The lockdown tests fail, naming the table, when a table lacks it.
+
+**Integration tests.** `pnpm test:integration` applies the change files first, then runs `tests/integration/` against the local database. It needs the local Supabase running. `pnpm test` does not run them.
+
+**A killed test run.** The lockdown tests create temporary tables, functions and roles whose names start with `lockdown_probe`, and drop them at the end. A run that is killed can leave some behind, and the next lockdown test then fails. Look for them, and drop them (the commands run against the local database only; add no `--remote`):
+
+```sh
+pnpm exec supabase db query --read-only "select 'table' as kind, schemaname || '.' || tablename as name from pg_tables where tablename like 'lockdown\_probe%' union all select 'function', p.oid::regprocedure::text from pg_proc p where p.proname like 'lockdown\_probe%' union all select 'role', rolname from pg_roles where rolname like 'lockdown\_probe%'"
+
+pnpm exec supabase db query -f /dev/stdin <<'SQL'
+do $$
+declare item record;
+begin
+  for item in select p.oid::regprocedure::text as name from pg_proc p where p.proname like 'lockdown\_probe%' loop
+    execute 'drop function ' || item.name;
+  end loop;
+  for item in select schemaname, tablename from pg_tables where tablename like 'lockdown\_probe%' loop
+    execute format('drop table %I.%I', item.schemaname, item.tablename);
+  end loop;
+  for item in select rolname from pg_roles where rolname like 'lockdown\_probe%' loop
+    execute format('revoke create on schema public from %I', item.rolname);
+    execute format('drop role %I', item.rolname);
+  end loop;
+end $$;
+SQL
+```
+
+**A server left running.** The integration test starts `apps/api/src/main.ts` in a process group of its own. If you interrupt `pnpm test:integration` (Ctrl-C), that server keeps its port and its database connections. Stop it with `pkill -f apps/api/src/main.ts`.

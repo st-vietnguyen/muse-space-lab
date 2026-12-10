@@ -9,6 +9,7 @@
   "devDependencies": {
     "@eslint/js": "^10.0.1",
     "@playwright/test": "^1.65.0",
+    "@types/node": "24.19.2",
     "@vitest/coverage-v8": "5.0.5",
     "dependency-cruiser": "^18.7.0",
     "eslint": "^10.14.0",
@@ -16,6 +17,7 @@
     "lefthook": "^2.2.2",
     "prettier": "~3.9.10",
     "supabase": "^3.2.0",
+    "tsx": "4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.72.1",
     "vitest": "^5.0.5"
@@ -23,9 +25,13 @@
   "scripts": {
     "lint": "prettier --check . && eslint . && depcruise --config .dependency-cruiser.mjs --output-type err .",
     "typecheck": "tsc",
-    "test": "vitest run --passWithNoTests",
-    "test:coverage": "vitest run --passWithNoTests --coverage",
+    "test": "vitest run --project unit --passWithNoTests",
+    "test:integration": "pnpm db:migrate && vitest run --project integration",
+    "test:coverage": "vitest run --project unit --passWithNoTests --coverage",
     "test:e2e": "playwright install --only-shell chromium && playwright test",
+    "db:migrate": "tsx scripts/with-local-supabase.ts pnpm --dir apps/api exec drizzle-kit migrate",
+    "db:generate": "pnpm --dir apps/api exec drizzle-kit generate",
+    "api:dev": "tsx scripts/with-local-supabase.ts tsx watch apps/api/src/main.ts",
     "format": "prettier --write .",
     "lint:fix": "eslint --fix . && prettier --write .",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; lefthook install"
