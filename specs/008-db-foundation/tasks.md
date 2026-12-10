@@ -24,7 +24,7 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
   Files: `apps/api/package.json`, `apps/api/src/settings.ts`, `apps/api/src/enums/setting-name.ts`, `apps/api/src/enums/setting-fault.ts`, `apps/api/src/enums/index.ts`, `package.json` (`@types/node`), `pnpm-lock.yaml`, `eslint.config.js`, `.dependency-cruiser.mjs`, `tests/api/settings.test.ts`, `tests/boundaries/eslint.test.ts`, `tests/boundaries/dependency-cruiser.test.ts`, `tests/fixtures/boundaries/` (the new fixtures)
   FR-006, FR-007, FR-008, FR-022
 
-- [ ] **T002** `logic` The health check: `checkHealth` and `buildServer` with `GET /health`.
+- [x] **T002** `logic` The health check: `checkHealth` and `buildServer` with `GET /health`.
   Tests (`tests/api/health.test.ts`, a fake ping; `tests/api/server.test.ts`, Fastify's `inject`):
   - A ping that resolves: status 200, body exactly `{ status: "ok", database: "ok" }` (FR-001, FR-002).
   - A ping that rejects with an error whose message is `connection refused secret-host`: status 503, body exactly `{ status: "unavailable", database: "unavailable" }`; the body does not contain the error's text (FR-003).
