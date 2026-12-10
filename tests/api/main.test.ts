@@ -1,9 +1,7 @@
-import { createServer } from "node:net";
-
 import { describe, expect, test } from "vitest";
 
 import { SettingFault, SettingName } from "../../apps/api/src/enums/index.js";
-import { runTsx } from "../support/processes.js";
+import { holdPort, runTsx } from "../support/processes.js";
 
 // Spec 008 T003: main.ts stops on a bad setting with one line on stderr, nothing on stdout and exit code 1 (FR-006, FR-007).
 // A server that listened before it checked would fail on the port the first test holds. The path past the settings
@@ -24,19 +22,6 @@ function environmentWith(settings: Record<string, string>) {
 // Runs main.ts and waits for it to end by itself (a hanging server is killed at the time limit).
 const startMain = (settings: Record<string, string>) =>
   runTsx({ args: [MAIN_FILE], env: environmentWith(settings), timeLimitMs: START_TIME_LIMIT_MS });
-
-// A port held by this test's own server until `close` is called, so a main.ts that listens before it checks fails on it.
-function holdPort() {
-  return new Promise<{ port: number; close: () => Promise<void> }>((resolve, reject) => {
-    const server = createServer();
-    server.once("error", reject);
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address();
-      const port = typeof address === "object" && address !== null ? address.port : 0;
-      resolve({ port, close: () => new Promise<void>((done) => server.close(() => done())) });
-    });
-  });
-}
 
 describe("main.ts", () => {
   test(

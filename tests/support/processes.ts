@@ -1,4 +1,5 @@
 import { spawn } from "node:child_process";
+import { createServer } from "node:net";
 import { fileURLToPath } from "node:url";
 
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
@@ -14,19 +15,25 @@ export type ProcessResult = {
   hasTimedOut: boolean;
 };
 
-// Runs `tsx <args>` in the repo root and waits for it to end by itself. At the time limit the whole process group is
-// killed and the result says so, so a hanging process never outlives the test.
-export function runTsx({
-  args,
-  env,
-  timeLimitMs,
-}: {
+type TsxOptions = {
   args: string[];
   env: Record<string, string | undefined>;
   timeLimitMs: number;
-}) {
-  return new Promise<ProcessResult>((resolve, reject) => {
-    const child = spawn(TSX_BINARY, args, { cwd: ROOT, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+};
+
+// Starts `tsx <args>` in the repo root. `result` settles when the process ends; at the time limit the whole process
+// group is killed and the result says so. `stop` kills the group at once, for a server that keeps running.
+export function startTsx({ args, env, timeLimitMs }: TsxOptions) {
+  const child = spawn(TSX_BINARY, args, { cwd: ROOT, env, detached: true, stdio: ["ignore", "pipe", "pipe"] });
+  const killGroup = () => {
+    if (child.pid === undefined) return;
+    try {
+      process.kill(-child.pid, "SIGKILL");
+    } catch {
+      // the group is already gone
+    }
+  };
+  const result = new Promise<ProcessResult>((resolve, reject) => {
     let stdout = "";
     let stderr = "";
     let hasTimedOut = false;
@@ -34,7 +41,7 @@ export function runTsx({
     child.stderr.on("data", (chunk: Buffer) => (stderr += chunk.toString()));
     const timer = setTimeout(() => {
       hasTimedOut = true;
-      if (child.pid !== undefined) process.kill(-child.pid, "SIGKILL");
+      killGroup();
     }, timeLimitMs);
     child.on("error", (error) => {
       clearTimeout(timer);
@@ -42,14 +49,27 @@ export function runTsx({
     });
     child.on("close", (exitCode, signal) => {
       clearTimeout(timer);
-      if (child.pid !== undefined) {
-        try {
-          process.kill(-child.pid, "SIGKILL"); // anything the process left behind
-        } catch {
-          // the group is already gone
-        }
-      }
+      killGroup(); // anything the process left behind
       resolve({ exitCode, signal, stderr, stdout, hasTimedOut });
+    });
+  });
+  return { result, stop: killGroup };
+}
+
+// Runs `tsx <args>` in the repo root and waits for it to end by itself. At the time limit the whole process group is
+// killed and the result says so, so a hanging process never outlives the test.
+export const runTsx = (options: TsxOptions) => startTsx(options).result;
+
+// A port on 127.0.0.1 held by this server until `close` is called, so a test can start a server on a port that was
+// just free, or prove that a process which listens before it checks fails on it.
+export function holdPort() {
+  return new Promise<{ port: number; close: () => Promise<void> }>((resolve, reject) => {
+    const server = createServer();
+    server.once("error", reject);
+    server.listen(0, "127.0.0.1", () => {
+      const address = server.address();
+      const port = typeof address === "object" && address !== null ? address.port : 0;
+      resolve({ port, close: () => new Promise<void>((done) => server.close(() => done())) });
     });
   });
 }

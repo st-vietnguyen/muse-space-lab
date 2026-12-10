@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 
 import { readLocalSupabase } from "../../scripts/local-supabase.js";
 import { envWithToolsFirst, removeTempDirs, tempDir, writeTool } from "../hooks/git-repos.mjs";
-import { runTsx } from "../support/processes.js";
+import { ROOT, runTsx } from "../support/processes.js";
 
 // Spec 008 T004: the local Supabase at run time (FR-011, FR-012). `runStatus` answers what `supabase status -o json`
 // printed; here it is a fake, and a stub `supabase` on PATH for the script run as a real process. A failure never
@@ -226,6 +226,29 @@ describe("with-local-supabase", () => {
         expect(result.stdout).not.toContain(secret);
         expect(result.stderr).not.toContain(secret);
       });
+    },
+  );
+
+  test(
+    "should end the integration tests with the start hint and no secret or stack error when the local Supabase is not running",
+    { timeout: TEST_TIME_LIMIT_MS },
+    async () => {
+      const bin = tempDir("local-supabase-bin-");
+      writeStubSupabase(bin, [`echo '${JSON.stringify(STATUS)}'`, "exit 1"]);
+
+      const result = await runTsx({
+        args: [`${ROOT}node_modules/vitest/vitest.mjs`, "run", "--project", "integration"],
+        env: localSupabaseEnvironment(bin),
+        timeLimitMs: PROCESS_TIME_LIMIT_MS,
+      });
+      const output = `${result.stdout}${result.stderr}`;
+
+      expect(result.hasTimedOut).toBe(false);
+      expect(result.exitCode).not.toBe(0);
+      expect(result.exitCode).not.toBeNull();
+      expect(output).toContain(START_HINT);
+      expect(output).not.toContain("charCodeAt");
+      SECRET_VALUES.forEach((secret) => expect(output).not.toContain(secret));
     },
   );
 

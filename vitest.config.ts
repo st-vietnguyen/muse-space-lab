@@ -8,5 +8,25 @@ export default defineConfig({
     // `pnpm test:coverage` prints which lines and branches of the product code no test runs (CLAUDE.md §2 Implement).
     // No thresholds: the review of each task reads the report for the files the task changed.
     coverage: { provider: "v8", include: ["packages/*/src/**", "apps/*/src/**"], reporter: ["text"] },
+    projects: [
+      {
+        extends: true,
+        test: {
+          name: "unit",
+          // The integration tests need the local Supabase; `pnpm test` must pass without it (FR-013).
+          exclude: ["tests/integration/**"],
+        },
+      },
+      {
+        extends: true,
+        test: {
+          name: "integration",
+          include: ["tests/integration/**/*.test.ts"],
+          globalSetup: "tests/integration/global-setup.ts",
+          // The files share one database, so they run one after another.
+          fileParallelism: false,
+        },
+      },
+    ],
   },
 });

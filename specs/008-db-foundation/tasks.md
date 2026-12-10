@@ -54,14 +54,15 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
   Files: `scripts/local-supabase.ts`, `scripts/with-local-supabase.ts`, `tests/scripts/local-supabase.test.ts`, `tests/hooks/git-repos.d.mts` (new: the types of the helpers of `git-repos.mjs` that a TypeScript test imports; `checkJs` reports the untyped helpers otherwise), `tests/support/processes.ts` (new: spawning a process in a group of its own and killing the group at a time limit and on close, taken out of `tests/api/main.test.ts` so both spawning tests share it; T004 tests review), `tests/api/main.test.ts` (uses it; its checks unchanged)
   FR-011, FR-012
 
-- [ ] **T005** `logic` Integration tests on the local Supabase: the projects `unit` and `integration`, the database module and the health check against the real database.
-  Tests (`tests/integration/health.test.ts`; `tests/integration/global-setup.ts` and `tests/integration/support.ts` are their set-up):
+- [x] **T005** `logic` Integration tests on the local Supabase: the projects `unit` and `integration`, the database module and the health check against the real database.
+  Tests (`tests/integration/health.test.ts`; `tests/integration/global-setup.ts` is its set-up):
   - `connectDatabase(local databaseUrl)`: `buildServer` with its ping answers `GET /health` with 200 and both states `ok` (FR-002 on a real database).
   - `connectDatabase("postgresql://postgres:postgres@127.0.0.1:1/postgres")` (nothing listens): 503 `unavailable` within 3 s, and a second `GET /health` on the same server answers again (FR-003, FR-004).
   - Recovery: `connectDatabase` through a TCP proxy written in the test file (Node's `net`) in front of the local database: 200; proxy closed: 503; proxy opened again on the same port: 200, same server, same connection pool (FR-005).
-  - `main.ts` spawned (`tsx`) with the local `DATABASE_URL` and a free port (spawned with the process-group helper of `tests/support/processes.ts`, T004, and `holdPort`): `GET http://127.0.0.1:<port>/health` answers 200 within 10 s; the process is ended in `afterAll` (US1 scenario 1).
+  - `main.ts` spawned (`tsx`) with the local `DATABASE_URL` and a free port (spawned with `startTsx` of `tests/support/processes.ts`, which `runTsx` of T004 now uses, on a port from `holdPort`, moved there from `tests/api/main.test.ts`): `GET http://127.0.0.1:<port>/health` answers 200 within 10 s; the process is ended in `afterAll` (US1 scenario 1).
   - Running `pnpm test` with the local Supabase stopped is not automated (it would stop the shared services); the code review checks that `vitest run --project unit` collects no file of `tests/integration/` (`vitest list --project unit`), and the lead runs `pnpm test` once with the services stopped (SC-005).
-  Files: `vitest.config.ts`, `package.json` (scripts `test`, `test:coverage`, `api:dev`, and `test:integration` as `vitest run --project integration`), `apps/api/src/database/database.ts`, `tests/integration/global-setup.ts`, `tests/integration/support.ts`, `tests/integration/health.test.ts`
+  - Added after the code (T005 code review), in `tests/scripts/local-supabase.test.ts`: `vitest run --project integration` with a failing `supabase` first on `PATH` exits non-zero with the start hint, no status value and no "charCodeAt" (FR-012 on the integration path; Vitest's bug, `notes.md`).
+  Files: `vitest.config.ts`, `package.json` (scripts `test`, `test:coverage`, `api:dev`, and `test:integration` as `vitest run --project integration`), `apps/api/src/database/database.ts`, `scripts/local-supabase.ts` (the error's stack is its message alone, so Vitest prints the hint from the global set-up; T005 code), `tests/scripts/local-supabase.test.ts` (one test, T005 code review), `tests/integration/global-setup.ts`, `tests/integration/health.test.ts`, `tests/support/processes.ts` (`startTsx`, a process that runs until stopped; `holdPort`; T005 tests), `tests/api/main.test.ts` (imports `holdPort` instead of its own copy; its checks unchanged)
   FR-002 to FR-005, FR-010, FR-011, FR-013, FR-019 · SC-001, SC-005
 
 ## US2 and US4 — Versioned changes and the lockdown
@@ -84,6 +85,6 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
 
 ## Docs
 
-- [ ] **T008** `config/docs` README: a section "API and database" after "Local Supabase", with the commands of US1 in order, how a change file is made and formatted, `pnpm test:integration`, the row-level-security rule for every new table, the health check's address, and how to remove a lockdown probe (table, function or role) left behind by a killed test run. HLD §11: the driver `postgres` and `tsx`, each "approved by the owner 2026-12-09" (plan, "Docs touched"; owner's answer of 2026-12-10).
+- [ ] **T008** `config/docs` README: a section "API and database" after "Local Supabase", with the commands of US1 in order, how a change file is made and formatted, `pnpm test:integration`, the row-level-security rule for every new table, the health check's address, and how to remove a lockdown probe (table, function or role) left behind by a killed test run, and how to stop a `main.ts` an interrupted `pnpm test:integration` left running (T005). HLD §11: the driver `postgres` and `tsx`, each "approved by the owner 2026-12-09" (plan, "Docs touched"; owner's answer of 2026-12-10).
   Files: `README.md`, `docs/HLD.md`
   US1 scenario 1, FR-009, FR-016

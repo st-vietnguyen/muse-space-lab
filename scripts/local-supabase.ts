@@ -16,6 +16,9 @@ type LocalSupabase = {
 export class LocalSupabaseNotRunningError extends Error {
   constructor() {
     super("The local Supabase is not running. Start it with: pnpm exec supabase start");
+    // The message is all a person needs. Vitest 5.0.5 ends in "code.charCodeAt is not a function" (vite 8.3.6, source
+    // map of the module runner) when it prints the stack of any error from a globalSetup, and hides this message.
+    this.stack = `${this.name}: ${this.message}`;
   }
 }
 

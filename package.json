@@ -25,9 +25,11 @@
   "scripts": {
     "lint": "prettier --check . && eslint . && depcruise --config .dependency-cruiser.mjs --output-type err .",
     "typecheck": "tsc",
-    "test": "vitest run --passWithNoTests",
-    "test:coverage": "vitest run --passWithNoTests --coverage",
+    "test": "vitest run --project unit --passWithNoTests",
+    "test:integration": "vitest run --project integration",
+    "test:coverage": "vitest run --project unit --passWithNoTests --coverage",
     "test:e2e": "playwright install --only-shell chromium && playwright test",
+    "api:dev": "tsx scripts/with-local-supabase.ts tsx watch apps/api/src/main.ts",
     "format": "prettier --write .",
     "lint:fix": "eslint --fix . && prettier --write .",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; lefthook install"
