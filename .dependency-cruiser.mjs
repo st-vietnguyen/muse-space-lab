@@ -49,6 +49,13 @@ export default {
       to: { dependencyTypes: ["core"] },
     },
     {
+      name: "browser-no-node-builtins",
+      comment: "FR-022 (spec 008): the packages and the website run in the browser, so no Node.js built-in modules.",
+      severity: "error",
+      from: { path: ["^packages/", "^apps/web/src/"], pathNot: PURE },
+      to: { dependencyTypes: ["core"] },
+    },
+    {
       name: "pure-allowlist",
       comment: "Rule 6: story-schema, gallery-layout and domain may use only zod and the pure packages plus contracts.",
       severity: "error",

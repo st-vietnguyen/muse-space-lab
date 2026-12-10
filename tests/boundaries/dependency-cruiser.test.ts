@@ -17,6 +17,8 @@ test("every fixture violation is reported under its own rule, and nothing else",
   const violations = (output as ICruiseResult).summary.violations.map((v) => `${v.rule.name}: ${v.from}`).sort();
 
   expect(violations).toEqual([
+    "browser-no-node-builtins: apps/web/src/node-import.ts",
+    "browser-no-node-builtins: packages/gallery-engine/src/node-import.ts",
     "db-only-api: apps/web/src/creator-studio/db-outside-api.ts",
     "engine-no-business-rules: packages/gallery-engine/src/business-rules-by-name.ts",
     "engine-no-business-rules: packages/gallery-engine/src/business-rules.ts",

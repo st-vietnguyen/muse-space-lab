@@ -10,7 +10,7 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
 
 ## US1 — Run the server locally: the server
 
-- [ ] **T001** `logic` The server's settings (`readSettings`), Node.js types, and Node's globals kept out of the website and the packages.
+- [x] **T001** `logic` The server's settings (`readSettings`), Node.js types, and Node's globals kept out of the website and the packages.
   Tests (`tests/api/settings.test.ts`):
   - `{ DATABASE_URL: "postgresql://u:p@h:5432/d" }` gives the settings with that address, port 3001 and host `127.0.0.1`.
   - `PORT: "8080"` and `HOST: "0.0.0.0"` are taken as 8080 and `0.0.0.0`.
