@@ -1,4 +1,4 @@
-import { expect, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import { MOVE_MS } from "../../packages/gallery-engine/src/camera-move.js";
 import {
@@ -35,24 +35,31 @@ import {
 import {
   collectRequests,
   countFrames,
+  dialogOf,
+  expectFirstStillAt,
   expectFocusOutline,
   expectNoFramesFor,
   expectOnlyOwnGets,
   expectPressed,
   goToPage,
+  gridOf,
   holdBack,
   openPage,
+  openStory,
+  pauseAt,
   reducedMotionOf,
   SAMPLE_STORY_SIZE_IMAGES,
+  showGrid,
   switchPressed,
   type SystemSetting,
   tabTo,
+  toolOf,
 } from "./support.js";
 
 // Spec 007 FR-017, FR-018 (the camera), FR-028, FR-031; AC-08. The page's own Reduced Motion state and its control, a
 // button "Reduced motion" whose `aria-pressed` says whether Reduced Motion is on; with it on, every change of view is
-// a cut: the next picture drawn has the goal's pose, and the 3D view is never marked busy. No story is opened in this
-// file, so the page's control is the one button of that name.
+// a cut: the next picture drawn has the goal's pose, and the 3D view is never marked busy. Where a story is open, the
+// page's control is found in the grid's region and the player's in the dialog.
 
 type Artwork = (typeof VISIT_ORDER)[number];
 
@@ -286,5 +293,74 @@ test.describe("The page's Reduced motion control", () => {
     await page.waitForLoadState("networkidle");
 
     expectOnlyOwnGets(requests, baseURL, SAMPLE_STORY_SIZE_IMAGES);
+  });
+});
+
+// Spec 007 FR-019: a story opens with the page's Reduced Motion state as the player's starting state; a change in the
+// player lasts for that opening. Stories open from the grid (T008); the window has the size of the stills' helpers.
+test.describe("A story opened with the page's Reduced Motion state", () => {
+  test.use({ viewport: { width: 1920, height: 1080 } });
+
+  const pageControlOf = (page: Page): Locator => reducedMotionOf(gridOf(page));
+  const playerControlOf = (page: Page): Locator => reducedMotionOf(dialogOf(page));
+
+  /** Sets the system's motion setting, opens the sample and shows the grid with the page's control in it. */
+  async function openGridWith(page: Page, setting: SystemSetting): Promise<void> {
+    await page.emulateMedia({ reducedMotion: setting });
+    await openPage(page);
+    await showGrid(page);
+  }
+
+  test("should open the story with the player's control pressed and scene 1's still once the page's control is on, and again after it was switched off in the player", async ({
+    page,
+  }) => {
+    await openGridWith(page, "no-preference");
+    await switchPressed(pageControlOf(page), true);
+
+    await openStory(page);
+
+    await expectPressed(playerControlOf(page), true);
+    await pauseAt(page, 0);
+    await expectFirstStillAt(page, 0);
+    await expectFirstStillAt(page, 500);
+
+    await switchPressed(playerControlOf(page), false);
+    await toolOf(page, "Close").click();
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expectPressed(pageControlOf(page), true);
+
+    await openStory(page);
+
+    await expectPressed(playerControlOf(page), true);
+  });
+
+  test("should open the story following the system setting and its changes when the Visitor made no choice on the page", async ({
+    page,
+  }) => {
+    await openGridWith(page, "reduce");
+    await expectPressed(pageControlOf(page), true);
+
+    await openStory(page);
+
+    await expectPressed(playerControlOf(page), true);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await expectPressed(playerControlOf(page), false);
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await expectPressed(playerControlOf(page), true);
+  });
+
+  test("should open the story with the player's control not pressed, whatever the system setting does, once the page's control is switched off with the system setting reduce", async ({
+    page,
+  }) => {
+    await openGridWith(page, "reduce");
+    await switchPressed(pageControlOf(page), false);
+
+    await openStory(page);
+
+    await expectPressed(playerControlOf(page), false);
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+    await expectPressed(playerControlOf(page), false);
   });
 });

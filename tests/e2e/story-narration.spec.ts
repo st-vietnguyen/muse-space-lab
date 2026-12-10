@@ -36,6 +36,7 @@ import {
   serveNarrationInParts,
   serveSnapshot,
   showGrid,
+  showTranscript,
   sliderOf,
   type SoundReading,
   START,
@@ -43,6 +44,8 @@ import {
   tabTo,
   TITLE,
   toolOf,
+  transcriptButtonOf,
+  transcriptOf,
   transformOf,
 } from "./support.js";
 
@@ -72,17 +75,6 @@ const ROUNDING_GAP_MS = 1e-6;
  * S + the element's position.
  */
 const hasClockTheReport = (reading: SoundReading): boolean => gapOf(reading) <= ROUNDING_GAP_MS;
-
-/** The transcript's button and its region (spec 005 FR-015–FR-017). */
-const transcriptButtonOf = (page: Page): Locator => toolOf(page, "Transcript");
-const transcriptOf = (page: Page): Locator => dialogOf(page).getByRole("region", { name: "Transcript", exact: true });
-
-/** Shows the transcript with a click on its button, once the button is there. */
-async function showTranscript(page: Page): Promise<void> {
-  await expect(transcriptButtonOf(page)).toBeVisible();
-  await transcriptButtonOf(page).click();
-  await expect(transcriptOf(page)).toBeVisible();
-}
 
 test.describe("story player with narration", () => {
   test("should show the artwork and Start Story, and request the sound file only after Start Story", async ({
@@ -244,17 +236,20 @@ test.describe("story player with narration", () => {
     expect(reading.positionMs).toBeLessThanOrEqual(10300);
   });
 
-  test("should have the narration paused at the end, and play it from the start of its file after Replay", async ({
+  // Spec 007 FR-007, FR-008: the story closes at its end, and plays again from time 0 when started again.
+  test("should silence the narration and remove its element when the story plays to its end, and play it from the start of its file when started again", async ({
     page,
   }) => {
     await startStory(page, NARRATED_PAGE);
     // The file (54.988 s) plays out at about 59 988 ms; the story ends at 65 000 ms.
     await playFrom(page, 59000);
+    const element = await dialogOf(page).locator("audio").elementHandle();
 
-    await expect(toolOf(page, "Replay")).toBeVisible({ timeout: 8000 });
-    expect((await readSound(page)).isPaused).toBe(true);
+    await expect(dialogOf(page)).toHaveCount(0, { timeout: 8000 });
+    await expect(page.locator("audio")).toHaveCount(0);
+    expect(await element.evaluate((audio) => (audio as HTMLMediaElement).paused)).toBe(true);
 
-    await toolOf(page, "Replay").click();
+    await openStory(page);
     await expect(toolOf(page, "Pause")).toBeVisible();
     await sliderOf(page).fill("4800");
     await page.waitForTimeout(1000);

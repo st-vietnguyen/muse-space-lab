@@ -31,6 +31,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const snapshotLoad = useSnapshot(slug);
   const {
     isReducedMotion,
+    reducedMotionChoice,
     toggleReducedMotion,
     viewMode,
     canShowRoom,
@@ -97,6 +98,8 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           story={playingArtwork.story}
           artwork={{ ...playingArtwork.image, title: playingArtwork.title }}
           assets={assetUrls}
+          lang={exhibition.lang}
+          initialReducedMotion={reducedMotionChoice}
           onClose={() => handleCloseStory(openStory.opening)}
         />
       ) : null}

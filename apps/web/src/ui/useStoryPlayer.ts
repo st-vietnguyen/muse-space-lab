@@ -63,11 +63,12 @@ type StoryPlayerControls = {
   seekWithKey: (key: string) => void;
 };
 
-// Buffering (spec 003b) is playing while the narration catches up: the control pauses, as while playing.
+// Buffering (spec 003b) is playing while the narration catches up: the control pauses, as while playing. A finished
+// story closes in the next frame (spec 007 FR-008); a press before it pauses, which leaves a finished clock as it is.
 const TOGGLE_ACTIONS: Record<ClockStatus, (storyPlayback: StoryPlayback) => void> = {
   [ClockStatus.Playing]: (storyPlayback) => storyPlayback.pause(),
   [ClockStatus.Buffering]: (storyPlayback) => storyPlayback.pause(),
-  [ClockStatus.Finished]: (storyPlayback) => storyPlayback.restart(),
+  [ClockStatus.Finished]: (storyPlayback) => storyPlayback.pause(),
   [ClockStatus.Paused]: (storyPlayback) => storyPlayback.play(),
 };
 
@@ -279,8 +280,16 @@ export const useStoryPlayer = ({
       }
     };
     renderRef.current = render;
+    // Spec 007 FR-008: the story closes at its end, as with Close: in the frame that reaches it when it plays to its end,
+    // and in the next frame after a command that reaches it (Skip, a seek, End). Not in the command's event: a dialog
+    // closed while the mouse is pressed on the progress bar gives the focus back to its opener, and the browser's
+    // handling of that press then takes it away again.
     const loop = (): void => {
       render();
+      if (shownPlayback === ClockStatus.Finished) {
+        dialogRef.current?.close();
+        return;
+      }
       frameRequest = requestAnimationFrame(loop);
     };
     loop();

@@ -20,13 +20,18 @@ export type StoryPlayerProps = {
   artwork: StoryPlayerArtwork;
   /** The story's assets (its narration and archival images): asset id to address. */
   assets: Record<string, string>;
+  /** Spec 007 FR-029: the language of the story's texts, the caption and the transcript; without one none is marked. */
+  lang?: string;
+  /** Spec 007 FR-019: the player's starting Reduced Motion choice; `null` or none follows the system's setting. */
+  initialReducedMotion?: boolean | null;
   onClose: () => void;
 };
 
+// Spec 007 FR-008: a finished story closes, so "Pause" stays on the control for the one frame before the close.
 const PLAY_PAUSE_KEYS = {
   [ClockStatus.Playing]: "player.pause",
   [ClockStatus.Buffering]: "player.pause",
-  [ClockStatus.Finished]: "player.replay",
+  [ClockStatus.Finished]: "player.pause",
   [ClockStatus.Paused]: "player.play",
 } as const satisfies Record<ClockStatus, string>;
 
@@ -39,9 +44,9 @@ const STATUS_KEYS = {
 
 // One player for the Visitor page and, later, the story editor's preview (spec 004 FR-026): it knows a story,
 // its images and narration and what to do on close, and nothing about the page that opens it.
-export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProps) => {
+export const StoryPlayer = ({ story, artwork, assets, lang, initialReducedMotion, onClose }: StoryPlayerProps) => {
   const { t } = useTranslation();
-  const { isReducedMotion, toggleReducedMotion } = useReducedMotion();
+  const { isReducedMotion, toggleReducedMotion } = useReducedMotion(initialReducedMotion);
   const {
     status,
     playback,
@@ -93,7 +98,11 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
       {status === PlayerStatus.Failed ? <p role="alert">{t("player.cannotBePlayed")}</p> : null}
       {hasNarration ? <audio ref={elements.audioRef} preload="auto" /> : null}
       <div className="story-overlay">
-        {caption ? <p className="story-caption">{caption}</p> : null}
+        {caption ? (
+          <p className="story-caption" lang={lang}>
+            {caption}
+          </p>
+        ) : null}
         <div className="story-controls">
           {status === PlayerStatus.Ready ? (
             <button ref={elements.playPauseRef} type="button" onClick={togglePlaying}>
@@ -141,7 +150,7 @@ export const StoryPlayer = ({ story, artwork, assets, onClose }: StoryPlayerProp
           )}
         </div>
         {transcript === undefined ? null : (
-          <TranscriptPanel id={transcriptId} transcript={transcript} isShown={isTranscriptShown} />
+          <TranscriptPanel id={transcriptId} transcript={transcript} lang={lang} isShown={isTranscriptShown} />
         )}
       </div>
     </dialog>

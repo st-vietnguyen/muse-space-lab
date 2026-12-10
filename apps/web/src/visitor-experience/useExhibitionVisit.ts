@@ -11,11 +11,12 @@ type OpenStory = { artworkId: string; opening: number };
 // Spec 007: the state of one visit of an exhibition page. FR-012 to FR-014: the view shown; the room can be shown while
 // the browser can draw 3D and the room has not failed, and without it the grid is shown. Whether the Visitor has used a
 // switch, so the control of the view now shown takes the focus then and not when the page opens. FR-013: whether the grid
-// takes the focus, because the room had it when it failed. FR-017: the page's own Reduced Motion state. The open story,
-// or `null`. Each Start Story is a new opening; a close ends only its own opening, because a dialog closed by Escape
-// reports its close after a Start Story used at once after it.
+// takes the focus, because the room had it when it failed. FR-017: the page's own Reduced Motion state; FR-019: the
+// Visitor's choice in it, or `null`, the starting state of each player the page opens. The open story, or `null`. Each
+// Start Story is a new opening; a close ends only its own opening, because a dialog closed by Escape reports its close
+// after a Start Story used at once after it.
 export const useExhibitionVisit = () => {
-  const { isReducedMotion, toggleReducedMotion } = useReducedMotion();
+  const { isReducedMotion, visitorChoice: reducedMotionChoice, toggleReducedMotion } = useReducedMotion();
   const [room, setRoom] = useState(() => ({ canShow: canUseWebGl(), shouldFocusGrid: false }));
   const canShowRoom = room.canShow;
   const [chosenViewMode, setChosenViewMode] = useState(() => initialViewMode(canShowRoom));
@@ -35,6 +36,7 @@ export const useExhibitionVisit = () => {
 
   return {
     isReducedMotion,
+    reducedMotionChoice,
     toggleReducedMotion,
     viewMode,
     canShowRoom,

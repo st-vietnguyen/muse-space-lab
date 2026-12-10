@@ -1,4 +1,12 @@
-import { type APIRequestContext, expect, type Locator, type Page, type Request, type Route } from "@playwright/test";
+import {
+  type APIRequestContext,
+  expect,
+  type JSHandle,
+  type Locator,
+  type Page,
+  type Request,
+  type Route,
+} from "@playwright/test";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 
@@ -165,6 +173,18 @@ export function toolOf(page: Page, name: string): Locator {
 /** The artwork image inside the story player. */
 export function artworkOf(page: Page): Locator {
   return dialogOf(page).getByRole("img", { name: TITLE, exact: true });
+}
+
+/** The player's "Transcript" button and the region it shows (spec 005 FR-015–FR-017). */
+export const transcriptButtonOf = (page: Page): Locator => toolOf(page, "Transcript");
+export const transcriptOf = (page: Page): Locator =>
+  dialogOf(page).getByRole("region", { name: "Transcript", exact: true });
+
+/** Shows the transcript with a click on its button, once the button is there. */
+export async function showTranscript(page: Page): Promise<void> {
+  await expect(transcriptButtonOf(page)).toBeVisible();
+  await transcriptButtonOf(page).click();
+  await expect(transcriptOf(page)).toBeVisible();
 }
 
 /** A box on the page, as `boundingBox()` gives it. */
@@ -404,4 +424,124 @@ export async function serveNarrationInParts(
 export async function expectNoScriptRan(page: Page): Promise<void> {
   await page.waitForTimeout(300);
   expect(await page.evaluate(() => (window as unknown as { __hit?: number }).__hit)).toBeUndefined();
+}
+
+// The stills of Reduced Motion in the player (spec 005 FR-018–FR-021), at 1920 × 1080. A "picture" is an image of the
+// dialog the Visitor can see: shown, with an opacity above 0, where its opacity is its own times its ancestors' (a
+// layer may carry it); the upper one is the first in the browser's stacking order at a point both cover.
+
+export type Picture = { source: string; opacity: number; transform: string; box: Box; isAtPoint: boolean };
+export type Placement = { scale: number; left: number; top: number };
+export type Point = { x: number; y: number };
+
+/** The address of the samples' story-size image, as the browser shows it. */
+export const ARTWORK_SOURCE = "/snapshots/media/the-chair-by-the-window.svg";
+/** Inside the artwork's stage in both stills of a fade (the left 60% of the window beside an archival image). */
+export const ARTWORK_POINT = { x: 576, y: 540 };
+
+/**
+ * Scene 1 of the sample's story (artwork 1600 × 1000; region x 0.38, y 0.42, width 0.3, height 0.4) ends on its region,
+ * in a window of 1920 × 1080 (004 FR-010, FR-013: the view fills 90% of its stage in the deciding direction, centred,
+ * kept inside a 5% margin): scale = min(0.9·1920 / (0.3·1600), 0.9·1080 / (0.4·1000)) = min(3.6, 2.43) = 2.43;
+ * artwork 3888 × 2430; left = 960 − (0.38·3888 + 0.3·3888 / 2) = −1100.64; top = 540 − (0.42·2430 + 0.4·2430 / 2) =
+ * −966.6 (the margin's bound too).
+ */
+export const REGION_IN_WINDOW: Placement = { scale: 2.43, left: -1100.64, top: -966.6 };
+
+type SourcedImage = { image: HTMLImageElement; source: string };
+
+/**
+ * Calls `use` with every image of the dialog whose address is one of `sources`, shown or not, with that address: path
+ * and query, as the browser shows it; the handle is disposed of after. The one way the tests find an image by its
+ * address.
+ */
+export async function withImagesOf<Result>(
+  page: Page,
+  sources: readonly string[],
+  use: (images: JSHandle<SourcedImage[]>) => Promise<Result>,
+): Promise<Result> {
+  const images = await dialogOf(page).evaluateHandle((dialog, sources) => {
+    const sourceOf = (image: HTMLImageElement): string => {
+      const url = new URL(image.src);
+      return `${url.pathname}${url.search}`;
+    };
+    return Array.from(dialog.querySelectorAll("img"))
+      .map((image) => ({ image, source: sourceOf(image) }))
+      .filter(({ source }) => sources.includes(source));
+  }, sources);
+  try {
+    return await use(images);
+  } finally {
+    await images.dispose();
+  }
+}
+
+/**
+ * The pictures of the images at `sources` the Visitor can see in the dialog, the upper one at `point` first; a picture
+ * that does not reach `point` comes after those that do.
+ */
+export async function shownPicturesOf(page: Page, sources: readonly string[], point: Point): Promise<Picture[]> {
+  return withImagesOf(page, sources, (images) =>
+    dialogOf(page).evaluate(
+      (dialog, { images, point }) => {
+        const opacityOf = (element: Element): number => {
+          let opacity = 1;
+          for (let node: Element | null = element; node && node !== dialog; node = node.parentElement) {
+            opacity *= Number(getComputedStyle(node).opacity);
+          }
+          return opacity;
+        };
+        const stack = document.elementsFromPoint(point.x, point.y);
+        const depthOf = (element: Element): number => {
+          const depth = stack.indexOf(element);
+          return depth === -1 ? Number.POSITIVE_INFINITY : depth;
+        };
+        return images
+          .map(({ image, source }) => ({
+            image,
+            source,
+            rect: image.getBoundingClientRect(),
+            opacity: opacityOf(image),
+          }))
+          .filter(
+            ({ image, rect, opacity }) =>
+              rect.width > 0 && rect.height > 0 && opacity > 0 && getComputedStyle(image).visibility === "visible",
+          )
+          .sort((one, other) => depthOf(one.image) - depthOf(other.image))
+          .map(({ image, source, rect, opacity }) => ({
+            source,
+            opacity,
+            transform: getComputedStyle(image).transform,
+            box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
+            isAtPoint: stack.includes(image),
+          }));
+      },
+      { images, point },
+    ),
+  );
+}
+
+export function placementOf(transform: string): Placement {
+  const values = /^matrix\((.+)\)$/.exec(transform)?.[1]?.split(",").map(Number);
+  if (values?.length !== 6) throw new Error(`not a 2D matrix: ${transform}`);
+  const [scale = Number.NaN, , , , left = Number.NaN, top = Number.NaN] = values;
+  return { scale, left, top };
+}
+
+/** The transform places the artwork as `expected`, to a thousandth of the scale and a twentieth of a pixel. */
+export function expectPlacement(transform: string | undefined, expected: Placement): void {
+  const placement = placementOf(transform ?? "");
+  expect(placement.scale).toBeCloseTo(expected.scale, 3);
+  expect(placement.left).toBeCloseTo(expected.left, 1);
+  expect(placement.top).toBeCloseTo(expected.top, 1);
+}
+
+/** At `timeMs` (paused) the one picture shown is scene 1's still: the region, fully shown, no archival image. */
+export async function expectFirstStillAt(page: Page, timeMs: number): Promise<void> {
+  await seekTo(page, timeMs);
+  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], ARTWORK_POINT);
+  expect(pictures).toHaveLength(1);
+  expect(pictures[0]?.source).toBe(ARTWORK_SOURCE);
+  expect(pictures[0]?.opacity).toBe(1);
+  expectPlacement(pictures[0]?.transform, REGION_IN_WINDOW);
 }

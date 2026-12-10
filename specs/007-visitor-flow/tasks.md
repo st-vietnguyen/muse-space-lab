@@ -89,7 +89,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US1 — Go from the room into a story and back: the player
 
-- [ ] **T008** `logic` The player closes at its story's end, marks its texts with the language, and takes its starting Reduced Motion state from its opener. Stories are still opened from the grid, at once.
+- [x] **T008** `logic` The player closes at its story's end, marks its texts with the language, and takes its starting Reduced Motion state from its opener. Stories are still opened from the grid, at once.
   Tests:
   - `tests/e2e/story-player.spec.ts`, `story-narration.spec.ts`, `story-reduced-motion.spec.ts`, the tests that use "Replay" (the owner's answer of 2026-12-08, `notes.md`): each keeps its checks up to the story's end; what it checked through "Replay" becomes FR-008's behaviour. Together they must show: a story that plays to its end closes (no dialog, the grid shown, the focus on its Start Story, no frame requested afterwards, the narration's element gone); Skip in the last scene closes it; a seek to the end with the slider (pointer, and the End key) closes it; no control named "Replay" exists at any moment of a story (read at the last scene); a story started again plays from time 0, with Reduced Motion on as well, and a narrated one plays its narration from the start of its file.
   - New, in `story-player.spec.ts`: with the sample (`lang` "en") the caption and the transcript's text carry `lang="en"`; with a served snapshot whose `lang` is "vi", `lang="vi"`.
