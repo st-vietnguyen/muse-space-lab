@@ -139,6 +139,94 @@ export async function expectNoFramesFor(page: Page, milliseconds: number): Promi
   expect(await frameCalls(page)).toBe(calls);
 }
 
+type DrawCounter = { __drawCalls: number };
+
+/** The drawing functions of WebGL 2, each of which draws once per call. */
+const DRAW_FUNCTIONS = [
+  "drawArrays",
+  "drawElements",
+  "drawArraysInstanced",
+  "drawElementsInstanced",
+  "drawRangeElements",
+] as const;
+
+/** Counts every WebGL draw call the page makes from now on; read the count with `drawCalls`. */
+export async function countDrawCalls(page: Page): Promise<void> {
+  await page.addInitScript((names) => {
+    const counter = window as unknown as DrawCounter;
+    counter.__drawCalls = 0;
+    const prototype = WebGL2RenderingContext.prototype as unknown as Record<string, (...values: unknown[]) => unknown>;
+    for (const name of names) {
+      const original = prototype[name];
+      if (original === undefined) throw new Error(`WebGL 2 has no ${name}`);
+      prototype[name] = function (this: WebGL2RenderingContext, ...values: unknown[]) {
+        counter.__drawCalls += 1;
+        return original.apply(this, values);
+      };
+    }
+  }, DRAW_FUNCTIONS);
+}
+
+/** How many WebGL draw calls the page has made since `countDrawCalls`. */
+export async function drawCalls(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as DrawCounter).__drawCalls);
+}
+
+type AnimationLog = { __animationsMade: number };
+
+/**
+ * From the page's start on, holds every animation the page makes with `Element.animate`: it is paused at its start, so
+ * a test can look at it at any time (`seekAnimations`) and then let it end (`finishAnimations`); counts them too
+ * (`animationsMade`).
+ */
+export async function holdAnimations(page: Page): Promise<void> {
+  await page.addInitScript(() => {
+    const log = window as unknown as AnimationLog;
+    log.__animationsMade = 0;
+    const original = Element.prototype.animate;
+    Element.prototype.animate = function (this: Element, ...values: Parameters<Element["animate"]>) {
+      const animation = original.apply(this, values);
+      animation.pause();
+      log.__animationsMade += 1;
+      return animation;
+    };
+  });
+}
+
+/** How many animations the page has made with `Element.animate` since `holdAnimations`. */
+export async function animationsMade(page: Page): Promise<number> {
+  return page.evaluate(() => (window as unknown as AnimationLog).__animationsMade);
+}
+
+/** The duration of each animation the page has now, in milliseconds. */
+export async function animationDurationsOf(page: Page): Promise<number[]> {
+  return page.evaluate(() =>
+    document.getAnimations().map((animation) => Number(animation.effect?.getComputedTiming().duration)),
+  );
+}
+
+/** Waits until the page has an animation, and gives the duration of each it has then (`animationDurationsOf`). */
+export async function heldAnimationsOf(page: Page): Promise<number[]> {
+  await expect.poll(async () => (await animationDurationsOf(page)).length).toBeGreaterThan(0);
+  return animationDurationsOf(page);
+}
+
+/** Sets every animation of the page to `share` of its duration (0 its start, 1 its end); a held one stays paused. */
+export async function seekAnimations(page: Page, share: number): Promise<void> {
+  await page.evaluate((share) => {
+    for (const animation of document.getAnimations()) {
+      animation.currentTime = share * Number(animation.effect?.getComputedTiming().duration);
+    }
+  }, share);
+}
+
+/** Lets every animation of the page end at once, as if it had run to its end. */
+export async function finishAnimations(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    for (const animation of document.getAnimations()) animation.finish();
+  });
+}
+
 /** The sample exhibition of 004, without narration. */
 const SAMPLE_PAGE = "/e/sample-exhibition";
 /** The title of the samples' one artwork, and its first caption. */
@@ -147,6 +235,19 @@ export const CAPTION_1 = "Morning light on the chair by the window.";
 
 export function dialogOf(page: Page): Locator {
   return page.getByRole("dialog");
+}
+
+/** Presses Tab and Shift+Tab and checks after each press that the focus stays in the dialog (spec 004 FR-024). */
+export async function expectFocusKeptInDialog(page: Page): Promise<void> {
+  for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
+    await page.keyboard.press(key);
+    // Inside the dialog, or on no element of the page (the browser's own controls).
+    expect(
+      await dialogOf(page).evaluate(
+        (dialog) => dialog.contains(document.activeElement) || document.activeElement === document.body,
+      ),
+    ).toBe(true);
+  }
 }
 
 /** The story player's progress bar. */

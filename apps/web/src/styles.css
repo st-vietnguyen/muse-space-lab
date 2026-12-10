@@ -68,6 +68,20 @@ html:has(dialog[open]) {
   color: #eee;
 }
 
+/* Spec 007 FR-002, FR-004: a player opened from a box on the page lets the page show through, dimmed, while its story
+   loads, its picture moves in, or after a failure. Its own backdrop is clear: the browser's would dim the page twice. */
+.story-player-over-room {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.story-player-over-room::backdrop {
+  background: transparent;
+}
+
+.story-player-over-room .story-stage {
+  background: transparent;
+}
+
 /* Opaque, so a layer fading in covers the picture underneath evenly, also where it draws nothing (005 FR-020). */
 .story-stage {
   position: absolute;

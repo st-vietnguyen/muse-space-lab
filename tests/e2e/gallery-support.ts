@@ -17,7 +17,7 @@ import {
   type ScreenView,
 } from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
-import { gridOf, openStory, progressOf, sample, showGrid } from "./support.js";
+import { dialogOf, gridOf, openStory, progressOf, sample, showGrid, START } from "./support.js";
 
 // The room of spec 006 and the grid view that replaces the list below it (spec 007), for every browser test that looks
 // at them.
@@ -210,10 +210,18 @@ export async function coloursAt(page: Page, points: readonly ScreenPoint[]): Pro
   );
 }
 
-/** Starts the first artwork's story from the grid view and checks that it opens and plays. */
-export async function expectStoryPlays(page: Page): Promise<void> {
-  await openStory(page);
+/**
+ * Starts a story with `open`, the first artwork's from the grid view unless given, and checks that it opens and plays.
+ */
+export async function expectStoryPlays(page: Page, open: (page: Page) => Promise<void> = openStory): Promise<void> {
+  await open(page);
+  await expect(dialogOf(page)).toBeVisible();
   await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
+}
+
+/** Starts the viewed artwork's story with the room's Start Story (spec 007 FR-001), for `expectStoryPlays`. */
+export async function startInRoom(page: Page): Promise<void> {
+  await controlOf(page, START.name).click();
 }
 
 /** Shows the grid view and checks that it shows each title. */
@@ -288,7 +296,7 @@ export function statusOf(page: Page): Locator {
   return galleryOf(page).getByRole("status");
 }
 
-/** One of the 3D view's three buttons, by its accessible name. */
+/** One of the 3D view's buttons, by its accessible name. */
 export function controlOf(page: Page, name: string): Locator {
   return galleryOf(page).getByRole("button", { name, exact: true });
 }

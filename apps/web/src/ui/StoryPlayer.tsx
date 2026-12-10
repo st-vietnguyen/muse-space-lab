@@ -1,4 +1,4 @@
-import { ClockStatus } from "@musespace/story-runtime";
+import { type Box, ClockStatus } from "@musespace/story-runtime";
 import type { Story } from "@musespace/story-schema";
 import { type ChangeEvent, type KeyboardEvent, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -24,6 +24,12 @@ export type StoryPlayerProps = {
   lang?: string;
   /** Spec 007 FR-019: the player's starting Reduced Motion choice; `null` or none follows the system's setting. */
   initialReducedMotion?: boolean | null;
+  /**
+   * Spec 007 FR-002, FR-004: the box on the page the artwork's picture moves in from. With one, the page shows through,
+   * dimmed, until the story plays, and the story starts after the opening move (at once with Reduced Motion on);
+   * without one the player opens at once, over a black background.
+   */
+  enterFrom?: Box | null;
   onClose: () => void;
 };
 
@@ -38,13 +44,22 @@ const PLAY_PAUSE_KEYS = {
 // The status's text by the player's status, unless the narration waits; empty when there is none to show.
 const STATUS_KEYS = {
   [PlayerStatus.Loading]: "player.loading",
+  [PlayerStatus.Entering]: null,
   [PlayerStatus.Ready]: null,
   [PlayerStatus.Failed]: null,
 } as const satisfies Record<PlayerStatus, string | null>;
 
 // One player for the Visitor page and, later, the story editor's preview (spec 004 FR-026): it knows a story,
 // its images and narration and what to do on close, and nothing about the page that opens it.
-export const StoryPlayer = ({ story, artwork, assets, lang, initialReducedMotion, onClose }: StoryPlayerProps) => {
+export const StoryPlayer = ({
+  story,
+  artwork,
+  assets,
+  lang,
+  initialReducedMotion,
+  enterFrom = null,
+  onClose,
+}: StoryPlayerProps) => {
   const { t } = useTranslation();
   const { isReducedMotion, toggleReducedMotion } = useReducedMotion(initialReducedMotion);
   const {
@@ -59,7 +74,7 @@ export const StoryPlayer = ({ story, artwork, assets, lang, initialReducedMotion
     skip,
     seek,
     seekWithKey,
-  } = useStoryPlayer({ story, artwork, assets, isReducedMotion });
+  } = useStoryPlayer({ story, artwork, assets, isReducedMotion, enterFrom });
   // Spec 005 FR-017: whether the transcript is shown is the player's UI state only; the playback never reads it.
   const [isTranscriptShown, setIsTranscriptShown] = useState(false);
   const { volume, isMuted, setVolume, toggleMuted } = useSoundLevel(elements.audioRef);
@@ -70,6 +85,8 @@ export const StoryPlayer = ({ story, artwork, assets, lang, initialReducedMotion
   const statusKey = isWaiting ? "player.waiting" : STATUS_KEYS[status];
   // Spec 005 FR-015: the transcript is offered with the other controls of a story that plays.
   const transcript = status === PlayerStatus.Ready ? story.transcript : undefined;
+  // Spec 007 FR-002: opened from a box, the player shows the page behind it, dimmed, until the story plays.
+  const isOverRoom = enterFrom !== null && status !== PlayerStatus.Ready;
 
   const handleSeekKeyDown = (event: KeyboardEvent<HTMLInputElement>): void => {
     if (!isSeekKey(event.key)) return;
@@ -80,7 +97,12 @@ export const StoryPlayer = ({ story, artwork, assets, lang, initialReducedMotion
   const handleSeekChange = (event: ChangeEvent<HTMLInputElement>): void => seek(Number(event.currentTarget.value));
 
   return (
-    <dialog ref={elements.dialogRef} className="story-player" aria-label={artwork.title} onClose={onClose}>
+    <dialog
+      ref={elements.dialogRef}
+      className={isOverRoom ? "story-player story-player-over-room" : "story-player"}
+      aria-label={artwork.title}
+      onClose={onClose}
+    >
       {/* Spec 005 FR-020: during a Reduced Motion fade the still of the scene before lies under the one fading in. */}
       {status === PlayerStatus.Ready && isReducedMotion ? (
         <PictureLayer
@@ -91,7 +113,8 @@ export const StoryPlayer = ({ story, artwork, assets, lang, initialReducedMotion
           isHiddenFromAssistiveTechnology
         />
       ) : null}
-      {status === PlayerStatus.Ready ? (
+      {/* Spec 007 FR-004: the opening move moves this picture, the one the story then plays in. */}
+      {status === PlayerStatus.Entering || status === PlayerStatus.Ready ? (
         <PictureLayer layer={elements.picture} artwork={artwork} archivalIds={archivalIds} assets={assets} />
       ) : null}
       <p role="status">{statusKey === null ? null : t(statusKey)}</p>

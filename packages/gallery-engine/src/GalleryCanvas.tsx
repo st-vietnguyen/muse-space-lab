@@ -250,12 +250,14 @@ const CameraRig = ({
 
 // `artworks` and the callbacks keep their identity from render to render. When `artworks` or `onStatusChange` changes,
 // the images load again and "Loading" is reported until they have; when another callback changes, the canvas renders
-// again and asks for a frame.
+// again and asks for a frame. Spec 007 FR-006: while `isPaused` the canvas draws nothing, also after a resize; it draws
+// again, for the view's shape then, as soon as it is no longer paused.
 type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
   viewedArtworkId: string | null; // null = the whole room
   isMotionReduced: boolean;
+  isPaused: boolean;
   onSelect: (artworkId: string) => void;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
@@ -269,6 +271,7 @@ const GalleryScene = ({
   artworks,
   viewedArtworkId,
   isMotionReduced,
+  isPaused,
   onSelect,
   onMovingChange,
   onStatusChange,
@@ -278,7 +281,11 @@ const GalleryScene = ({
   if (textures === null) return null;
   return (
     // Measured again only when its size changes: a scroll of the page would otherwise ask for frames.
-    <Canvas frameloop="demand" resize={{ scroll: false }} camera={{ fov: template.camera.verticalFovDegrees }}>
+    <Canvas
+      frameloop={isPaused ? "never" : "demand"}
+      resize={{ scroll: false }}
+      camera={{ fov: template.camera.verticalFovDegrees }}
+    >
       <CameraRig
         template={template}
         artworks={artworks}

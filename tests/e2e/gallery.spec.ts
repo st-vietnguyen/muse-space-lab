@@ -47,6 +47,7 @@ import {
   sampleArtworkOf,
   screenPointOf,
   screenRectOf,
+  startInRoom,
   statusOf,
   surfaceColours,
   viewingInSample,
@@ -69,11 +70,10 @@ import {
   holdBack,
   MARKUP,
   openPage,
-  ROOM_VIEW,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
-  switchOf,
+  START,
 } from "./support.js";
 
 // Spec 006, T007: the room on the exhibition page, its loading and failure states, and drawing only on change.
@@ -114,6 +114,10 @@ const MID_MOVE_MS = 400;
 // about 960 × 400. A shape (width ÷ height) above FLAT_SHAPE is clearly no longer 16:9 (about 1.78).
 const LOW_WINDOW = { width: 1280, height: 500 };
 const FLAT_SHAPE = 2.2;
+// A window so high that the room's controls, under the 3D view at its full 16:9 size, lie above the story player's own
+// row of controls at the bottom of the window (at 1280 × 720 that row covers them), so a click on a room control while
+// the player is open lands on the player's stage, where the player has no control.
+const HIGH_WINDOW = { width: 1280, height: 900 };
 // On the way between the two side walls the camera faces the back wall about half way through the move, for some tens
 // of milliseconds only; the page's clock is stopped and moved on in steps of CLOCK_STEP_MS, and the middle of the canvas
 // is read at each step from MIDDLE_FROM_MS to MIDDLE_TO_MS after the move is asked for.
@@ -408,20 +412,22 @@ test.describe("3D gallery", () => {
     await expectNoFramesFor(page, 1000);
   });
 
-  // Spec 007 FR-015: a story from the grid closes to the grid; "3D room" shows the room again.
-  test("should request no frame after a story from the grid is closed, and show the whole room with 3D room", async ({
+  // Spec 007 FR-006, FR-010: the room stays on the page behind a story started in it, and after the story it shows the
+  // artwork viewed before; once it is drawn again, it requests no frame.
+  test("should request no frame after a story started in the room is closed, and show the artwork viewed before", async ({
     page,
   }) => {
     await openRoom(page);
-    await expectStoryPlays(page);
+    await recordBusy(page);
+    await viewBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center), BACK_ARTWORK);
+    await expectStoryPlays(page, startInRoom);
 
     await dialogOf(page).getByRole("button", { name: "Close" }).click();
     await expect(dialogOf(page)).toHaveCount(0);
 
+    await expect(statusOf(page)).toHaveText(viewingInSample(BACK_ARTWORK));
+    await expectViewing(page, BACK_ARTWORK);
     await expectNoFramesFor(page, 500);
-    await switchOf(page, ROOM_VIEW).click();
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
-    await expectOverview(page);
   });
 
   test("should make only GET requests to the page's own site and none for a story-size image while showing the room", async ({
@@ -567,8 +573,8 @@ test.describe("3D gallery, moving between artworks", () => {
     await viewBy(page, previous, THIRD_ARTWORK);
   });
 
-  // Spec 007 FR-012: the room view has no Start Story of the list any more, so the part of this test that pressed the
-  // arrow keys on it has no control to press them on (T007, `tasks.md`).
+  // Spec 007 FR-012: the room view has no Start Story of the list any more; the arrow keys with the focus on the room's
+  // own Start Story (FR-001) are checked in `visit-story.spec.ts`.
   test("should do what Next and Previous do with the arrow keys on the region or a button", async ({ page }) => {
     test.setTimeout(60_000);
     await openRoom(page);
@@ -723,7 +729,8 @@ test.describe("3D gallery, moving between artworks", () => {
     }
   });
 
-  test("should reach the region and its three buttons with Tab, each named and outlined, and work with Enter and Space", async ({
+  // Spec 007 FR-001: Start Story is the room's fourth button, after Whole room.
+  test("should reach the region and its four buttons with Tab, each named and outlined, and work with Enter and Space", async ({
     page,
   }) => {
     await openRoom(page);
@@ -732,12 +739,13 @@ test.describe("3D gallery, moving between artworks", () => {
     await page.keyboard.press("Tab");
     await expect(galleryOf(page)).toBeFocused();
     await expectFocusOutline(galleryOf(page));
-    for (const name of [PREVIOUS_ARTWORK, NEXT_ARTWORK, WHOLE_ROOM_CONTROL]) {
+    for (const name of [PREVIOUS_ARTWORK, NEXT_ARTWORK, WHOLE_ROOM_CONTROL, START.name]) {
       await page.keyboard.press("Tab");
       await expect(controlOf(page, name)).toBeFocused();
       await expectFocusOutline(controlOf(page, name));
     }
 
+    await page.keyboard.press("Shift+Tab");
     await page.keyboard.press("Shift+Tab");
     await expect(controlOf(page, NEXT_ARTWORK)).toBeFocused();
     await moveBy(page, () => page.keyboard.press("Enter"));
@@ -748,31 +756,43 @@ test.describe("3D gallery, moving between artworks", () => {
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
   });
 
-  test("should not react to the arrow keys or a click on an artwork while the story player is open", async ({
+  // Spec 007 FR-006: a story is started with the room's Start Story, so the room stays on the page, facing the artwork,
+  // while the player is open.
+  test("should not react to the arrow keys or a click on Whole room while the story player is open over the room", async ({
     page,
   }) => {
+    await page.setViewportSize(HIGH_WINDOW);
     await openRoom(page);
+    await recordBusy(page);
+    await viewBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center), BACK_ARTWORK);
     const before = await pictureOf(page);
-    const { x, y } = screenPointOf(await overviewOf(page), hungOf(BACK_ARTWORK).center);
-    await expectStoryPlays(page);
+    const earlier = (await busyChanges(page)).length;
+    await expectStoryPlays(page, startInRoom);
+    // Where Whole room is now, behind the open player, in the same scroll position as the click: a click there would
+    // turn the room to the whole room if the page behind the player took it.
+    const wholeRoom = await controlOf(page, WHOLE_ROOM_CONTROL).boundingBox();
+    if (wholeRoom === null) throw new Error("Whole room has no box");
+    const { x, y } = middleOf(wholeRoom);
+    // The click must reach no control of the player either, or it would test the player instead of the room.
+    expect(
+      await page.evaluate(({ x, y }) => (document.elementFromPoint(x, y)?.closest("button, input") ?? null) !== null, {
+        x,
+        y,
+      }),
+    ).toBe(false);
 
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
     await page.mouse.click(x, y);
     await dialogOf(page).getByRole("button", { name: "Close" }).click();
     await expect(dialogOf(page)).toHaveCount(0);
-    // Spec 007 FR-015: a story from the grid closes to the grid; "3D room" shows the room again, drawn anew.
-    await switchOf(page, ROOM_VIEW).click();
-    // The room shown again is a new region; its busy changes are watched from the switch on.
-    await recordBusy(page);
 
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
-    await expectOverview(page);
-    expect(await busyChanges(page)).toEqual([]);
+    await expect(statusOf(page)).toHaveText(viewingInSample(BACK_ARTWORK));
+    expect((await busyChanges(page)).slice(earlier)).toEqual([]);
     expect(isSamePicture(await pictureOf(page), before)).toBe(true);
     // Once the player is closed, the room answers the keyboard again.
     await galleryOf(page).focus();
-    await viewBy(page, () => page.keyboard.press("ArrowRight"), FIRST_ARTWORK);
+    await viewBy(page, () => page.keyboard.press("ArrowRight"), THIRD_ARTWORK);
   });
 
   test("should keep the viewed artwork in the middle and wholly visible after a resize to 1280 × 500, which flattens the view, at rest", async ({

@@ -99,7 +99,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   Files: `apps/web/src/ui/StoryPlayer.tsx`, `apps/web/src/ui/useStoryPlayer.ts`, `apps/web/src/ui/TranscriptPanel.tsx`, `apps/web/src/ui/useReducedMotion.ts`, `apps/web/src/visitor-experience/useExhibitionVisit.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/locales/en.json`, `tests/e2e/story-player.spec.ts`, `tests/e2e/story-narration.spec.ts`, `tests/e2e/story-reduced-motion.spec.ts`, `tests/e2e/visit-reduced-motion.spec.ts`, `tests/e2e/support.ts`
   FR-007 (a story started again), FR-008, FR-019, FR-029 · AC-08
 
-- [ ] **T009** `logic` Start Story in the room, the paused room and the opening move. A story still closes at once (T010 adds the closing move).
+- [x] **T009** `logic` Start Story in the room, the paused room and the opening move. A story still closes at once (T010 adds the closing move).
   Tests:
   - `tests/web/picture-move.test.ts` (new): `transformOnto({ left: 236.8, top: 108, width: 806.4, height: 504 }, { width: 1600, height: 1000 })` is `translate(236.8px, 108px) scale(0.504)`; for a box of other proportions (800 × 400 at (100, 100), the same artwork) the picture has the box's width and is centred on it: `translate(100px, 50px) scale(0.5)`. `firstPlace({ width: 1280, height: 720 }, { width: 1600, height: 1000 })` is the box (121.6, 36, 1036.8, 648), and for three more window and artwork sizes it equals `fitView` of the whole artwork on `stageSize(window, null)` turned into a box; a window without area gives a box of zeros. `MOVE_MS` is 600.
   - `tests/e2e/visit-story.spec.ts` (new), at 1280 × 720 and, for the two box checks, also at 1100 × 900:

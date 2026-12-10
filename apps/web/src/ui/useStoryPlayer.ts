@@ -1,4 +1,4 @@
-import type { ReducedFrame, Size, Still, StoryPlayback } from "@musespace/story-runtime";
+import type { Box, ReducedFrame, Size, Still, StoryPlayback } from "@musespace/story-runtime";
 import {
   ClockStatus,
   createStoryCanvas,
@@ -13,6 +13,7 @@ import { archivalAssetIds, type Story, totalDurationMs } from "@musespace/story-
 import { createRef, type RefObject, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 
 import { PlayerStatus } from "../enums/index.js";
+import { firstPlace, MOVE_MS, transformOf, transformOnto } from "./picture-move.js";
 import { keySeekTargetMs, skipTargetMs } from "./player-seek.js";
 
 type UseStoryPlayerOptions = {
@@ -22,6 +23,8 @@ type UseStoryPlayerOptions = {
   assets: Record<string, string>;
   /** Spec 005 FR-019, FR-020: the still pictures instead of the moving one, from the next frame on. */
   isReducedMotion: boolean;
+  /** Spec 007 FR-004: the box the picture moves in from once the media have loaded; `null` opens at once. */
+  enterFrom: Box | null;
 };
 
 /** The elements of one picture the frame loop draws into: its stage, the clipped artwork and the archival images. */
@@ -92,7 +95,7 @@ const drawPicture = ({ layer, picture, opacity, windowSize, artworkSize, archiva
   if (layer.clipRef.current) layer.clipRef.current.style.width = `${stage.width}px`;
   const artworkImage = layer.artworkRef.current;
   if (artworkImage) {
-    artworkImage.style.transform = `translate(${placement.left}px, ${placement.top}px) scale(${placement.scale})`;
+    artworkImage.style.transform = transformOf(placement);
   }
   for (const [id, archival] of layer.archivalRefs.current) {
     const size = archivalSizes.get(id);
@@ -124,6 +127,45 @@ const createPictureLayer = (): PictureLayerElements => {
   };
 };
 
+// Spec 007 FR-004: both parts of a move change slowly at the start and at the end, and stay at their end until the
+// player takes over.
+const MOVE_TIMING: KeyframeAnimationOptions = { duration: MOVE_MS, easing: "ease-in-out", fill: "forwards" };
+
+type StatusFacts = { hasFailed: boolean; isLoaded: boolean; hasEntered: boolean };
+
+const statusOf = ({ hasFailed, isLoaded, hasEntered }: StatusFacts): PlayerStatus => {
+  if (hasFailed) return PlayerStatus.Failed;
+  if (!isLoaded) return PlayerStatus.Loading;
+  return hasEntered ? PlayerStatus.Ready : PlayerStatus.Entering;
+};
+
+type OpeningMoveOptions = { dialog: HTMLDialogElement; layer: PictureLayerElements; from: Box; artworkSize: Size };
+
+// Spec 007 FR-004: the artwork's picture goes from `from` to the story's first place for the window it begins in, while
+// the dialog's dimmed background turns to the player's own. The picture's own place is the first place already, so it
+// stays there when the animations are taken away; it is shown whole across the window, in which nothing else is drawn.
+// Gives the animations, to wait for and to cancel; none when the picture is not there.
+const startOpeningMove = ({ dialog, layer, from, artworkSize }: OpeningMoveOptions): Animation[] => {
+  const image = layer.artworkRef.current;
+  const clip = layer.clipRef.current;
+  if (!image || !clip) return [];
+  const windowSize = { width: dialog.clientWidth, height: dialog.clientHeight };
+  const to = transformOnto(firstPlace(windowSize, artworkSize), artworkSize);
+  const dialogStyle = getComputedStyle(dialog);
+  clip.style.width = `${windowSize.width}px`;
+  image.style.transform = to;
+  return [
+    image.animate([{ transform: transformOnto(from, artworkSize) }, { transform: to }], MOVE_TIMING),
+    dialog.animate(
+      [
+        { backgroundColor: dialogStyle.backgroundColor },
+        { backgroundColor: dialogStyle.getPropertyValue("--player-background").trim() },
+      ],
+      MOVE_TIMING,
+    ),
+  ];
+};
+
 const loadImage = (url: string): Promise<Size> =>
   new Promise((resolve, reject) => {
     const image = new Image();
@@ -140,6 +182,7 @@ export const useStoryPlayer = ({
   artwork,
   assets,
   isReducedMotion,
+  enterFrom,
 }: UseStoryPlayerOptions): StoryPlayerControls => {
   const dialogRef = useRef<HTMLDialogElement>(null);
   const [picture] = useState(createPictureLayer);
@@ -159,6 +202,8 @@ export const useStoryPlayer = ({
   // Spec 005 FR-009: the story starts when its narration can start playing too; a story without one needs none.
   const [isNarrationLoaded, setIsNarrationLoaded] = useState(!hasNarration);
   const [hasFailed, setHasFailed] = useState(false);
+  // Spec 007 FR-004, FR-005: a player opened from a box starts its story once its picture has moved in.
+  const [hasEntered, setHasEntered] = useState(enterFrom === null);
   const [playback, setPlayback] = useState<ClockStatus>(ClockStatus.Playing);
   const [caption, setCaption] = useState<string | null>(null);
   // Stable between renders: the image-loading effect depends on this list, and a new one at each render would
@@ -167,7 +212,7 @@ export const useStoryPlayer = ({
   const lengthMs = totalDurationMs(story);
   const { url: artworkUrl, width: artworkWidth, height: artworkHeight } = artwork;
   const isLoaded = areImagesLoaded && isNarrationLoaded;
-  const status = hasFailed ? PlayerStatus.Failed : isLoaded ? PlayerStatus.Ready : PlayerStatus.Loading;
+  const status = statusOf({ hasFailed, isLoaded, hasEntered });
 
   // A command on the story's playback, drawn at once; nothing before it exists (the controls are disabled then).
   const command = (action: (storyPlayback: StoryPlayback) => void): void => {
@@ -229,6 +274,32 @@ export const useStoryPlayer = ({
       cancelled = true;
     };
   }, [archivalIds, artworkUrl, assets]);
+
+  // Spec 007 FR-004, FR-005, FR-018: once the media have loaded, the opening move runs and the story starts when it has
+  // ended. With Reduced Motion on at that moment the story is shown at once; a change of it during the move leaves the
+  // move to its end. Laid out before the first paint of the move, so the picture is never seen off its frame.
+  useLayoutEffect(() => {
+    const dialog = dialogRef.current;
+    if (status !== PlayerStatus.Entering || enterFrom === null || !dialog) return;
+    if (isReducedMotionRef.current) {
+      setHasEntered(true);
+      return;
+    }
+    const artworkSize = { width: artworkWidth, height: artworkHeight };
+    const moves = startOpeningMove({ dialog, layer: picture, from: enterFrom, artworkSize });
+    let isCancelled = false;
+    Promise.all(moves.map((move) => move.finished)).then(
+      () => {
+        if (!isCancelled) setHasEntered(true);
+      },
+      // A move cancelled by the clean-up below, when the player closes or fails: nothing is to start.
+      () => {},
+    );
+    return () => {
+      isCancelled = true;
+      moves.forEach((move) => move.cancel());
+    };
+  }, [status, enterFrom, artworkWidth, artworkHeight, picture]);
 
   useEffect(() => {
     // Spec 005 FR-009: with a failure every control but Close goes away or is disabled, so the focus goes to Close.

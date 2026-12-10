@@ -41,6 +41,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
     handleShowRoom,
     handleRoomUnavailable,
     openStory,
+    isRoomPaused,
     handleStartStory,
     handleCloseStory,
   } = useExhibitionVisit();
@@ -71,7 +72,9 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
         <GalleryView
           snapshot={snapshotLoad.snapshot}
           isMotionReduced={isReducedMotion}
+          isPaused={isRoomPaused}
           onUnavailable={handleRoomUnavailable}
+          onStartStory={handleStartStory}
         >
           <button type="button" autoFocus={hasSwitchedView} onClick={handleShowGrid}>
             {t("gallery.gridView")}
@@ -100,6 +103,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           assets={assetUrls}
           lang={exhibition.lang}
           initialReducedMotion={reducedMotionChoice}
+          enterFrom={openStory.enterFrom}
           onClose={() => handleCloseStory(openStory.opening)}
         />
       ) : null}
