@@ -6,7 +6,7 @@ The first commit on branch `008-db-foundation` holds `spec.md`, `plan.md`, this 
 
 No `AC-xx` of the vision names this feature (spec, "Context"); each task lists its FRs.
 
-Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): in `tests/hooks/git-repos.mjs`, `tempDir` and `removeTempDirs` (a temporary folder that the test removes), `writeTool(bin, name, lines)` (an executable stub script) and `envWithToolsFirst(bin)` (an environment whose `PATH` finds the stubs first); `deepFreeze` in `tests/deep-freeze.ts`; the ESLint run of `tests/boundaries/eslint.test.ts` over `tests/fixtures/boundaries/`. Nothing else serves the server, the database or a spawned process. A helper this feature writes for more than one test file goes into `tests/integration/support.ts` (integration) or `tests/api/support.ts` (unit), never into a second file.
+Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): in `tests/hooks/git-repos.mjs`, `tempDir` and `removeTempDirs` (a temporary folder that the test removes), `writeTool(bin, name, lines)` (an executable stub script) and `envWithToolsFirst(bin)` (an environment whose `PATH` finds the stubs first); `deepFreeze` in `tests/deep-freeze.ts`; the ESLint run of `tests/boundaries/eslint.test.ts` over `tests/fixtures/boundaries/`. Nothing else serves the server, the database or a spawned process. A helper this feature writes for more than one test file goes into `tests/integration/support.ts` (integration), `tests/api/support.ts` (unit tests of `apps/api`) or `tests/support/processes.ts` (spawning a process, shared by `tests/api/` and `tests/scripts/`, T004), never into a second file.
 
 ## US1 — Run the server locally: the server
 
@@ -45,13 +45,13 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
 
 ## US3 — Test against a local copy
 
-- [ ] **T004** `logic` The local Supabase at run time: `readLocalSupabase` and `with-local-supabase`.
+- [x] **T004** `logic` The local Supabase at run time: `readLocalSupabase` and `with-local-supabase`.
   Tests (`tests/scripts/local-supabase.test.ts`, a fake `runStatus`):
   - Status JSON with every field (written in the test, with made-up values): `databaseUrl`, `restUrl` and `anonKey` are the fields `DB_URL`, `REST_URL` and `ANON_KEY`; `secretValues` holds exactly `SERVICE_ROLE_KEY`, `SECRET_KEY`, `S3_PROTOCOL_ACCESS_KEY_SECRET`, `JWT_SECRET` and the whole `DB_URL`.
   - Exit code 1 (the CLI's answer when the services are stopped), output that is not JSON, and JSON without `DB_URL` (one case per missing field): an error whose message says to run `pnpm exec supabase start`; the message does not contain the output's values.
   - The default `runStatus` sets `DO_NOT_TRACK=1` and `SUPABASE_NO_UPDATE_NOTIFIER=1` for the CLI: the stub `supabase` below answers its JSON only when both are set and exits 1 otherwise, so the run through `with-local-supabase.ts` proves it. The test deletes both variables from the environment `envWithToolsFirst` returns before it spawns (the dev container sets both for every process), so only `runStatus` can set them.
   - `with-local-supabase.ts`, spawned with a fake status (a stub `supabase` first on `PATH`, made with `writeTool` in a `tempDir` and `envWithToolsFirst`, `tests/hooks/git-repos.mjs`) and the command `node -e "console.log(process.env.DATABASE_URL)"`: prints the stub's `DB_URL` and exits 0; with a command that exits 3, exits 3; with a stub that fails, exits non-zero with the message of FR-012 and never runs the command.
-  Files: `scripts/local-supabase.ts`, `scripts/with-local-supabase.ts`, `tests/scripts/local-supabase.test.ts`
+  Files: `scripts/local-supabase.ts`, `scripts/with-local-supabase.ts`, `tests/scripts/local-supabase.test.ts`, `tests/hooks/git-repos.d.mts` (new: the types of the helpers of `git-repos.mjs` that a TypeScript test imports; `checkJs` reports the untyped helpers otherwise), `tests/support/processes.ts` (new: spawning a process in a group of its own and killing the group at a time limit and on close, taken out of `tests/api/main.test.ts` so both spawning tests share it; T004 tests review), `tests/api/main.test.ts` (uses it; its checks unchanged)
   FR-011, FR-012
 
 - [ ] **T005** `logic` Integration tests on the local Supabase: the projects `unit` and `integration`, the database module and the health check against the real database.
@@ -59,9 +59,9 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
   - `connectDatabase(local databaseUrl)`: `buildServer` with its ping answers `GET /health` with 200 and both states `ok` (FR-002 on a real database).
   - `connectDatabase("postgresql://postgres:postgres@127.0.0.1:1/postgres")` (nothing listens): 503 `unavailable` within 3 s, and a second `GET /health` on the same server answers again (FR-003, FR-004).
   - Recovery: `connectDatabase` through a TCP proxy written in the test file (Node's `net`) in front of the local database: 200; proxy closed: 503; proxy opened again on the same port: 200, same server, same connection pool (FR-005).
-  - `main.ts` spawned (`tsx`) with the local `DATABASE_URL` and a free port (the helpers `startMain` and `holdPort` of `tests/api/main.test.ts` move into a support file both test files import, unchanged): `GET http://127.0.0.1:<port>/health` answers 200 within 10 s; the process is ended in `afterAll` (US1 scenario 1).
+  - `main.ts` spawned (`tsx`) with the local `DATABASE_URL` and a free port (spawned with the process-group helper of `tests/support/processes.ts`, T004, and `holdPort`): `GET http://127.0.0.1:<port>/health` answers 200 within 10 s; the process is ended in `afterAll` (US1 scenario 1).
   - Running `pnpm test` with the local Supabase stopped is not automated (it would stop the shared services); the code review checks that `vitest run --project unit` collects no file of `tests/integration/` (`vitest list --project unit`), and the lead runs `pnpm test` once with the services stopped (SC-005).
-  Files: `vitest.config.ts`, `package.json` (scripts `test`, `test:coverage`, `api:dev`, and `test:integration` as `vitest run --project integration`), `apps/api/src/database/database.ts`, `tests/integration/global-setup.ts`, `tests/integration/support.ts`, `tests/integration/health.test.ts`, `tests/api/support.ts` (new: `startMain`, `holdPort`), `tests/api/main.test.ts` (imports them)
+  Files: `vitest.config.ts`, `package.json` (scripts `test`, `test:coverage`, `api:dev`, and `test:integration` as `vitest run --project integration`), `apps/api/src/database/database.ts`, `tests/integration/global-setup.ts`, `tests/integration/support.ts`, `tests/integration/health.test.ts`
   FR-002 to FR-005, FR-010, FR-011, FR-013, FR-019 · SC-001, SC-005
 
 ## US2 and US4 — Versioned changes and the lockdown
