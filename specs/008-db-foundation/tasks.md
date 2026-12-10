@@ -35,7 +35,7 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
   Files: `apps/api/package.json` (`fastify`), `apps/api/src/health.ts`, `apps/api/src/server.ts`, `apps/api/src/enums/health-state.ts`, `apps/api/src/enums/index.ts`, `pnpm-lock.yaml`, `tests/api/health.test.ts`, `tests/api/server.test.ts`
   FR-001, FR-002, FR-003, FR-004
 
-- [ ] **T003** `logic` The server's start: `main.ts` stops on a bad setting.
+- [x] **T003** `logic` The server's start: `main.ts` stops on a bad setting.
   Tests (`tests/api/main.test.ts`, spawn `tsx apps/api/src/main.ts` with a chosen environment and a time limit; no database is needed, because a bad setting stops the start before it connects):
   - No `DATABASE_URL`: exit code 1 within 10 s, stderr names `DATABASE_URL`, nothing listens.
   - `PORT=abc` next to `DATABASE_URL=postgresql://user:secret-password@127.0.0.1:1/d`: exit code 1, stderr names `PORT` and contains neither `abc`, nor `secret-password`, nor the address (FR-007: no value of a setting is printed).
@@ -59,9 +59,9 @@ Existing test helpers, looked for in `tests/` (outside `e2e/` and `fixtures/`): 
   - `connectDatabase(local databaseUrl)`: `buildServer` with its ping answers `GET /health` with 200 and both states `ok` (FR-002 on a real database).
   - `connectDatabase("postgresql://postgres:postgres@127.0.0.1:1/postgres")` (nothing listens): 503 `unavailable` within 3 s, and a second `GET /health` on the same server answers again (FR-003, FR-004).
   - Recovery: `connectDatabase` through a TCP proxy written in the test file (Node's `net`) in front of the local database: 200; proxy closed: 503; proxy opened again on the same port: 200, same server, same connection pool (FR-005).
-  - `main.ts` spawned (`tsx`) with the local `DATABASE_URL` and a free port: `GET http://127.0.0.1:<port>/health` answers 200 within 10 s; the process is ended in `afterAll` (US1 scenario 1).
+  - `main.ts` spawned (`tsx`) with the local `DATABASE_URL` and a free port (the helpers `startMain` and `holdPort` of `tests/api/main.test.ts` move into a support file both test files import, unchanged): `GET http://127.0.0.1:<port>/health` answers 200 within 10 s; the process is ended in `afterAll` (US1 scenario 1).
   - Running `pnpm test` with the local Supabase stopped is not automated (it would stop the shared services); the code review checks that `vitest run --project unit` collects no file of `tests/integration/` (`vitest list --project unit`), and the lead runs `pnpm test` once with the services stopped (SC-005).
-  Files: `vitest.config.ts`, `package.json` (scripts `test`, `test:coverage`, `api:dev`, and `test:integration` as `vitest run --project integration`), `apps/api/src/database/database.ts`, `tests/integration/global-setup.ts`, `tests/integration/support.ts`, `tests/integration/health.test.ts`
+  Files: `vitest.config.ts`, `package.json` (scripts `test`, `test:coverage`, `api:dev`, and `test:integration` as `vitest run --project integration`), `apps/api/src/database/database.ts`, `tests/integration/global-setup.ts`, `tests/integration/support.ts`, `tests/integration/health.test.ts`, `tests/api/support.ts` (new: `startMain`, `holdPort`), `tests/api/main.test.ts` (imports them)
   FR-002 to FR-005, FR-010, FR-011, FR-013, FR-019 · SC-001, SC-005
 
 ## US2 and US4 — Versioned changes and the lockdown

@@ -18,7 +18,7 @@ apps/api/
     ├── server.ts             # buildServer({ pingDatabase, healthTimeoutMs, shouldLog }): the Fastify app
     ├── health.ts             # checkHealth(pingDatabase, timeoutMs): status code and body (FR-001 to FR-004)
     ├── database/
-    │   ├── database.ts       # connectDatabase(url): { db, ping, close } over postgres.js + Drizzle
+    │   ├── database.ts       # connectDatabase(url): { database, ping, close } over postgres.js + Drizzle
     │   └── schema.ts         # the Drizzle schema; no table in 008 (009 adds users)
     └── enums/                # HealthState, SettingName, SettingFault (+ index.ts)
 scripts/
@@ -48,7 +48,7 @@ The root script calls binaries of `apps/api` with `pnpm --dir apps/api exec`, ne
 ### The server
 
 - `readSettings(environment)` checks `process.env` with a Zod schema: `DATABASE_URL` required and non-empty; `PORT` optional, a whole number 1 to 65535, default 3001; `HOST` optional, default `127.0.0.1`, and when present it must not be empty (Zod's `.default()` applies only to `undefined`, and `listen({ host: "" })` binds every interface: the reviewer's check of 2026-12-09). The result is `{ settings }` or `{ fault: SettingFault, setting: SettingName }` (codes, not text). `SettingName` holds the three names; none starts with `VITE_` (FR-008, a unit test reads the enum).
-- `main.ts`: on a fault it writes one line to stderr, `Setting <NAME>: <fault>`, never the value, and exits with code 1 before it connects or listens (FR-007). Otherwise `connectDatabase(settings.databaseUrl)`, `buildServer({ pingDatabase: database.ping, shouldLog: true })`, `listen({ port, host })`.
+- `main.ts`: on a fault it writes one line to stderr, `Setting <NAME>: <fault>`, never the value, and exits with code 1 before it connects or listens (FR-007). Otherwise `connectDatabase(settings.databaseUrl)`, `buildServer({ pingDatabase: connection.ping, shouldLog: true })` (`connection` is the object `connectDatabase` returns), `listen({ port, host })`.
 - `checkHealth(pingDatabase, timeoutMs)` races the ping against a timer of `timeoutMs` (`HEALTH_TIMEOUT_MS = 3000`, FR-004) and clears the timer when the ping settles. Ping resolves: `{ statusCode: 200, body: { status: HealthState.Ok, database: HealthState.Ok } }`. Ping rejects or the timer fires first: `{ statusCode: 503, body: { status: HealthState.Unavailable, database: HealthState.Unavailable } }`; the error is not passed on and its text is not in the body (FR-003). A late rejection after the timer is caught, so it never becomes an unhandled rejection that ends the process.
 - `buildServer` registers `GET /health` only. Its `shouldLog` is off by default (tests) and on in `main.ts`.
 - `connectDatabase(url)`: `postgres(url, { connect_timeout: 2, max: 10 })` and `drizzle(client, { schema })`; `ping()` runs `select 1` through Drizzle; `close()` ends the pool. postgres.js reconnects by itself on the next query, so FR-005 needs no code of ours (an integration test proves it, see "Tests").
@@ -96,7 +96,7 @@ The checks can fail (FR-017 d): the grant check, the membership check and the ro
 
 Order: the checks of the whole catalog (FR-017 a to c) run first in `lockdown.test.ts`, and the probe objects are created and dropped inside the tests after them (Vitest runs the tests of a file in order), so a catalog check never meets a probe of its own run. A probe (table, function or role) left behind by a run that was killed fails the next run, naming it; the README says how to remove it (T008).
 
-SQL in the tests goes through `connectDatabase(url).db.execute(<string>)` of the server's database module: `tests/` may not import `postgres` or `drizzle-orm` (`.dependency-cruiser.mjs`, rule `db-only-api`).
+SQL in the tests goes through `connectDatabase(url).database.execute(<string>)` of the server's database module: `tests/` may not import `postgres` or `drizzle-orm` (`.dependency-cruiser.mjs`, rule `db-only-api`).
 
 ### Secrets in the website (FR-021)
 
