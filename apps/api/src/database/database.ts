@@ -12,7 +12,8 @@ const MAX_CONNECTIONS = 10;
  * The pool of the server. postgres.js 4.1.1 fails fast after more than one failed connection attempt until the backoff
  * has passed (pool.js failingFast). No backoff (0) would retry in a tight loop when the database closes connections
  * (a transient error); the default grows to 20 s and keeps failing fast after an outage. 0.1 s keeps both short: a
- * check 300 ms or more after the last failure tries a real connection (FR-005), and a check makes at most about
+ * check more than 0.1 s after the last failed attempt tries a real connection (FR-005), one within 0.1 s still answers
+ * 503 without trying, and a check makes at most about
  * connect_timeout / 0.1 attempts.
  */
 export const connectDatabase = (databaseUrl: string) => {

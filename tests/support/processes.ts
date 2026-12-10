@@ -86,11 +86,14 @@ export function trackSockets() {
 
 // A port on 127.0.0.1 held by this server until `close` is called, so a test can start a server on a port that was
 // just free, or prove that a process which listens before it checks fails on it. Also a port that accepts a TCP
-// connection and never answers, while it is held.
-export function holdPort() {
+// connection and never answers, while it is held. `onConnection` runs for each accepted connection, after it is tracked.
+export function holdPort(onConnection?: (socket: Socket) => void) {
   return new Promise<{ port: number; close: () => Promise<void> }>((resolve, reject) => {
     const sockets = trackSockets();
-    const server = createServer(sockets.track);
+    const server = createServer((socket) => {
+      sockets.track(socket);
+      onConnection?.(socket);
+    });
     server.once("error", reject);
     server.listen(0, "127.0.0.1", () => {
       // Also ends the connections it accepted, so closing does not wait for a client that holds one.

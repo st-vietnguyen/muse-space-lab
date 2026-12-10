@@ -20,7 +20,7 @@ A developer starts the local services and the server with a few documented comma
 
 1. **Given** a fresh copy of the repo with its packages installed, **When** the developer runs the documented commands, **Then** the local database, sign-in service and file storage run, the database changes are applied, and the server answers on its local address. (Issue: "documented commands start a local database, sign-in service and file storage, and the server".)
 2. **Given** everything is running, **When** anyone asks the health check, **Then** it answers that the server is up and the database is reachable. (Issue: "the health check answers that it is up and can reach the database".)
-3. **Given** the database is down or does not answer, **When** anyone asks the health check, **Then** it answers within a bounded time that the database is unavailable, the server keeps running, and once the database is back the next health check answers that all is well. (Issue: "the health check reports the problem instead of crashing".)
+3. **Given** the database is down or does not answer, **When** anyone asks the health check, **Then** it answers within a bounded time that the database is unavailable, the server keeps running, and once the database is back the next health check that comes more than 0.1 s after the server's last failed attempt to connect answers that all is well (FR-005). (Issue: "the health check reports the problem instead of crashing".)
 4. **Given** the server is started without the setting that names its database, **When** it starts, **Then** it stops at once with a message that names the missing setting, before it listens.
 
 ### US2 — Versioned database changes (P1)
@@ -63,7 +63,7 @@ The owner knows that nobody can read or change application data with the public 
 
 - **The database refuses the connection** (stopped, wrong port): the health check answers "unavailable" within the time limit (FR-004); the server does not crash and answers later requests.
 - **The database accepts the connection but never answers:** the health check still answers "unavailable" within the time limit; it does not wait for the database.
-- **The database comes back after being down:** the next health check answers "ok" without a restart of the server (FR-005).
+- **The database comes back after being down:** the next health check that comes more than 0.1 s after the server's last failed attempt to connect answers "ok", without a restart of the server (FR-005).
 - **A setting is missing or empty** (the database address): the server does not start, and says which setting (FR-007). A port that is not a whole number from 1 to 65535: the same. An empty host is invalid too, not the default: an empty host would make the server listen on every network interface.
 - **The local services are not running** when the integration tests or the change command start: they stop with a message that says to start them (`supabase start`), and test nothing against another database (FR-012).
 - **A change file applied a second time:** never; the database records which files are applied (FR-009).
@@ -79,7 +79,7 @@ The owner knows that nobody can read or change application data with the public 
 - **FR-002** When the database answers a trivial query, the health check MUST answer with status 200 and both states "ok".
 - **FR-003** When the database does not answer the query (refused, failed or too slow), the health check MUST answer with status 503, the server's state "unavailable" and the database's state "unavailable"; it MUST NOT throw the error to the caller or end the server's process.
 - **FR-004** The health check MUST answer within 3 seconds whatever the database does. A database that has not answered by then counts as unavailable.
-- **FR-005** The server MUST recover by itself: after the database is reachable again, the next health check MUST answer "ok", with no restart.
+- **FR-005** The server MUST recover by itself: after the database is reachable again, the next health check that comes more than 0.1 s after the server's last failed attempt to connect MUST answer "ok", with no restart. (A check within those 0.1 s may still answer "unavailable": retrying at once would let a database that keeps closing connections draw a tight loop of attempts. The owner's answer of 2026-12-10.)
 - **FR-006** The server MUST take its settings from the process environment when it starts: the database's connection address (required), the port (optional, default 3001) and the host it listens on (optional, default 127.0.0.1, so a local server is not reachable from outside the machine).
 - **FR-007** A missing or invalid setting (the database address missing or empty, the port not a whole number from 1 to 65535, the host present but empty) MUST stop the server before it listens, with an exit code other than 0 and a message naming the setting; it MUST NOT print the setting's value (a connection address holds a password).
 - **FR-008** The server's settings MUST NOT be readable by the website's code: none of their names may carry the prefix the website's build exposes to the browser (`VITE_`).

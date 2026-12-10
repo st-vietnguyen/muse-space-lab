@@ -26,6 +26,13 @@ const MAIN_POLL_MS = 100;
 // An outage of the database that lasts through many failed connection attempts, checked at this interval.
 const OUTAGE_CHECK_INTERVAL_MS = 300;
 const OUTAGE_CHECK_COUNT = 17;
+// The test's limit: every check of the loop may take the health limit, plus the pause, plus the checks before and after.
+const OUTAGE_TEST_LIMIT_MS =
+  OUTAGE_CHECK_COUNT * (HEALTH_TIMEOUT_MS + OUTAGE_CHECK_INTERVAL_MS) + 2 * HEALTH_TIMEOUT_MS;
+// One check may retry, but not in a tight loop: with no backoff postgres.js opened tens of thousands of connections
+// in the 2 s of connect_timeout (a trial: 42933); with 0.1 s it opens about 20, with its default 6. The bound is
+// above the 20 and far below the loop.
+const MAX_CONNECTIONS_FOR_ONE_CHECK = 50;
 
 const closers: Array<() => Promise<unknown>> = [];
 
@@ -91,21 +98,14 @@ describe("GET /health with a database address that accepts the connection and ne
 });
 
 describe("GET /health with a database address that closes every connection at once", () => {
-  // One check may retry, but not in a tight loop: with no backoff postgres.js opened tens of thousands of connections
-  // in the 2 s of connect_timeout (a trial: 42933); with 0.1 s it opens about 20, with its default 6. The bound is
-  // above the 20 and far below the loop.
-  const MAX_CONNECTIONS_FOR_ONE_CHECK = 50;
-
   test("should answer 503 unavailable and see fewer than 50 connections for one check", async () => {
     let connectionCount = 0;
-    const closing = createServer((socket) => {
+    const closing = await holdPort((socket) => {
       connectionCount += 1;
-      socket.on("error", () => socket.destroy());
       socket.destroy();
     });
-    await new Promise<void>((resolve) => closing.listen(0, "127.0.0.1", resolve));
-    closers.push(() => new Promise<void>((resolve) => closing.close(() => resolve())));
-    const server = serverFor(`postgresql://postgres:postgres@127.0.0.1:${portOf(closing)}/postgres`);
+    closers.push(closing.close);
+    const server = serverFor(`postgresql://postgres:postgres@127.0.0.1:${closing.port}/postgres`);
 
     const response = await server.inject({ method: "GET", url: "/health" });
 
@@ -147,12 +147,13 @@ function createProxy(target: { host: string; port: number }) {
 }
 
 describe("GET /health when the database goes away and comes back", () => {
-  // The pool (postgres.js) fails fast after more than one failed connection attempt, for a backoff that grows to
-  // 20 s, unless it is built with `backoff: 0`: so the outage here lasts through many attempts. Fails on the code
-  // without `backoff: 0` in apps/api/src/database/database.ts: the check right after the reopen answers 503.
+  // The pool (postgres.js) fails fast after more than one failed connection attempt, for a backoff that by default
+  // grows to 20 s, so the outage here lasts through many attempts. Fails on the code without the short fixed backoff
+  // (`backoff: RECONNECT_BACKOFF_SECONDS`, 0.1 s, in apps/api/src/database/database.ts): the check right after the
+  // reopen answers 503.
   test(
     "should answer 200, then 503 on every check of a long outage, then 200 on the very next check after the database is back, on the same server and pool",
-    { timeout: 30_000 },
+    { timeout: OUTAGE_TEST_LIMIT_MS },
     async () => {
       const databaseUrl = new URL(inject("localSupabase").databaseUrl);
       const proxy = createProxy({ host: databaseUrl.hostname, port: Number(databaseUrl.port) });
@@ -165,11 +166,10 @@ describe("GET /health when the database goes away and comes back", () => {
 
       const before = await server.inject({ method: "GET", url: "/health" });
       await proxy.close();
-      const during: number[] = [];
+      const during: Array<{ statusCode: number; body: unknown }> = [];
       for (let check = 0; check < OUTAGE_CHECK_COUNT; check += 1) {
         const response = await server.inject({ method: "GET", url: "/health" });
-        expect(response.json()).toEqual(UNAVAILABLE_BODY);
-        during.push(response.statusCode);
+        during.push({ statusCode: response.statusCode, body: response.json() });
         await sleep(OUTAGE_CHECK_INTERVAL_MS);
       }
       await proxy.open(proxyPort);
@@ -177,7 +177,7 @@ describe("GET /health when the database goes away and comes back", () => {
 
       expect(before.statusCode).toBe(200);
       expect(before.json()).toEqual(OK_BODY);
-      expect(during).toEqual(Array<number>(OUTAGE_CHECK_COUNT).fill(503));
+      expect(during).toEqual(Array(OUTAGE_CHECK_COUNT).fill({ statusCode: 503, body: UNAVAILABLE_BODY }));
       expect(after.statusCode).toBe(200);
       expect(after.json()).toEqual(OK_BODY);
     },

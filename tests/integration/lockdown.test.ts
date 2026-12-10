@@ -118,20 +118,20 @@ describe("the checks can fail", () => {
   const GRANT_VARIANTS = [
     {
       name: "a privilege on the table granted to anon",
-      grant: ({ fullTable: table }: Probe) => `grant select on ${table} to anon`,
-      revoke: ({ fullTable: table }: Probe) => `revoke select on ${table} from anon`,
+      grant: (probe: Probe) => `grant select on ${probe.fullTable} to anon`,
+      revoke: (probe: Probe) => `revoke select on ${probe.fullTable} from anon`,
       found: (probe: Probe) => probe.fullTable,
     },
     {
       name: "a privilege on the table granted to authenticated",
-      grant: ({ fullTable: table }: Probe) => `grant select on ${table} to authenticated`,
-      revoke: ({ fullTable: table }: Probe) => `revoke select on ${table} from authenticated`,
+      grant: (probe: Probe) => `grant select on ${probe.fullTable} to authenticated`,
+      revoke: (probe: Probe) => `revoke select on ${probe.fullTable} from authenticated`,
       found: (probe: Probe) => probe.fullTable,
     },
     {
       name: "a privilege on one column granted to anon",
-      grant: ({ fullTable: table }: Probe) => `grant select (id) on ${table} to anon`,
-      revoke: ({ fullTable: table }: Probe) => `revoke select (id) on ${table} from anon`,
+      grant: (probe: Probe) => `grant select (id) on ${probe.fullTable} to anon`,
+      revoke: (probe: Probe) => `revoke select (id) on ${probe.fullTable} from anon`,
       found: (probe: Probe) => `${probe.fullTable}.id`,
     },
     {
