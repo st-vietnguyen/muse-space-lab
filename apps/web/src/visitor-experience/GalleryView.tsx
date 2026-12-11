@@ -3,6 +3,7 @@ import { type FrameBox, GalleryCanvas, GalleryStatus } from "@musespace/gallery-
 import type { PropsWithChildren } from "react";
 import { useTranslation } from "react-i18next";
 
+import { useFocusWhen } from "./useFocusWhen.js";
 import { useGalleryView } from "./useGalleryView.js";
 
 const STATUS_KEYS = {
@@ -15,6 +16,7 @@ type GalleryViewProps = PropsWithChildren<{
   snapshot: Snapshot;
   isMotionReduced: boolean;
   isPaused: boolean;
+  shouldTakeFocus: boolean;
   onUnavailable: (hasFocus: boolean) => void;
   onStartStory: (artworkId: string, frameOf: () => FrameBox) => void;
 }>;
@@ -24,11 +26,13 @@ type GalleryViewProps = PropsWithChildren<{
 // `children` are the page's own controls, after the room's in the same row, which is there in every state. Spec 007
 // FR-013: when the room fails, `onUnavailable` is called and the page shows the grid instead of this view. Spec 007
 // FR-001: Start Story stays in its place, and is announced as unavailable (still in the Tab order, so it keeps the
-// focus) while there is no story to start. FR-006: while `isPaused` the room draws nothing.
+// focus) while there is no story to start. FR-006: while `isPaused` the room draws nothing. FR-021: with
+// `shouldTakeFocus` the region takes the keyboard focus, once the intro is gone.
 export const GalleryView = ({
   snapshot,
   isMotionReduced,
   isPaused,
+  shouldTakeFocus,
   onUnavailable,
   onStartStory,
   children,
@@ -52,6 +56,7 @@ export const GalleryView = ({
     handleStatusChange,
     handleStartStory,
   } = useGalleryView(snapshot, { onUnavailable, onStartStory });
+  useFocusWhen(regionRef, shouldTakeFocus);
 
   return (
     <section

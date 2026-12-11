@@ -52,6 +52,40 @@ html:has(dialog[open]) {
   overflow: hidden;
 }
 
+/* Spec 007 FR-020 to FR-022: the intro, a panel in the middle of the window, without motion. The dialog has no padding,
+   so a click outside the panel is a click on the dialog itself or its backdrop. The panel never grows past the window:
+   a long description scrolls inside it and "Enter exhibition" stays in view. */
+.exhibition-intro {
+  width: min(36rem, 100% - 2rem);
+  padding: 0;
+  border: 0;
+  background: #222;
+  color: #eee;
+}
+
+.exhibition-intro::backdrop {
+  background: rgb(0 0 0 / 0.6);
+}
+
+.exhibition-intro-panel {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 1rem;
+  box-sizing: border-box;
+  max-height: calc(100vh - 4rem);
+  padding: 1.5rem;
+}
+
+.exhibition-intro-panel > * {
+  margin: 0;
+}
+
+.exhibition-intro-description {
+  min-height: 0;
+  overflow-y: auto;
+}
+
 .story-player {
   --player-background: #000;
   position: fixed;

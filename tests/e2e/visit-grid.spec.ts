@@ -9,6 +9,7 @@ import {
   HARBOUR_GALLERY_URL,
   LOADING_GALLERY,
   NEXT_ARTWORK,
+  NOTHING_HAPPENS_MS,
   PEARS_GALLERY_URL,
   statusOf,
   viewingInSample,
@@ -17,6 +18,7 @@ import {
 import {
   CAPTION_1,
   dialogOf,
+  enterExhibition,
   expectFocusOutline,
   expectImageLoaded,
   expectPressed,
@@ -94,6 +96,7 @@ test.describe("the room view and the switch to the grid", () => {
   test("should offer Grid view while a gallery image is held back, and show the grid with it", async ({ page }) => {
     await holdBack(page, PEARS_GALLERY_URL);
     await goToPage(page);
+    await enterExhibition(page);
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
 
     await switchOf(page, GRID_VIEW).click();
@@ -274,6 +277,7 @@ test.describe("the grid view instead of the room", () => {
   }) => {
     const release = await holdBack(page, HARBOUR_GALLERY_URL, (route) => route.fulfill({ status: 500, body: "" }));
     await goToPage(page);
+    await enterExhibition(page);
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
     await tabTo(page, switchOf(page, GRID_VIEW));
 
@@ -283,11 +287,36 @@ test.describe("the grid view instead of the room", () => {
     await expect(gridOf(page)).toBeFocused();
   });
 
+  // FR-013's other half, added after the code of T011: the grid takes the focus only from a room that had it, also after
+  // the intro gave the room the focus (FR-021). Outside the room's region the page has no control in the room view (its
+  // switch and its Reduced Motion control stand in the region), so a click on the page's heading leaves the focus on no
+  // element.
+  test("should leave the keyboard focus on no element when a gallery image held back after the focus left the room's region is answered with status 500", async ({
+    page,
+  }) => {
+    const isNothingFocused = () => page.evaluate(() => document.activeElement === document.body);
+    const release = await holdBack(page, HARBOUR_GALLERY_URL, (route) => route.fulfill({ status: 500, body: "" }));
+    await goToPage(page);
+    await enterExhibition(page);
+    await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
+    await expect(galleryOf(page)).toBeFocused();
+    await page.getByRole("heading", { level: 1 }).click();
+    expect(await isNothingFocused()).toBe(true);
+
+    release();
+
+    await expectGalleryFailedAboveGrid(page);
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+    await expect(gridOf(page)).not.toBeFocused();
+    expect(await isNothingFocused()).toBe(true);
+  });
+
   test("should say This exhibition has no artworks in the grid view of a snapshot without artworks", async ({
     page,
   }) => {
     await serveSnapshot(page, { ...sample, artworks: [] });
     await goToPage(page);
+    await enterExhibition(page);
 
     await switchOf(page, GRID_VIEW).click();
 

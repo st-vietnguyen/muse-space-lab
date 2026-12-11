@@ -18,7 +18,7 @@ export const START = { name: "Start Story" };
 export const MARKUP = '<img src=x onerror="window.__hit=1">';
 
 export const sample = sampleJson as {
-  exhibition: { title: string; lang: string };
+  exhibition: { title: string; lang: string; description: string };
   template: { id: string; version: number };
   artworks: Array<{
     id: string;
@@ -242,6 +242,17 @@ export function dialogOf(page: Page): Locator {
   return page.getByRole("dialog");
 }
 
+/**
+ * The language of the nearest element around `locator` that is marked with one inside its dialog, the dialog itself
+ * not counted; null if none (spec 007 FR-020, FR-029: exhibition content is marked, the app's own text is not).
+ */
+export const languageOf = (locator: Locator): Promise<string | null> =>
+  locator.evaluate((element) => {
+    const marked = element.closest("[lang]");
+    const dialog = element.closest("dialog");
+    return marked && dialog && marked !== dialog && dialog.contains(marked) ? marked.getAttribute("lang") : null;
+  });
+
 /** Presses Tab and Shift+Tab and checks after each press that the focus stays in the dialog (spec 004 FR-024). */
 export async function expectFocusKeptInDialog(page: Page): Promise<void> {
   for (const key of ["Tab", "Tab", "Tab", "Shift+Tab", "Shift+Tab", "Shift+Tab"]) {
@@ -367,15 +378,40 @@ export async function showGrid(page: Page): Promise<void> {
   await expect(gridOf(page)).toBeVisible();
 }
 
-/** Opens an exhibition page and waits until it shows the exhibition in one of its two views (spec 007 FR-012). */
+/** The intro (spec 007 FR-020): a dialog named by the exhibition's title, the sample's by default. */
+export function introOf(page: Page, title = sample.exhibition.title): Locator {
+  return page.getByRole("dialog", { name: title, exact: true });
+}
+
+/** The intro's hint in each view (spec 007 FR-020). */
+export const ROOM_HINT = "Click an artwork to look at it, then start its story.";
+export const GRID_HINT = "Choose Start Story to watch an artwork's story.";
+
+/** The intro's control "Enter exhibition" (spec 007 FR-021). */
+export function enterControlOf(page: Page): Locator {
+  return page.getByRole("button", { name: "Enter exhibition", exact: true });
+}
+
+/** Waits for the intro, leaves it with a click on "Enter exhibition" and waits until it is gone (spec 007 FR-021). */
+export async function enterExhibition(page: Page): Promise<void> {
+  await enterControlOf(page).click();
+  await expect(enterControlOf(page)).toHaveCount(0);
+}
+
+/**
+ * Opens an exhibition page, passes its intro and waits until it shows the exhibition in one of its two views (spec 007
+ * FR-012, FR-021).
+ */
 export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await page.goto(path);
+  await enterExhibition(page);
   await expect(switchOf(page, GRID_VIEW).or(gridOf(page))).toBeVisible();
 }
 
 /**
- * Goes to an exhibition page's address and returns as soon as the browser has it, before the exhibition has loaded:
- * for a test that holds back what the page loads, or whose exhibition has no Start Story button.
+ * Goes to an exhibition page's address and returns as soon as the browser has it, before the exhibition has loaded
+ * and before its intro: for a test that holds back what the page loads, whose exhibition has no Start Story button, or
+ * that looks at the intro itself. A test that goes on to use the exhibition passes the intro with `enterExhibition`.
  */
 export async function goToPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
   await page.goto(path, { waitUntil: "commit" });

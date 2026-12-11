@@ -138,7 +138,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US3 — Know what to do on arrival
 
-- [ ] **T011** `logic` The intro.
+- [x] **T011** `logic` The intro.
   Tests (`tests/e2e/visit-intro.spec.ts`, new):
   - When the sample has loaded: a dialog named by the exhibition's title shows the title, the description and "Click an artwork to look at it, then start its story."; title and description carry the exhibition's `lang`; the focus is on "Enter exhibition"; Tab does not reach the page behind, and a click on a room control behind changes nothing.
   - Gone after: a click on "Enter exhibition"; Enter on it; Space on it; Escape; a click in a corner of the window, outside the panel. A click on the description's text leaves it. After it is gone in the room view the focus is on the 3D view, and the Right arrow key steps to the first artwork at once.
@@ -150,7 +150,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   - `tests/e2e/gallery-no-webgl.spec.ts`: in the grid view the hint is "Choose Start Story to watch an artwork's story." and after the intro is gone the focus is on the region "Artworks".
   - Changed earlier tests: `openPage` of `support.ts` uses "Enter exhibition" before it answers, so every earlier test passes the intro in one place; a test that needs the page before that uses the helper that only goes to the address, and passes the intro itself where it goes on.
   Test helpers that exist: `openPage`, `serveSnapshot`, `MARKUP`, `expectNoScriptRan`, `isFocused`, `tabTo`, `collectRequests`, `expectOnlyOwnGets` (`support.ts`); `galleryOf`, `controlOf`, `statusOf`, `viewingInSample` (`gallery-support.ts`).
-  Files: `apps/web/src/visitor-experience/ExhibitionIntro.tsx` (new), `apps/web/src/visitor-experience/useExhibitionVisit.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/visitor-experience/ArtworkGrid.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/visit-intro.spec.ts` (new), `tests/e2e/gallery-no-webgl.spec.ts`, `tests/e2e/support.ts`, and earlier spec files only where a test opens the page without `openPage` and goes on to use the exhibition
+  Files: `apps/web/src/visitor-experience/ExhibitionIntro.tsx` (new), `apps/web/src/visitor-experience/useExhibitionVisit.ts`, `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/visitor-experience/ArtworkGrid.tsx`, `apps/web/src/visitor-experience/GalleryView.tsx`, `apps/web/src/visitor-experience/useFocusWhen.ts` (new), `apps/web/src/ui/useModalDialog.ts` (new), `apps/web/src/ui/useStoryPlayer.ts`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/e2e/visit-intro.spec.ts` (new), `tests/e2e/gallery-no-webgl.spec.ts`, `tests/e2e/support.ts`, `tests/e2e/story-player.spec.ts` (its `languageOf` moves into `support.ts`), and earlier spec files only where a test opens the page without `openPage` and goes on to use the exhibition
   FR-020, FR-021, FR-022, FR-028, FR-031 · OQ-19
 
 ## US4 — Know the site is for desktops

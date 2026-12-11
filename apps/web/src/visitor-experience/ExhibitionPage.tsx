@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 import { LoadKind, RouteKind, ViewMode } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
 import { ArtworkGrid } from "./ArtworkGrid.js";
+import { ExhibitionIntro } from "./ExhibitionIntro.js";
 import { GalleryView } from "./GalleryView.js";
 import { slugFromPath } from "./route.js";
 import { useExhibitionVisit } from "./useExhibitionVisit.js";
@@ -35,11 +36,13 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
     toggleReducedMotion,
     viewMode,
     canShowRoom,
-    shouldFocusGrid,
+    shouldFocusView,
     hasSwitchedView,
     handleShowGrid,
     handleShowRoom,
     handleRoomUnavailable,
+    isIntroShown,
+    handleCloseIntro,
     openStory,
     isRoomPaused,
     handleStartStory,
@@ -84,6 +87,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           snapshot={snapshotLoad.snapshot}
           isMotionReduced={isReducedMotion}
           isPaused={isRoomPaused}
+          shouldTakeFocus={shouldFocusView}
           onUnavailable={handleRoomUnavailable}
           onStartStory={handleStartStory}
         >
@@ -96,7 +100,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
         <>
           {/* Spec 007 FR-013: without the room, the reason stands above the grid. */}
           {canShowRoom ? null : <p role="status">{t("gallery.cannotBeShown")}</p>}
-          <ArtworkGrid artworks={artworks} shouldTakeFocus={shouldFocusGrid} onStartStory={handleStartStory}>
+          <ArtworkGrid artworks={artworks} shouldTakeFocus={shouldFocusView} onStartStory={handleStartStory}>
             {canShowRoom ? (
               <button type="button" autoFocus={hasSwitchedView} onClick={handleShowRoom}>
                 {t("grid.roomView")}
@@ -106,6 +110,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           </ArtworkGrid>
         </>
       )}
+      {isIntroShown ? <ExhibitionIntro exhibition={exhibition} viewMode={viewMode} onClose={handleCloseIntro} /> : null}
       {openStory !== null && playingArtwork?.story ? (
         <StoryPlayer
           key={openStory.opening}

@@ -24,6 +24,11 @@
     "roomView": "3D room",
     "empty": "This exhibition has no artworks"
   },
+  "intro": {
+    "enter": "Enter exhibition",
+    "hintRoom": "Click an artwork to look at it, then start its story.",
+    "hintGrid": "Choose Start Story to watch an artwork's story."
+  },
   "player": {
     "loading": "Loading story…",
     "waiting": "Loading…",

@@ -17,6 +17,7 @@ import {
   gridOf,
   holdBack,
   holdPlayerStatus,
+  languageOf,
   MARKUP,
   NARRATED_PAGE,
   openPage,
@@ -964,14 +965,6 @@ test.describe("story player language", () => {
   const [narratedArtwork] = narratedSample.artworks;
   if (!narratedArtwork) throw new Error("the narrated sample has no artwork");
   const TRANSCRIPT = narratedArtwork.story.transcript;
-
-  /** The language of the nearest element around `locator` that is marked with one inside the dialog; null if none. */
-  const languageOf = (locator: Locator): Promise<string | null> =>
-    locator.evaluate((element) => {
-      const marked = element.closest("[lang]");
-      const dialog = element.closest("dialog");
-      return marked && dialog && marked !== dialog && dialog.contains(marked) ? marked.getAttribute("lang") : null;
-    });
 
   type StoryLanguages = { caption: string | null; transcript: string | null; close: string | null };
 

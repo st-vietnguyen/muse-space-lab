@@ -36,6 +36,7 @@ import {
   collectRequests,
   countFrames,
   dialogOf,
+  enterExhibition,
   expectFirstStillAt,
   expectFocusOutline,
   expectNoFramesFor,
@@ -269,6 +270,7 @@ test.describe("The page's Reduced motion control", () => {
     await page.emulateMedia({ reducedMotion: "no-preference" });
     const release = await holdBack(page, PEARS_GALLERY_URL);
     await goToPage(page);
+    await enterExhibition(page);
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
 
     await expect(reducedMotionOf(page)).toBeVisible();

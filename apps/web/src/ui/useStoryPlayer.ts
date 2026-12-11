@@ -24,6 +24,7 @@ import {
 import { PlayerStatus } from "../enums/index.js";
 import { firstPlace, MOVE_MS, transformOf, transformOnto } from "./picture-move.js";
 import { keySeekTargetMs, skipTargetMs } from "./player-seek.js";
+import { useModalDialog } from "./useModalDialog.js";
 
 type UseStoryPlayerOptions = {
   story: Story;
@@ -287,10 +288,7 @@ export const useStoryPlayer = ({
     audioRef,
   };
 
-  useEffect(() => {
-    const dialog = dialogRef.current;
-    if (dialog && !dialog.open) dialog.showModal();
-  }, []);
+  useModalDialog(dialogRef);
 
   // Spec 007 FR-009: Escape closes through `requestClose`, never by the browser's own close of the dialog, which would
   // end a closing move. Listened to on the window: once Close has gone with the closing move, the focus is on no

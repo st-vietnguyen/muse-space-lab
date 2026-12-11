@@ -3,6 +3,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { expectList, galleryOf } from "./gallery-support.js";
 import {
   collectRequests,
+  enterExhibition,
   expectImageLoaded,
   expectNoScriptRan,
   expectOnlyOwnGets,
@@ -206,6 +207,7 @@ test.describe("exhibition page", () => {
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
 
     release();
+    await enterExhibition(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByText("Loading…")).toHaveCount(0);

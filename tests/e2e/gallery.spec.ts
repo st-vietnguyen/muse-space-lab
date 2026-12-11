@@ -61,6 +61,7 @@ import {
   collectRequests,
   countFrames,
   dialogOf,
+  enterExhibition,
   expectFocusOutline,
   expectNoFramesFor,
   expectNoScriptRan,
@@ -363,6 +364,7 @@ test.describe("3D gallery", () => {
     const release = await holdBack(page, HARBOUR_GALLERY_URL);
 
     await goToPage(page);
+    await enterExhibition(page);
 
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
     await expect(statusOf(page)).toBeVisible();
@@ -527,6 +529,7 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     const release = await holdBack(page, HARBOUR_GALLERY_URL);
     await goToPage(page);
+    await enterExhibition(page);
     await expect(statusOf(page)).toHaveText(LOADING_GALLERY);
     await recordBusy(page);
 
@@ -735,6 +738,10 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     await openRoom(page);
     await recordBusy(page);
+    // Spec 007 FR-021: the intro leaves the focus on the region; Shift+Tab takes it out, so Tab must bring it back.
+    await expect(galleryOf(page)).toBeFocused();
+    await page.keyboard.press("Shift+Tab");
+    await expect(galleryOf(page)).not.toBeFocused();
 
     await page.keyboard.press("Tab");
     await expect(galleryOf(page)).toBeFocused();
@@ -900,6 +907,7 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     await serveSnapshot(page, { ...sample, artworks: [] });
     await goToPage(page);
+    await enterExhibition(page);
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
     await recordBusy(page);
     const { wall } = surfaceColours();
