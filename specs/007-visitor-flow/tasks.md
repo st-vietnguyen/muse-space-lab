@@ -169,8 +169,8 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US6 — Keep it working
 
-- [ ] **T013** `logic` One browser scenario for the whole visit, and the README. It adds a test and a line of documentation; the test passes when it is written, because T003 to T012 built what it walks through, and the tests step says so.
+- [x] **T013** `logic` One browser scenario for the whole visit, and the README. It adds a test and a line of documentation; the test passes when it is written, because T003 to T012 built what it walks through, and the tests step says so.
   Tests (`tests/e2e/visit.spec.ts`, new; HLD §13.3 workflows 7 to 11 in one run): open the sample; pass the intro; click the artwork with a story; Start Story; the story plays; pause, seek, play; Close; the room shows the same artwork; "Grid view"; Start Story there; the story is left to reach its end and the grid is back; "Reduced motion" on; "3D room"; an artwork is reached by a cut; its story opens without a move. Over the whole run: every request is a GET to the page's own site, and no story-size image was requested before the first Start Story.
   Test helpers that exist: all of the above.
-  Files: `tests/e2e/visit.spec.ts` (new), `README.md`
+  Files: `tests/e2e/visit.spec.ts` (new), `README.md`, and, for helpers and constants that more than one test file uses, `tests/e2e/support.ts`, `tests/e2e/gallery-support.ts`, `tests/e2e/visit-reduced-motion.spec.ts`, `tests/e2e/visit-story.spec.ts`, `tests/e2e/story-player.spec.ts`
   FR-031, FR-032 · SC-003, SC-004 · AC-04, AC-08, AC-11, AC-14

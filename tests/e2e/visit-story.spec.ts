@@ -46,6 +46,7 @@ import {
   dialogOf,
   drawCalls,
   expectFocusKeptInDialog,
+  expectNoAnimation,
   expectNoFramesFor,
   expectOnlyOwnGets,
   expectPressed,
@@ -58,11 +59,13 @@ import {
   holdAnimations,
   holdBack,
   isNarrationRequest,
+  LAST_CAPTION,
   NARRATED_PAGE,
   NARRATION_PATH,
   NARRATION_START_MS,
   openPage,
   pauseAt,
+  PICTURE_MOVE_MS,
   playbackRecordOf,
   playerStatusOf,
   playFrom,
@@ -72,6 +75,7 @@ import {
   reducedMotionOf,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
+  SECOND_SCENE_MS,
   seekAnimations,
   serveSnapshot,
   shownPicturesOf,
@@ -92,18 +96,11 @@ const [FIRST_ARTWORK, CHAIR, PEARS] = VISIT_ORDER;
 /** The story-size image of the chair, the one artwork of the samples with a story. */
 const CHAIR_IMAGE_URL = `**${ARTWORK_SOURCE}`;
 const START_STORY = START.name;
-/** Spec 007 FR-004: the opening move lasts 600 ms. */
-const OPENING_MOVE_MS = 600;
-/** Spec 007 FR-009: the closing move lasts 600 ms too. */
-const CLOSING_MOVE_MS = 600;
 // The page requests fewer frames than this while a closing move is held for `NOTHING_HAPPENS_MS`: the room's own
 // redraw takes a few (2 to 4 in the trial), a story that still played one per screen refresh (about 30).
 const FRAMES_WHILE_HELD_BELOW = 10;
-// The sample story's length and last caption; a time in its second scene, where the picture is zoomed in on the chair
-// and the archival image is shown beside it (wholly, after its fade of 1 500 ms from 15 000 ms on).
+// The sample story's length.
 const STORY_LENGTH_MS = 65_000;
-const LAST_CAPTION = "The whole room, and the empty chair.";
-const SECOND_SCENE_MS = 20_000;
 // How long before the story's end it is paused, to play from there to its end.
 const END_LEAD_MS = 500;
 // A story started from time 0 is less than this far in when its first caption is read: the time from its start to the
@@ -261,15 +258,6 @@ function sharesOfWay(start: Box, end: Box, box: Box): number[] {
   return (["left", "top", "right", "bottom"] as const).map(
     (side) => (now[side] - from[side]) / (to[side] - from[side]),
   );
-}
-
-/**
- * Checks that the page has no animation now and has made none since `holdAnimations`, or none beyond the `madeBefore`
- * it had made then.
- */
-async function expectNoAnimation(page: Page, madeBefore = 0): Promise<void> {
-  expect(await animationDurationsOf(page)).toEqual([]);
-  expect(await animationsMade(page)).toBe(madeBefore);
 }
 
 /** Uses an unavailable Start Story with a click and with Enter, and checks that it is announced so and opens nothing. */
@@ -494,7 +482,7 @@ for (const window of [WIDE_WINDOW, TALL_WINDOW]) {
       release();
       const durations = await heldAnimationsOf(page);
 
-      expect(durations.every((duration) => duration === OPENING_MOVE_MS)).toBe(true);
+      expect(durations.every((duration) => duration === PICTURE_MOVE_MS)).toBe(true);
       const start = await pictureBoxOf(page);
       expectEdgesNear(start, frame, FRAME_TOLERANCE_PX);
       expect(await progressOf(page)).toBe(0);
@@ -713,7 +701,7 @@ test.describe("The closing move", () => {
 
       const durations = await closeIntoMove(page, close);
 
-      expect(durations.every((duration) => duration === CLOSING_MOVE_MS)).toBe(true);
+      expect(durations.every((duration) => duration === PICTURE_MOVE_MS)).toBe(true);
       await expectStoryGone(page);
       const frames = await frameCalls(page);
       await page.waitForTimeout(NOTHING_HAPPENS_MS);
@@ -956,7 +944,7 @@ test.describe("Closing with the player's own Reduced Motion", () => {
 
     const durations = await closeIntoMove(page, closeWithButton);
 
-    expect(durations.every((duration) => duration === CLOSING_MOVE_MS)).toBe(true);
+    expect(durations.every((duration) => duration === PICTURE_MOVE_MS)).toBe(true);
     await seekAnimations(page, 1);
     expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
     await finishAnimations(page);

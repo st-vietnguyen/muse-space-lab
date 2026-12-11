@@ -10,7 +10,9 @@ import {
   colourOf,
   coloursAt,
   controlOf,
+  expectCutTo,
   expectMiddleColour,
+  expectOverviewDrawn,
   FRAME_MARGIN_MS,
   galleryOf,
   hungOf,
@@ -20,12 +22,10 @@ import {
   moveBy,
   NEXT_ARTWORK,
   NOTHING_HAPPENS_MS,
-  overviewOf,
   PEARS_GALLERY_URL,
   pictureOf,
   PREVIOUS_ARTWORK,
   recordBusy,
-  screenPointOf,
   statusOf,
   viewingInSample,
   VISIT_ORDER,
@@ -80,28 +80,9 @@ async function openRoomWith(page: Page, setting: SystemSetting): Promise<Uint8Ar
   await page.emulateMedia({ reducedMotion: setting });
   await openPage(page);
   await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
-  await expect(async () => {
-    const view = await overviewOf(page);
-    const [colour] = await coloursAt(page, [screenPointOf(view, hungOf(SECOND_ARTWORK).center)]);
-    expect(colour).toEqual(colourOf(SECOND_ARTWORK).middle);
-  }).toPass({ timeout: 5000 });
+  await expectOverviewDrawn(page);
   await recordBusy(page);
   return pictureOf(page);
-}
-
-/**
- * Does `action` and checks that it was a cut to a sample's artwork: the status names it and the first reading of the
- * canvas's middle after that shows its colour, with no change of the 3D view's busy state.
- */
-async function expectCutTo(page: Page, action: () => Promise<void>, artworkId: Artwork): Promise<void> {
-  const middle = middleOf(await canvasBoxOf(page));
-  const earlier = (await busyChanges(page)).length;
-
-  await action();
-
-  await expect(statusOf(page)).toHaveText(viewingInSample(artworkId));
-  expect(await coloursAt(page, [middle])).toEqual([colourOf(artworkId).middle]);
-  expect((await busyChanges(page)).slice(earlier)).toEqual([]);
 }
 
 /** Like `expectCutTo`, for the whole room: the first reading of the canvas after the change is the overview's picture. */

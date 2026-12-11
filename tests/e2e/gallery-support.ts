@@ -417,6 +417,35 @@ export async function expectMiddleColour(page: Page, artworkId: string): Promise
   }).toPass({ timeout: 5000 });
 }
 
+/** Waits until the room is drawn in the overview: the back wall's artwork shows its middle colour at its place. */
+export async function expectOverviewDrawn(page: Page): Promise<void> {
+  const [, backWallArtwork] = VISIT_ORDER;
+  await expect(async () => {
+    const view = await overviewOf(page);
+    const [colour] = await coloursAt(page, [screenPointOf(view, hungOf(backWallArtwork).center)]);
+    expect(colour).toEqual(colourOf(backWallArtwork).middle);
+  }).toPass({ timeout: 5000 });
+}
+
+/**
+ * Does `action` and checks that it was a cut to a sample's artwork: the status names it and the first reading of the
+ * canvas's middle after that shows its colour, with no change of the 3D view's busy state (after `recordBusy`).
+ */
+export async function expectCutTo(
+  page: Page,
+  action: () => Promise<void>,
+  artworkId: (typeof VISIT_ORDER)[number],
+): Promise<void> {
+  const middle = middleOf(await canvasBoxOf(page));
+  const earlier = (await busyChanges(page)).length;
+
+  await action();
+
+  await expect(statusOf(page)).toHaveText(viewingInSample(artworkId));
+  expect(await coloursAt(page, [middle])).toEqual([colourOf(artworkId).middle]);
+  expect((await busyChanges(page)).slice(earlier)).toEqual([]);
+}
+
 /** Clicks a point of the room where the overview shows it. */
 export async function clickInOverview(page: Page, point: Point3): Promise<void> {
   const { x, y } = screenPointOf(await overviewOf(page), point);

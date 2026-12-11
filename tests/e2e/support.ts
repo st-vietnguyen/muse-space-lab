@@ -206,6 +206,15 @@ export async function animationDurationsOf(page: Page): Promise<number[]> {
 }
 
 /**
+ * Checks that the page has no animation now and has made none since `holdAnimations`, or none beyond the `madeBefore`
+ * it had made then.
+ */
+export async function expectNoAnimation(page: Page, madeBefore = 0): Promise<void> {
+  expect(await animationDurationsOf(page)).toEqual([]);
+  expect(await animationsMade(page)).toBe(madeBefore);
+}
+
+/**
  * Waits until the page has made an animation after the first `madeBefore` (`animationsMade`, none by default), and
  * gives the duration of each animation it has then (`animationDurationsOf`), of which there is at least one.
  */
@@ -237,6 +246,16 @@ const SAMPLE_PAGE = "/e/sample-exhibition";
 /** The title of the samples' one artwork, and its first caption. */
 export const TITLE = "The Chair by the Window";
 export const CAPTION_1 = "Morning light on the chair by the window.";
+/** The samples' story's second caption and its last, the third. */
+export const CAPTION_2 = "She read her letters here every morning.";
+export const LAST_CAPTION = "The whole room, and the empty chair.";
+/**
+ * A time in the samples' story's second scene, where the picture is zoomed in on the chair and the archival image is
+ * shown beside it (wholly, after its fade of 1 500 ms from 15 000 ms on).
+ */
+export const SECOND_SCENE_MS = 20_000;
+/** Spec 007 FR-004, FR-009: the opening and the closing move of the story's picture each last 600 ms. */
+export const PICTURE_MOVE_MS = 600;
 
 export function dialogOf(page: Page): Locator {
   return page.getByRole("dialog");

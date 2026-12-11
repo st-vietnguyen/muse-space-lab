@@ -5,6 +5,7 @@ import { statusOf, WHOLE_ROOM } from "./gallery-support.js";
 import {
   artworkOf,
   CAPTION_1,
+  CAPTION_2,
   collectRequests,
   countFrames,
   dialogOf,
@@ -18,6 +19,7 @@ import {
   holdBack,
   holdPlayerStatus,
   languageOf,
+  LAST_CAPTION,
   MARKUP,
   NARRATED_PAGE,
   openPage,
@@ -532,8 +534,6 @@ test.describe("story player", () => {
 });
 
 test.describe("story player seek, skip and end", () => {
-  const CAPTION_2 = "She read her letters here every morning.";
-  const CAPTION_3 = "The whole room, and the empty chair.";
   const LENGTH = 65000;
   const opacityOf = async (page: Page) => Number(await archivalOf(page).evaluate((el) => getComputedStyle(el).opacity));
   async function expectFrozenAt(page: Page, value: number): Promise<void> {
@@ -784,7 +784,7 @@ test.describe("story player seek, skip and end", () => {
 
     await sliderOf(page).fill("50000");
 
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     await expect(toolOf(page, "Play")).toBeVisible();
     expect(await transformOf(artworkOf(page))).not.toBe(before);
     await expectFrozenAt(page, 50000);
@@ -861,7 +861,7 @@ test.describe("story player seek, skip and end", () => {
     await startStory(page);
 
     await sliderOf(page).fill("63500");
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     await expect(toolOf(page, "Pause")).toBeVisible();
     const buttonNames = await recordPlayerButtonNames(page);
 
@@ -885,7 +885,7 @@ test.describe("story player seek, skip and end", () => {
     expect(second).toBeLessThan(16500);
 
     await toolOf(page, "Skip").click();
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     const third = await progressOf(page);
     expect(third).toBeGreaterThanOrEqual(40000);
     expect(third).toBeLessThan(41500);
@@ -946,7 +946,7 @@ test.describe("story player seek, skip and end", () => {
     await expect.poll(() => opacityOf(page)).toBe(1);
 
     await toolOf(page, "Skip").click();
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     expect(await progressOf(page)).toBeGreaterThanOrEqual(40000);
 
     await toolOf(page, "Close").click();
