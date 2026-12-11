@@ -29,6 +29,10 @@
     "hintRoom": "Click an artwork to look at it, then start its story.",
     "hintGrid": "Choose Start Story to watch an artwork's story."
   },
+  "notice": {
+    "text": "This exhibition is best viewed in a desktop browser.",
+    "continue": "Continue anyway"
+  },
   "player": {
     "loading": "Loading story…",
     "waiting": "Loading…",

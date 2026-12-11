@@ -10,3 +10,14 @@ export const isUnpublishedNotice = (input: unknown): boolean => {
   const [member, ...otherMembers] = Object.entries(input);
   return otherMembers.length === 0 && member?.[0] === "status" && member[1] === SnapshotStatus.Unpublished;
 };
+
+/** The narrowest window that gets no desktop notice. */
+const DESKTOP_WIDTH = 1024;
+
+/** What the desktop notice depends on: the device's pointing devices and the window's width in px. */
+type NoticeConditions = { hasFinePointer: boolean; windowWidth: number };
+
+// Spec 007 FR-024: the desktop notice is due when none of the device's pointing devices is a fine one (a mouse or a
+// trackpad), or when the window is narrower than `DESKTOP_WIDTH`.
+export const isNoticeDue = ({ hasFinePointer, windowWidth }: NoticeConditions): boolean =>
+  !hasFinePointer || windowWidth < DESKTOP_WIDTH;

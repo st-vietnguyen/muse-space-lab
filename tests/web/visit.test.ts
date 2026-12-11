@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
 import { ViewMode } from "../../apps/web/src/enums/index.js";
-import { initialViewMode, isUnpublishedNotice } from "../../apps/web/src/visitor-experience/visit.js";
+import { initialViewMode, isNoticeDue, isUnpublishedNotice } from "../../apps/web/src/visitor-experience/visit.js";
 
 // Spec 007 FR-013: the page opens in the room view when the browser can draw 3D, and in the grid view when it cannot.
 
@@ -52,5 +52,25 @@ describe("isUnpublishedNotice", () => {
 
   test("should not recognise the sample snapshot", () => {
     expect(isUnpublishedNotice(sampleJson)).toBe(false);
+  });
+});
+
+// Spec 007 FR-024: the desktop notice is due when none of the device's pointing devices is a fine one (a mouse or a
+// trackpad), or when the window is narrower than 1024 px.
+
+describe("isNoticeDue", () => {
+  test.each([
+    ["a fine pointer and a window of 1023 px", { hasFinePointer: true, windowWidth: 1023 }],
+    ["no fine pointer and a window of 1920 px", { hasFinePointer: false, windowWidth: 1920 }],
+    ["no fine pointer and a window of 800 px", { hasFinePointer: false, windowWidth: 800 }],
+  ])("should find the notice due with %s", (_situation, input) => {
+    expect(isNoticeDue(input)).toBe(true);
+  });
+
+  test.each([
+    ["a fine pointer and a window of 1024 px", { hasFinePointer: true, windowWidth: 1024 }],
+    ["a fine pointer and a window of 1920 px", { hasFinePointer: true, windowWidth: 1920 }],
+  ])("should find the notice not due with %s", (_situation, input) => {
+    expect(isNoticeDue(input)).toBe(false);
   });
 });

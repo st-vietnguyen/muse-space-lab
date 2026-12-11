@@ -398,12 +398,32 @@ export async function enterExhibition(page: Page): Promise<void> {
   await expect(enterControlOf(page)).toHaveCount(0);
 }
 
+/** The desktop notice's text (spec 007 FR-025). */
+export const NOTICE = "This exhibition is best viewed in a desktop browser.";
+/** The narrowest window in which a device with a mouse gets no desktop notice (spec 007 FR-024). */
+const DESKTOP_WIDTH = 1024;
+
+/** The desktop notice's control "Continue anyway" (spec 007 FR-025). */
+export function continueControlOf(page: Page): Locator {
+  return page.getByRole("button", { name: "Continue anyway", exact: true });
+}
+
+/** Leaves the desktop notice with a click on "Continue anyway" and waits until the notice is gone (spec 007 FR-025). */
+export async function continueAnyway(page: Page): Promise<void> {
+  await continueControlOf(page).click();
+  await expect(page.getByText(NOTICE, { exact: true })).toHaveCount(0);
+}
+
 /**
- * Opens an exhibition page, passes its intro and waits until it shows the exhibition in one of its two views (spec 007
- * FR-012, FR-021).
+ * Opens an exhibition page, passes the desktop notice when the window is narrower than `DESKTOP_WIDTH` (the browser
+ * tests' default context has a mouse), passes its intro and waits until it shows the exhibition in one of its two
+ * views (spec 007 FR-012, FR-021, FR-025).
  */
 export async function openPage(page: Page, path = SAMPLE_PAGE): Promise<void> {
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error("The page has no viewport");
   await page.goto(path);
+  if (viewport.width < DESKTOP_WIDTH) await continueAnyway(page);
   await enterExhibition(page);
   await expect(switchOf(page, GRID_VIEW).or(gridOf(page))).toBeVisible();
 }

@@ -1,14 +1,16 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
 import { LoadKind, RouteKind, ViewMode } from "../enums/index.js";
 import { StoryPlayer } from "../ui/StoryPlayer.js";
 import { ArtworkGrid } from "./ArtworkGrid.js";
+import { DesktopNotice } from "./DesktopNotice.js";
 import { ExhibitionIntro } from "./ExhibitionIntro.js";
 import { GalleryView } from "./GalleryView.js";
 import { slugFromPath } from "./route.js";
 import { useExhibitionVisit } from "./useExhibitionVisit.js";
 import { useSnapshot } from "./useSnapshot.js";
+import { isNoticeDue } from "./visit.js";
 
 // The text shown for each state that is not the exhibition itself, and for each address that is not one.
 const STATE_KEYS = {
@@ -22,6 +24,9 @@ const ROUTE_KEYS = {
   [RouteKind.NotFound]: "exhibition.notFound",
   [RouteKind.NotExhibition]: "exhibition.pageNotFound",
 } as const satisfies Record<Exclude<RouteKind, RouteKind.Exhibition>, string>;
+
+// Whether one of the device's pointing devices is a fine one: a mouse or a trackpad (spec 007 FR-024).
+const FINE_POINTER_QUERY = "(any-pointer: fine)";
 
 type ExhibitionViewProps = {
   slug: string;
@@ -128,12 +133,26 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   );
 };
 
+type ExhibitionEntryProps = {
+  slug: string;
+};
+
+// Spec 007 FR-025: an exhibition's address, with the desktop notice first when it is due. Decided once, when the page
+// opens; the exhibition, and with it its snapshot's request, starts after "Continue anyway".
+const ExhibitionEntry = ({ slug }: ExhibitionEntryProps) => {
+  const [isNoticeShown, setIsNoticeShown] = useState(() =>
+    isNoticeDue({ hasFinePointer: window.matchMedia(FINE_POINTER_QUERY).matches, windowWidth: window.innerWidth }),
+  );
+
+  return isNoticeShown ? <DesktopNotice onContinue={() => setIsNoticeShown(false)} /> : <ExhibitionView slug={slug} />;
+};
+
 export const ExhibitionPage = () => {
   const { t } = useTranslation();
   const route = slugFromPath(location.pathname);
   return (
     <main>
-      {route.kind === RouteKind.Exhibition ? <ExhibitionView slug={route.slug} /> : <p>{t(ROUTE_KEYS[route.kind])}</p>}
+      {route.kind === RouteKind.Exhibition ? <ExhibitionEntry slug={route.slug} /> : <p>{t(ROUTE_KEYS[route.kind])}</p>}
     </main>
   );
 };

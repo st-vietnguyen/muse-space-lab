@@ -155,7 +155,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
 
 ## US4 — Know the site is for desktops
 
-- [ ] **T012** `logic` The desktop notice.
+- [x] **T012** `logic` The desktop notice.
   Tests:
   - `tests/web/visit.test.ts`, `isNoticeDue`: a fine pointer and 1024 px: not due; a fine pointer and 1023 px: due; a fine pointer and 1920 px: not due; no fine pointer and 1920 px: due; no fine pointer and 800 px: due.
   - `tests/e2e/visit-notice.spec.ts` (new). Touch-only (`test.use({ hasTouch: true })`) at 1280 × 720: "This exhibition is best viewed in a desktop browser." with the focus on "Continue anyway"; no heading, no intro, no room, no grid, no "Loading…"; after "Continue anyway" (click, and Enter) the intro and then the exhibition. With a mouse at 1023 × 800: the notice; at 1024 × 800: none.
@@ -164,7 +164,7 @@ The first commit on branch `007-visitor-flow` holds `spec.md`, `plan.md`, this f
   - Request check.
   - Changed earlier tests: those that open an exhibition in a window narrower than 1024 px (listed in `plan.md`, "Checked against reality") use "Continue anyway" through a helper of `support.ts`.
   Test helpers that exist: `openPage`, `isFocused`, `collectRequests`, `expectOnlyOwnGets` (`support.ts`).
-  Files: `apps/web/src/visitor-experience/visit.ts`, `apps/web/src/visitor-experience/DesktopNotice.tsx` (new), `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/locales/en.json`, `apps/web/src/styles.css`, `tests/web/visit.test.ts`, `tests/e2e/visit-notice.spec.ts` (new), `tests/e2e/support.ts`, and the earlier spec files named in the plan's list
+  Files: `apps/web/src/visitor-experience/visit.ts`, `apps/web/src/visitor-experience/DesktopNotice.tsx` (new), `apps/web/src/visitor-experience/ExhibitionPage.tsx`, `apps/web/src/locales/en.json`, `tests/web/visit.test.ts`, `tests/e2e/visit-notice.spec.ts` (new), `tests/e2e/support.ts`, and the earlier spec files named in the plan's list
   FR-024, FR-025, FR-028, FR-031
 
 ## US6 — Keep it working
