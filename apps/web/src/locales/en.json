@@ -2,9 +2,11 @@
   "exhibition": {
     "loading": "Loading…",
     "notFound": "Exhibition not found",
+    "unavailable": "Exhibition unavailable",
     "cannotBeShown": "This exhibition cannot be shown",
     "pageNotFound": "Page not found",
-    "startStory": "Start Story"
+    "startStory": "Start Story",
+    "reducedMotion": "Reduced motion"
   },
   "gallery": {
     "regionLabel": "3D gallery",
@@ -14,7 +16,22 @@
     "viewingArtwork": "Viewing {{title}}, artwork {{number}} of {{total}}",
     "previousArtwork": "Previous artwork",
     "nextArtwork": "Next artwork",
-    "wholeRoom": "Whole room"
+    "wholeRoom": "Whole room",
+    "gridView": "Grid view"
+  },
+  "grid": {
+    "regionLabel": "Artworks",
+    "roomView": "3D room",
+    "empty": "This exhibition has no artworks"
+  },
+  "intro": {
+    "enter": "Enter exhibition",
+    "hintRoom": "Click an artwork to look at it, then start its story.",
+    "hintGrid": "Choose Start Story to watch an artwork's story."
+  },
+  "notice": {
+    "text": "This exhibition is best viewed in a desktop browser.",
+    "continue": "Continue anyway"
   },
   "player": {
     "loading": "Loading story…",
@@ -22,7 +39,6 @@
     "cannotBePlayed": "This story cannot be played",
     "pause": "Pause",
     "play": "Play",
-    "replay": "Replay",
     "skip": "Skip",
     "close": "Close",
     "progress": "Progress",

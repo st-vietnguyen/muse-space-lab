@@ -3,12 +3,11 @@ import { describe, expect, test } from "vitest";
 import {
   type GalleryTemplate,
   hangArtworks,
-  type HungArtwork,
   LayoutFault,
   type Placement,
 } from "../../packages/gallery-layout/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
-import { hung, minimal, slotOf } from "./rooms.js";
+import { hung, hungOne, minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-004–FR-006, FR-010, SC-001, SC-002: artworks are hung in the room's slots, keeping their proportions,
 // at the largest size the slot allows, at the slot's centre and facing its way; a list that names a slot twice,
@@ -38,12 +37,6 @@ function placement(artworkId: string, slotId: string, image = { width: 1600, hei
   return { artworkId, slotId, image };
 }
 
-function hungOne(template: GalleryTemplate, slotId: string, image: { width: number; height: number }): HungArtwork {
-  const [artwork] = hung(template, [placement("artwork", slotId, image)]);
-  if (artwork === undefined) throw new Error("Nothing was hung");
-  return artwork;
-}
-
 const SHAPES = [
   { name: "16:10", width: 1600, height: 1000 },
   { name: "10:14", width: 1000, height: 1400 },
@@ -61,7 +54,7 @@ describe("hangArtworks: the hung size", () => {
     ["back-2", 3000, 300, 2.4, 0.24],
     ["back-2", 300, 3000, 0.18, 1.8],
   ])("should hang an image of %s, %d × %d, in minimal@1 at %s × %s", (slotId, width, height, hungWidth, hungHeight) => {
-    const artwork = hungOne(minimal(), slotId, { width, height });
+    const artwork = hungOne(minimal(), placement("artwork", slotId, { width, height }));
     expect(artwork.width).toBeCloseTo(hungWidth, DIGITS);
     expect(artwork.height).toBeCloseTo(hungHeight, DIGITS);
   });
@@ -81,7 +74,7 @@ describe("hangArtworks: the hung size", () => {
   ])(
     "should hang an image in the test room's slot %s, %d × %d, at %s × %s",
     (slotId, width, height, hungWidth, hungHeight) => {
-      const artwork = hungOne(testRoom(), slotId, { width, height });
+      const artwork = hungOne(testRoom(), placement("artwork", slotId, { width, height }));
       expect(artwork.width).toBeCloseTo(hungWidth, DIGITS);
       expect(artwork.height).toBeCloseTo(hungHeight, DIGITS);
     },
@@ -95,18 +88,18 @@ describe("hangArtworks: the hung size", () => {
 
   describe.each(cases)("$label", ({ template, slot, shape }) => {
     test("should keep the image's width ÷ height to 1e-9", () => {
-      const artwork = hungOne(template, slot.id, shape);
+      const artwork = hungOne(template, placement("artwork", slot.id, shape));
       expect(Math.abs(artwork.width / artwork.height - shape.width / shape.height)).toBeLessThanOrEqual(TOLERANCE);
     });
 
     test("should exceed neither the slot's largest width nor its largest height", () => {
-      const artwork = hungOne(template, slot.id, shape);
+      const artwork = hungOne(template, placement("artwork", slot.id, shape));
       expect(artwork.width).toBeLessThanOrEqual(slot.maxWidth + TOLERANCE);
       expect(artwork.height).toBeLessThanOrEqual(slot.maxHeight + TOLERANCE);
     });
 
     test("should reach the slot's limit in one direction", () => {
-      const artwork = hungOne(template, slot.id, shape);
+      const artwork = hungOne(template, placement("artwork", slot.id, shape));
       const reaches = [
         Math.abs(artwork.width - slot.maxWidth) <= TOLERANCE,
         Math.abs(artwork.height - slot.maxHeight) <= TOLERANCE,
@@ -117,20 +110,20 @@ describe("hangArtworks: the hung size", () => {
 
   // 1.8 / 50 × 50 and 2.4 / 37 × 37 round one step above the limit; the limiting side is the limit itself.
   test("should hang an image of 1 × 50 in minimal@1 at a height of exactly 1.8", () => {
-    const artwork = hungOne(minimal(), "back-2", { width: 1, height: 50 });
+    const artwork = hungOne(minimal(), placement("artwork", "back-2", { width: 1, height: 50 }));
     expect(artwork.height).toBe(1.8);
     expect(artwork.width).toBeLessThanOrEqual(2.4);
   });
 
   test("should hang an image of 37 × 1 in minimal@1 at a width of exactly 2.4", () => {
-    const artwork = hungOne(minimal(), "back-2", { width: 37, height: 1 });
+    const artwork = hungOne(minimal(), placement("artwork", "back-2", { width: 37, height: 1 }));
     expect(artwork.width).toBe(2.4);
     expect(artwork.height).toBeLessThanOrEqual(1.8);
   });
 
   test("should enlarge a small image (16 × 10) to the hung size of 1600 × 1000", () => {
-    const small = hungOne(minimal(), "back-2", { width: 16, height: 10 });
-    const large = hungOne(minimal(), "back-2", { width: 1600, height: 1000 });
+    const small = hungOne(minimal(), placement("artwork", "back-2", { width: 16, height: 10 }));
+    const large = hungOne(minimal(), placement("artwork", "back-2", { width: 1600, height: 1000 }));
     expect(small.width).toBeCloseTo(large.width, DIGITS);
     expect(small.height).toBeCloseTo(large.height, DIGITS);
   });

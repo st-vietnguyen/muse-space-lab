@@ -168,6 +168,7 @@ type CameraRigProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
   viewedArtworkId: string | null;
+  isReducedMotion: boolean;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
 };
@@ -175,8 +176,17 @@ type CameraRigProps = {
 // Spec 006 FR-018, FR-020, FR-021: a new view starts a move of MOVE_MS from the pose the camera has, also in the middle
 // of another move. Each frame of a move takes the goal's pose for the view's shape at that frame and asks for the next
 // frame, until the move ends; the time is read from the clock, no timer runs. At rest the camera takes the pose for the
-// view's shape again after a resize, and no frame is asked for.
-const CameraRig = ({ template, artworks, viewedArtworkId, onMovingChange, onStatusChange }: CameraRigProps) => {
+// view's shape again after a resize, and no frame is asked for. Spec 007 FR-018: with Reduced Motion a new view is a
+// cut instead: the camera takes the goal's pose at once and no move is reported; a move that runs when Reduced Motion
+// comes on goes on to its end.
+const CameraRig = ({
+  template,
+  artworks,
+  viewedArtworkId,
+  isReducedMotion,
+  onMovingChange,
+  onStatusChange,
+}: CameraRigProps) => {
   const camera = useThree((state) => state.camera);
   const aspect = useThree((state) => state.size.width / state.size.height);
   const invalidate = useThree((state) => state.invalidate);
@@ -206,14 +216,22 @@ const CameraRig = ({ template, artworks, viewedArtworkId, onMovingChange, onStat
     onMovingChange(false);
   });
 
-  // Runs before the effect below, so that a new view is reached by a move, never by a jump.
+  // Runs before the effect below, so that a new view is reached by a move, never by a jump; with Reduced Motion it
+  // ends any move, and the effect below puts the camera in the goal's pose.
   useEffect(() => {
     if (viewedArtworkId === shownArtworkId.current) return;
     shownArtworkId.current = viewedArtworkId;
+    if (isReducedMotion) {
+      if (move.current !== null) {
+        move.current = null;
+        onMovingChange(false);
+      }
+      return;
+    }
     move.current = { from: pose.current, startedAt: null };
     onMovingChange(true);
     invalidate();
-  }, [viewedArtworkId, onMovingChange, invalidate]);
+  }, [viewedArtworkId, isReducedMotion, onMovingChange, invalidate]);
 
   useEffect(() => {
     if (move.current !== null) return;
@@ -232,11 +250,14 @@ const CameraRig = ({ template, artworks, viewedArtworkId, onMovingChange, onStat
 
 // `artworks` and the callbacks keep their identity from render to render. When `artworks` or `onStatusChange` changes,
 // the images load again and "Loading" is reported until they have; when another callback changes, the canvas renders
-// again and asks for a frame.
+// again and asks for a frame. Spec 007 FR-006: while `isPaused` the canvas draws nothing, also after a resize; it draws
+// again, for the view's shape then, as soon as it is no longer paused.
 type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
   viewedArtworkId: string | null; // null = the whole room
+  isReducedMotion: boolean;
+  isPaused: boolean;
   onSelect: (artworkId: string) => void;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
@@ -249,6 +270,8 @@ const GalleryScene = ({
   template,
   artworks,
   viewedArtworkId,
+  isReducedMotion,
+  isPaused,
   onSelect,
   onMovingChange,
   onStatusChange,
@@ -258,11 +281,16 @@ const GalleryScene = ({
   if (textures === null) return null;
   return (
     // Measured again only when its size changes: a scroll of the page would otherwise ask for frames.
-    <Canvas frameloop="demand" resize={{ scroll: false }} camera={{ fov: template.camera.verticalFovDegrees }}>
+    <Canvas
+      frameloop={isPaused ? "never" : "demand"}
+      resize={{ scroll: false }}
+      camera={{ fov: template.camera.verticalFovDegrees }}
+    >
       <CameraRig
         template={template}
         artworks={artworks}
         viewedArtworkId={viewedArtworkId}
+        isReducedMotion={isReducedMotion}
         onMovingChange={onMovingChange}
         onStatusChange={onStatusChange}
       />

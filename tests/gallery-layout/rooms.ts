@@ -27,3 +27,10 @@ export function hung(template: GalleryTemplate, placements: readonly Placement[]
   if (!result.ok) throw new Error(`Refused: ${result.fault} for ${result.artworkId}`);
   return result.artworks;
 }
+
+// The one artwork hung by a single placement, for tests that need it to be accepted.
+export function hungOne(template: GalleryTemplate, placement: Placement): HungArtwork {
+  const [artwork] = hung(template, [placement]);
+  if (artwork === undefined) throw new Error(`Nothing was hung in ${placement.slotId}`);
+  return artwork;
+}

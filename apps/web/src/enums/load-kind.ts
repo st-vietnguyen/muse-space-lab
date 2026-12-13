@@ -2,6 +2,7 @@
 export enum LoadKind {
   Loading = "loading",
   NotFound = "not-found",
+  Unavailable = "unavailable",
   Error = "error",
   Ready = "ready",
 }

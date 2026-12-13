@@ -1,27 +1,42 @@
 import { expect, type Page, test } from "@playwright/test";
 
+import { expectList, galleryOf } from "./gallery-support.js";
 import {
   collectRequests,
+  enterExhibition,
+  expectImageLoaded,
   expectNoScriptRan,
+  expectOnlyOwnGets,
+  goToPage,
   holdBack,
   MARKUP,
-  originOf,
+  openPage,
+  openStory,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
+  showGrid,
   SNAPSHOT_PATTERN,
   START,
 } from "./support.js";
 
-async function expectImageLoaded(page: Page, name: string): Promise<void> {
-  const image = page.getByRole("img", { name });
-  await expect(image).toBeVisible();
-  await expect.poll(() => image.evaluate((el) => (el as HTMLImageElement).naturalWidth)).toBeGreaterThan(0);
+/** Every image of the sample, gallery and story size: a page that shows no exhibition requests none of them. */
+const SAMPLE_IMAGES = sample.artworks.flatMap(({ image, galleryImage }) => [image.url, galleryImage.url]);
+
+/** Checks the unavailable page: its text and nothing of an exhibition (spec 007 FR-026). */
+async function expectUnavailable(page: Page): Promise<void> {
+  await expect(page.getByText("Exhibition unavailable")).toBeVisible();
+  await expect(page.getByRole("heading")).toHaveCount(0);
+  await expect(galleryOf(page)).toHaveCount(0);
+  await expect(page.getByRole("img")).toHaveCount(0);
+  await expect(page.getByText("The Chair by the Window")).toHaveCount(0);
+  await expect(page.getByRole("button", START)).toHaveCount(0);
 }
 
 test.describe("exhibition page", () => {
   test("should show the title, the artwork with its loaded image and the Start Story button", async ({ page }) => {
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
+    await showGrid(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByText("The Chair by the Window")).toBeVisible();
@@ -32,17 +47,12 @@ test.describe("exhibition page", () => {
   test("should make only GET requests to the page's own site when opening the link", async ({ page, baseURL }) => {
     const requests = collectRequests(page);
 
-    await page.goto("/e/sample-exhibition");
-    await expect(page.getByRole("button", START)).toBeVisible();
+    await openPage(page);
+    await showGrid(page);
     await expectImageLoaded(page, "The Chair by the Window");
     await page.waitForLoadState("networkidle");
 
-    expect(requests.length).toBeGreaterThan(0);
-    const origin = originOf(baseURL);
-    for (const request of requests) {
-      expect(request.method()).toBe("GET");
-      expect(new URL(request.url()).origin).toBe(origin);
-    }
+    expectOnlyOwnGets(requests, baseURL, []);
   });
 
   test("should show Exhibition not found and no artwork for an unknown slug", async ({ page }) => {
@@ -51,6 +61,63 @@ test.describe("exhibition page", () => {
     await expect(page.getByText("Exhibition not found")).toBeVisible();
     await expect(page.getByText("The Chair by the Window")).toHaveCount(0);
     await expect(page.getByRole("button", START)).toHaveCount(0);
+  });
+
+  // Spec 007 FR-026, FR-027, FR-031: an unpublished exhibition, told apart from a missing one and a refused one.
+  test("should show Exhibition unavailable and nothing of an exhibition at the unpublished sample", async ({
+    page,
+    baseURL,
+  }) => {
+    const requests = collectRequests(page);
+
+    await page.goto("/e/sample-unpublished");
+
+    await expectUnavailable(page);
+    await page.waitForLoadState("networkidle");
+    expectOnlyOwnGets(requests, baseURL, SAMPLE_IMAGES);
+  });
+
+  test("should show Exhibition unavailable for the unpublished notice served at another slug", async ({
+    page,
+    baseURL,
+  }) => {
+    const requests = collectRequests(page);
+    await serveSnapshot(page, { status: "unpublished" });
+
+    await page.goto("/e/sample-exhibition");
+
+    await expectUnavailable(page);
+    await page.waitForLoadState("networkidle");
+    expectOnlyOwnGets(requests, baseURL, SAMPLE_IMAGES);
+  });
+
+  test("should show This exhibition cannot be shown for the unpublished notice with one more member", async ({
+    page,
+    baseURL,
+  }) => {
+    const requests = collectRequests(page);
+    await serveSnapshot(page, { status: "unpublished", title: "Sample Exhibition" });
+
+    await page.goto("/e/sample-exhibition");
+
+    await expect(page.getByText("This exhibition cannot be shown")).toBeVisible();
+    await expect(page.getByText("Exhibition unavailable")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    expectOnlyOwnGets(requests, baseURL, SAMPLE_IMAGES);
+  });
+
+  test("should show Exhibition not found, not unavailable, for an unknown slug and request no image", async ({
+    page,
+    baseURL,
+  }) => {
+    const requests = collectRequests(page);
+
+    await page.goto("/e/no-such-exhibition");
+
+    await expect(page.getByText("Exhibition not found")).toBeVisible();
+    await expect(page.getByText("Exhibition unavailable")).toHaveCount(0);
+    await page.waitForLoadState("networkidle");
+    expectOnlyOwnGets(requests, baseURL, SAMPLE_IMAGES);
   });
 
   test("should show Exhibition not found for a snapshot answered with status 404", async ({ page }) => {
@@ -72,11 +139,8 @@ test.describe("exhibition page", () => {
     await page.goto("/e/..%2Fsecret");
 
     await expect(page.getByText("Exhibition not found")).toBeVisible();
-    const origin = originOf(baseURL);
-    for (const request of requests) {
-      expect(new URL(request.url()).origin).toBe(origin);
-      expect(new URL(request.url()).pathname).not.toContain("/snapshots/exhibitions/");
-    }
+    expectOnlyOwnGets(requests, baseURL, []);
+    for (const request of requests) expect(new URL(request.url()).pathname).not.toContain("/snapshots/exhibitions/");
     expect(requests.some((r) => r.url().includes("secret") && r.resourceType() !== "document")).toBe(false);
   });
 
@@ -138,11 +202,12 @@ test.describe("exhibition page", () => {
   test("should show Loading… while the snapshot is held back, then the exhibition", async ({ page }) => {
     const release = await holdBack(page, SNAPSHOT_PATTERN);
 
-    await page.goto("/e/sample-exhibition", { waitUntil: "commit" });
+    await goToPage(page);
     await expect(page.getByText("Loading…")).toBeVisible();
     await expect(page.getByRole("heading", { level: 1 })).toHaveCount(0);
 
     release();
+    await enterExhibition(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByText("Loading…")).toHaveCount(0);
@@ -164,7 +229,8 @@ test.describe("exhibition page", () => {
       ],
     });
 
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
+    await showGrid(page);
 
     await expect(page.getByText("Silent Piece")).toBeVisible();
     await expect(page.getByText("The Chair by the Window")).toBeVisible();
@@ -179,7 +245,8 @@ test.describe("exhibition page", () => {
       artworks: [{ ...first, title: `Art ${MARKUP}` }],
     });
 
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
+    await showGrid(page);
 
     await expect(page.getByRole("heading", { level: 1 })).toHaveText(`Show ${MARKUP}`);
     await expect(page.getByText(`Art ${MARKUP}`)).toBeVisible();
@@ -189,10 +256,10 @@ test.describe("exhibition page", () => {
 
   // Spec 006 FR-011, FR-014: the list shows the gallery images; a story-size image waits for the story.
   test("should show each artwork of the sample in the list with its loaded gallery image", async ({ page }) => {
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
 
+    await expectList(page);
     for (const { title, galleryImage } of sample.artworks) {
-      await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
       await expectImageLoaded(page, title);
       const source = await page.getByRole("img", { name: title }).evaluate((el) => (el as HTMLImageElement).currentSrc);
       expect(new URL(source).pathname).toBe(galleryImage.url);
@@ -203,13 +270,14 @@ test.describe("exhibition page", () => {
     const requests = collectRequests(page);
     const requestedPaths = () => requests.map((request) => new URL(request.url()).pathname);
 
-    await page.goto("/e/sample-exhibition");
+    await openPage(page);
+    await showGrid(page);
     for (const { title } of sample.artworks) await expectImageLoaded(page, title);
     await page.waitForLoadState("networkidle");
 
     expect(requestedPaths().filter((path) => SAMPLE_STORY_SIZE_IMAGES.includes(path))).toEqual([]);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect.poll(requestedPaths).toContain(sample.artworks[0]?.image.url);
   });

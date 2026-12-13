@@ -1,31 +1,46 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 
+import narratedSample from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import { statusOf, WHOLE_ROOM } from "./gallery-support.js";
 import {
   artworkOf,
   CAPTION_1,
+  CAPTION_2,
   collectRequests,
   countFrames,
   dialogOf,
+  expectFocusOutline,
+  expectNoFramesFor,
   expectNoScriptRan,
+  expectOnlyOwnGets,
   FIRST_PHOTO,
   frameCalls,
+  gridOf,
   holdBack,
   holdPlayerStatus,
+  languageOf,
+  LAST_CAPTION,
   MARKUP,
+  NARRATED_PAGE,
   openPage,
-  originOf,
+  openStory,
   pauseAt,
   playerStatusOf,
   progressOf,
   sample,
+  type ScreenBox,
   SECOND_PHOTO,
   serveSnapshot,
   serveTwoPhotos,
+  showGrid,
+  showTranscript,
   sliderOf,
   START,
+  STARTED_NEAR_ZERO_MS,
   startStory,
+  tabTo,
   toolOf,
+  transcriptOf,
   transformOf,
 } from "./support.js";
 
@@ -42,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 function archivalOf(page: Page): Locator {
   return dialogOf(page).locator('img[src$="her-reading-letters.svg"]');
 }
-async function focusRegion(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+async function focusRegion(page: Page): Promise<ScreenBox> {
   const box = await artworkOf(page).boundingBox();
   if (!box) throw new Error("artwork has no box");
   return {
@@ -65,6 +80,44 @@ async function expectRegionInsideViewport(page: Page): Promise<void> {
       );
     })
     .toBe(true);
+}
+
+type ButtonNameLog = { __buttonNames: string[] };
+
+/**
+ * Records, from now on, the text and any `aria-label` of every button of the player each time one is added or either
+ * changes, also in the last turn before the dialog is removed; read the names with the function it gives.
+ */
+async function recordPlayerButtonNames(page: Page): Promise<() => Promise<string[]>> {
+  await dialogOf(page).evaluate((dialog) => {
+    const log = window as unknown as ButtonNameLog;
+    log.__buttonNames = [];
+    const recordButtonsOf = (node: Node | null) => {
+      const element = node instanceof Element ? node : (node?.parentElement ?? null);
+      if (!element) return;
+      const buttons = [element.closest("button"), ...Array.from(element.querySelectorAll("button"))];
+      for (const button of buttons) {
+        if (!button) continue;
+        log.__buttonNames.push(button.textContent ?? "");
+        const label = button.getAttribute("aria-label");
+        if (label !== null) log.__buttonNames.push(label);
+      }
+    };
+    recordButtonsOf(dialog);
+    new MutationObserver((records) => {
+      for (const record of records) {
+        recordButtonsOf(record.target);
+        record.addedNodes.forEach(recordButtonsOf);
+      }
+    }).observe(dialog, {
+      subtree: true,
+      childList: true,
+      characterData: true,
+      attributes: true,
+      attributeFilter: ["aria-label"],
+    });
+  });
+  return () => page.evaluate(() => (window as unknown as ButtonNameLog).__buttonNames);
 }
 
 test.describe("story player", () => {
@@ -157,13 +210,7 @@ test.describe("story player", () => {
   }
 
   async function pauseWithKeyboard(page: Page, key: string): Promise<void> {
-    const isFocused = (name: string) =>
-      dialogOf(page)
-        .getByRole("button", { name, exact: true })
-        .evaluate((el) => el === document.activeElement)
-        .catch(() => false);
-    for (let i = 0; i < 8 && !(await isFocused("Pause")); i += 1) await page.keyboard.press("Tab");
-    await expect(dialogOf(page).getByRole("button", { name: "Pause", exact: true })).toBeFocused();
+    await tabTo(page, toolOf(page, "Pause"), 8);
 
     await page.keyboard.press(key);
     await expect(dialogOf(page).getByRole("button", { name: "Play", exact: true })).toBeFocused();
@@ -220,18 +267,16 @@ test.describe("story player", () => {
       await expect.poll(() => progressOf(page)).toBeGreaterThanOrEqual(30000);
 
       if (how === "Escape") await page.keyboard.press("Escape");
-      else await dialogOf(page).getByRole("button", { name: "Close" }).click();
+      else await toolOf(page, "Close").click();
 
       await expect(dialogOf(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
       await expect(page.getByRole("button", START)).toBeFocused();
-      const calls = await frameCalls(page);
-      await page.waitForTimeout(500);
-      expect(await frameCalls(page)).toBe(calls);
+      await expectNoFramesFor(page, 500);
 
-      await page.getByRole("button", START).click();
+      await openStory(page);
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
-      expect(await progressOf(page)).toBeLessThan(1500);
+      expect(await progressOf(page)).toBeLessThan(STARTED_NEAR_ZERO_MS);
     });
   }
 
@@ -254,28 +299,28 @@ test.describe("story player", () => {
   test("should show This story cannot be played when the archival image fails, and still close", async ({ page }) => {
     await page.route(ARCHIVAL_URL, (route) => route.abort("failed"));
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(page.getByText("This story cannot be played")).toBeVisible();
     await page.waitForTimeout(500);
     await expect(sliderOf(page)).toHaveValue("0");
 
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("button", START)).toBeFocused();
   });
 
   test("should show This story cannot be played when the artwork image fails inside the player", async ({ page }) => {
-    // Aborted from the start: the browser reuses an image the page has already loaded.
+    // The page asks for the story-size image only when the story starts (spec 006 FR-014); the route is set up first.
     await page.route(ARTWORK_URL, (route) => route.abort("failed"));
     await openPage(page);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(page.getByText("This story cannot be played")).toBeVisible();
     await page.waitForTimeout(500);
     await expect(sliderOf(page)).toHaveValue("0");
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
   });
 
@@ -283,12 +328,12 @@ test.describe("story player", () => {
     await openPage(page);
     await holdBack(page, ARCHIVAL_URL);
 
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(page.getByText("Loading story…")).toBeVisible();
     await page.waitForTimeout(500);
     await expect(sliderOf(page)).toHaveValue("0");
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByRole("button", START)).toBeFocused();
@@ -301,7 +346,7 @@ test.describe("story player", () => {
   }) => {
     await openPage(page);
     const fail = await holdBack(page, ARCHIVAL_URL, (route) => route.abort("failed"));
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(playerStatusOf(page)).toHaveCount(1);
     await expect(playerStatusOf(page)).toHaveText("Loading story…");
     const status = await holdPlayerStatus(page);
@@ -317,7 +362,7 @@ test.describe("story player", () => {
   test("should start near 0 when the held back image is let through", async ({ page }) => {
     await openPage(page);
     const release = await holdBack(page, ARCHIVAL_URL);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(page.getByText("Loading story…")).toBeVisible();
     await page.waitForTimeout(2000);
 
@@ -333,6 +378,7 @@ test.describe("story player", () => {
     page,
   }) => {
     await openPage(page);
+    await showGrid(page);
 
     await page.getByRole("button", START).dblclick();
 
@@ -349,22 +395,12 @@ test.describe("story player", () => {
     await startStory(page);
     const controls = [
       dialogOf(page).getByRole("button", { name: "Pause", exact: true }),
-      dialogOf(page).getByRole("button", { name: "Close", exact: true }),
+      toolOf(page, "Close"),
       sliderOf(page),
     ];
     for (const control of controls) {
-      let focused = false;
-      for (let i = 0; i < 10 && !focused; i += 1) {
-        focused = await control.evaluate((el) => el === document.activeElement);
-        if (!focused) await page.keyboard.press("Tab");
-      }
-      await expect(control).toBeFocused();
-      const outline = await control.evaluate((el) => {
-        const style = getComputedStyle(el);
-        return { width: parseFloat(style.outlineWidth), style: style.outlineStyle };
-      });
-      expect(outline.style).not.toBe("none");
-      expect(outline.width).toBeGreaterThan(0);
+      await tabTo(page, control);
+      await expectFocusOutline(control);
     }
   });
 
@@ -380,7 +416,7 @@ test.describe("story player", () => {
       ],
     });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(dialogOf(page).getByText(MARKUP)).toBeVisible();
     await expect(dialogOf(page).locator('img[src="x"]')).toHaveCount(0);
@@ -413,7 +449,7 @@ test.describe("story player", () => {
       ],
     });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
 
     await expect(dialogOf(page).getByText("Focus caption.")).toBeVisible();
     await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
@@ -446,7 +482,7 @@ test.describe("story player", () => {
   }) => {
     await serveTwoPhotos(page);
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("one", { exact: true })).toBeVisible();
 
     await sliderOf(page).fill("7000");
@@ -477,7 +513,7 @@ test.describe("story player", () => {
       },
     );
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("one", { exact: true })).toBeVisible();
     armed = true;
 
@@ -500,20 +536,29 @@ test.describe("story player", () => {
 });
 
 test.describe("story player seek, skip and end", () => {
-  const CAPTION_2 = "She read her letters here every morning.";
-  const CAPTION_3 = "The whole room, and the empty chair.";
   const LENGTH = 65000;
   const opacityOf = async (page: Page) => Number(await archivalOf(page).evaluate((el) => getComputedStyle(el).opacity));
-  async function tabTo(page: Page, control: Locator): Promise<void> {
-    for (let i = 0; i < 10 && !(await control.evaluate((el) => el === document.activeElement)); i += 1) {
-      await page.keyboard.press("Tab");
-    }
-    await expect(control).toBeFocused();
-  }
   async function expectFrozenAt(page: Page, value: number): Promise<void> {
     await expect.poll(() => progressOf(page)).toBe(value);
     await page.waitForTimeout(500);
     expect(await progressOf(page)).toBe(value);
+  }
+  /**
+   * The story has closed (spec 007 FR-008, FR-015): no dialog, the grid it was started from shown, the focus on its
+   * Start Story. `timeout` gives a story that still plays to its end the time it needs.
+   */
+  async function expectClosedToGrid(page: Page, timeout?: number): Promise<void> {
+    await expect(dialogOf(page)).toHaveCount(0, { timeout });
+    await expect(gridOf(page)).toBeVisible();
+    await expect(gridOf(page).getByRole("button", START)).toBeFocused();
+  }
+  /** Checks that a story started again plays from time 0 (spec 007 FR-007): the first caption, playing, near 0. */
+  async function expectStartedAgainFromZero(page: Page): Promise<void> {
+    await openStory(page);
+    await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
+    await expect(toolOf(page, "Pause")).toBeVisible();
+    expect(await progressOf(page)).toBeLessThan(STARTED_NEAR_ZERO_MS);
+    await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
   }
 
   test("should seek to the middle on a mouse click, show scene 2 with the archival image beside, and keep playing", async ({
@@ -615,7 +660,7 @@ test.describe("story player seek, skip and end", () => {
       assets: { photo: { url: "/snapshots/media/her-reading-letters.svg" } },
     });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("Over caption.")).toBeVisible();
     await pauseAt(page, 7500);
     await expect.poll(() => opacityOf(page)).toBe(1);
@@ -676,8 +721,10 @@ test.describe("story player seek, skip and end", () => {
     await openPage(page);
     // The room's region grows when the room has loaded, and the browser then moves the scroll position with the page.
     await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    // Spec 007 FR-012, FR-015: the list is in the grid view, which stays behind the story it opens.
+    await showGrid(page);
     expect(await page.evaluate(() => document.documentElement.scrollHeight - window.innerHeight)).toBeGreaterThan(300);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     const scrollY = () => page.evaluate(() => window.scrollY);
     const before = await scrollY();
@@ -719,7 +766,7 @@ test.describe("story player seek, skip and end", () => {
   }) => {
     await openPage(page);
     const release = await holdBack(page, ARCHIVAL_URL);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(page.getByText("Loading story…")).toBeVisible();
     await expect(toolOf(page, "Close")).toBeFocused();
     await page.evaluate(() => (document.activeElement as HTMLElement).blur());
@@ -739,7 +786,7 @@ test.describe("story player seek, skip and end", () => {
 
     await sliderOf(page).fill("50000");
 
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     await expect(toolOf(page, "Play")).toBeVisible();
     expect(await transformOf(artworkOf(page))).not.toBe(before);
     await expectFrozenAt(page, 50000);
@@ -771,7 +818,8 @@ test.describe("story player seek, skip and end", () => {
     expect(forward.transform).not.toBe("none");
   });
 
-  test("should seek 5 s with the arrow keys, to 0 with Home, to the end with End, within the range", async ({
+  // Spec 007 FR-008: End seeks to the end, which closes the story.
+  test("should seek 5 s with the arrow keys and to 0 with Home, within the range, and close the story with End", async ({
     page,
   }) => {
     await startStory(page);
@@ -788,11 +836,10 @@ test.describe("story player seek, skip and end", () => {
     await expectFrozenAt(page, 0);
     await page.keyboard.press("ArrowRight");
     await expectFrozenAt(page, 5000);
+
     await page.keyboard.press("End");
-    await expectFrozenAt(page, LENGTH);
-    await expect(toolOf(page, "Replay")).toBeVisible();
-    await page.keyboard.press("ArrowRight");
-    await expectFrozenAt(page, LENGTH);
+
+    await expectClosedToGrid(page);
   });
 
   test("should keep playing after one ArrowRight on the focused progress bar while playing", async ({ page }) => {
@@ -809,21 +856,28 @@ test.describe("story player seek, skip and end", () => {
     await expect.poll(() => progressOf(page)).toBeGreaterThan(after);
   });
 
-  test("should reach the end by itself, then show Replay, the last caption and a still picture", async ({ page }) => {
+  // Spec 007 FR-008 (it replaces 004 FR-022): the story closes when it plays to its end, and offers no Replay.
+  test("should close by itself at its end, with no control named Replay at any moment of the last scene, and request no frame after", async ({
+    page,
+  }) => {
     await startStory(page);
 
     await sliderOf(page).fill("63500");
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
+    await expect(toolOf(page, "Pause")).toBeVisible();
+    const buttonNames = await recordPlayerButtonNames(page);
 
-    await expect(toolOf(page, "Replay")).toBeVisible({ timeout: 3500 });
-    await expect(toolOf(page, "Pause")).toHaveCount(0);
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
-    const first = await transformOf(artworkOf(page));
-    await expectFrozenAt(page, LENGTH);
-    expect(first).not.toBe("none");
-    expect(await transformOf(artworkOf(page))).toBe(first);
+    await expectClosedToGrid(page, 3500);
+    await expectNoFramesFor(page, 500);
+    const names = await buttonNames();
+    expect(names).toContain("Pause");
+    expect(names).not.toContain("Replay");
   });
 
-  test("should skip to the start of the next scene, and to the end in the last scene", async ({ page }) => {
+  // Spec 007 FR-008: Skip in the last scene goes to the end, which closes the story.
+  test("should skip to the start of the next scene, and close the story with Skip in the last scene", async ({
+    page,
+  }) => {
     await startStory(page);
 
     await toolOf(page, "Skip").click();
@@ -833,14 +887,14 @@ test.describe("story player seek, skip and end", () => {
     expect(second).toBeLessThan(16500);
 
     await toolOf(page, "Skip").click();
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     const third = await progressOf(page);
     expect(third).toBeGreaterThanOrEqual(40000);
     expect(third).toBeLessThan(41500);
 
     await toolOf(page, "Skip").click();
-    await expect(toolOf(page, "Replay")).toBeVisible();
-    await expectFrozenAt(page, LENGTH);
+
+    await expectClosedToGrid(page);
   });
 
   test("should skip with Enter after Tab to Skip, and close with Enter after Tab to Close", async ({ page }) => {
@@ -857,34 +911,21 @@ test.describe("story player seek, skip and end", () => {
     await expect(dialogOf(page)).toHaveCount(0);
   });
 
-  test("should end on the last picture with Replay, not move, replay from 0 and stay paused after a seek back", async ({
+  // Spec 007 FR-007, FR-008: a seek to the end closes the story, which plays from time 0 when started again.
+  test("should close the story on a click at the end of the progress bar, and play it from time 0 when started again", async ({
     page,
   }) => {
     await startStory(page);
+    // Paused far from the end, so only the seek can bring the story to its end.
+    await pauseAt(page, 20000);
+    const box = await sliderOf(page).boundingBox();
+    if (!box) throw new Error("slider has no box");
 
-    await sliderOf(page).fill(String(LENGTH));
+    // Past the thumb's centre at the bar's end (8 px from its edge), so the value is the bar's maximum.
+    await page.mouse.click(box.x + box.width - 2, box.y + box.height / 2);
 
-    await expect(toolOf(page, "Replay")).toBeVisible();
-    await expect(toolOf(page, "Pause")).toHaveCount(0);
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
-    const endTransform = await transformOf(artworkOf(page));
-    await expectFrozenAt(page, LENGTH);
-    expect(await transformOf(artworkOf(page))).toBe(endTransform);
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
-
-    await toolOf(page, "Replay").click();
-    await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
-    await expect(toolOf(page, "Pause")).toBeVisible();
-    expect(await progressOf(page)).toBeLessThan(1500);
-    await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
-
-    await sliderOf(page).fill(String(LENGTH));
-    await expect(toolOf(page, "Replay")).toBeVisible();
-    await sliderOf(page).fill("30000");
-    await expect(toolOf(page, "Play")).toBeVisible();
-    await expect(toolOf(page, "Replay")).toHaveCount(0);
-    await expectFrozenAt(page, 30000);
-    await expect(dialogOf(page).getByText(CAPTION_2)).toBeVisible();
+    await expectClosedToGrid(page);
+    await expectStartedAgainFromZero(page);
   });
 
   test("should run the whole scenario with static reads only and no frame after close", async ({ page, baseURL }) => {
@@ -907,18 +948,53 @@ test.describe("story player seek, skip and end", () => {
     await expect.poll(() => opacityOf(page)).toBe(1);
 
     await toolOf(page, "Skip").click();
-    await expect(dialogOf(page).getByText(CAPTION_3)).toBeVisible();
+    await expect(dialogOf(page).getByText(LAST_CAPTION)).toBeVisible();
     expect(await progressOf(page)).toBeGreaterThanOrEqual(40000);
 
     await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
-    const calls = await frameCalls(page);
-    await page.waitForTimeout(500);
-    expect(await frameCalls(page)).toBe(calls);
+    await expectNoFramesFor(page, 500);
 
-    const origin = originOf(baseURL);
     expect(requests.length).toBeGreaterThan(2);
-    expect(requests.filter((r) => r.method() !== "GET" || new URL(r.url()).origin !== origin)).toEqual([]);
+    expectOnlyOwnGets(requests, baseURL, []);
+  });
+});
+
+// Spec 007 FR-029: the caption and the transcript are marked with the exhibition's language, the player's own
+// controls are not.
+test.describe("story player language", () => {
+  const [narratedArtwork] = narratedSample.artworks;
+  if (!narratedArtwork) throw new Error("the narrated sample has no artwork");
+  const TRANSCRIPT = narratedArtwork.story.transcript;
+
+  type StoryLanguages = { caption: string | null; transcript: string | null; close: string | null };
+
+  /** Shows the transcript and reads the language of the first caption, of the transcript's text and of Close. */
+  async function languagesInStory(page: Page): Promise<StoryLanguages> {
+    await showTranscript(page);
+    return {
+      caption: await languageOf(dialogOf(page).getByText(CAPTION_1, { exact: true })),
+      transcript: await languageOf(transcriptOf(page).getByText(TRANSCRIPT, { exact: true })),
+      close: await languageOf(toolOf(page, "Close")),
+    };
+  }
+
+  test("should mark the caption and the transcript's text with lang en in the narrated sample, and not Close", async ({
+    page,
+  }) => {
+    expect(narratedSample.exhibition.lang).toBe("en");
+    await startStory(page, NARRATED_PAGE);
+
+    expect(await languagesInStory(page)).toEqual({ caption: "en", transcript: "en", close: null });
+  });
+
+  test("should mark the caption and the transcript's text with lang vi for an exhibition whose lang is vi, and not Close", async ({
+    page,
+  }) => {
+    await serveSnapshot(page, { ...narratedSample, exhibition: { ...narratedSample.exhibition, lang: "vi" } });
+    await startStory(page, NARRATED_PAGE);
+
+    expect(await languagesInStory(page)).toEqual({ caption: "vi", transcript: "vi", close: null });
   });
 });

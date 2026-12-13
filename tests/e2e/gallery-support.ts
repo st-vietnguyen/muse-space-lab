@@ -7,11 +7,20 @@ import {
   type Point3,
   type Pose,
 } from "../../packages/gallery-layout/src/index.js";
-import { artworkCorners, projectPoint } from "../gallery-layout/projection.js";
+import {
+  artworkCorners,
+  projectedArtworkRect,
+  projectToScreen,
+  type ScreenBox,
+  type ScreenPoint,
+  type ScreenRect,
+  type ScreenView,
+} from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
-import { sample, START } from "./support.js";
+import { boxOf, dialogOf, gridOf, openPage, openStory, progressOf, sample, showGrid, START, TITLE } from "./support.js";
 
-// Shared by the browser tests of the 3D view (spec 006).
+// The room of spec 006 and the grid view that replaces the list below it (spec 007), for every browser test that looks
+// at them.
 
 const GALLERY = { name: "3D gallery" };
 export const WHOLE_ROOM = "Viewing the whole room";
@@ -20,18 +29,28 @@ export const GALLERY_FAILED = "The 3D gallery cannot be shown";
 export const PREVIOUS_ARTWORK = "Previous artwork";
 export const NEXT_ARTWORK = "Next artwork";
 export const WHOLE_ROOM_CONTROL = "Whole room";
+/** Two of the sample's gallery images, for tests that hold one back or make it fail. */
+export const HARBOUR_GALLERY_URL = "**/snapshots/media/harbour-at-dawn-gallery.svg";
+export const PEARS_GALLERY_URL = "**/snapshots/media/three-pears-gallery.svg";
 /** The sample's artworks in the order of their places in the room (left wall, back wall, right wall). */
 export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three-pears"] as const;
 // How long a test waits to see that something did not happen.
-const NOTHING_HAPPENS_MS = 500;
+export const NOTHING_HAPPENS_MS = 500;
+// Room for the frame in which a move starts or ends after the change that the page reports.
+export const FRAME_MARGIN_MS = 200;
+// How far a drawn edge may be from the projected one: anti-aliasing blends the edge pixel, and the projected
+// edge falls between whole pixels.
+export const EDGE_TOLERANCE_PX = 2;
+// How far the story's picture's edge may be from the artwork's drawn edge at the start of the opening move and at the
+// end of the closing move (spec 007 FR-004, FR-009, SC-001); the drawn edges are whole pixels.
+export const FRAME_TOLERANCE_PX = 2;
+/** The sample's artwork with a story. */
+const [, CHAIR] = VISIT_ORDER;
 
 export type Rgb = { red: number; green: number; blue: number };
-/** A point in the page's viewport, in CSS pixels. */
-export type ScreenPoint = { x: number; y: number };
+export type { ScreenRect } from "../gallery-layout/projection.js";
 /** Where the canvas is on the page and the camera pose it shows. */
-export type CanvasView = { box: { x: number; y: number; width: number; height: number }; pose: Pose };
-/** The box a hung artwork takes on the screen. */
-export type ScreenRect = { left: number; right: number; top: number; bottom: number };
+export type CanvasView = { box: ScreenBox; pose: Pose };
 
 function rgbOf(hex: string): Rgb {
   const value = Number.parseInt(hex.slice(1), 16);
@@ -115,9 +134,7 @@ export function canvasOf(page: Page): Locator {
  */
 export async function canvasBoxOf(page: Page): Promise<CanvasView["box"]> {
   await canvasOf(page).scrollIntoViewIfNeeded();
-  const box = await canvasOf(page).boundingBox();
-  if (box === null) throw new Error("The canvas has no box");
-  return box;
+  return boxOf(canvasOf(page));
 }
 
 /**
@@ -139,28 +156,18 @@ export async function overviewOf(page: Page): Promise<CanvasView> {
 }
 
 /** Where a point of the room shows in the viewport, by the projection of the layout tests scaled to the canvas. */
-export function screenPointOf({ box, pose }: CanvasView, point: Point3): ScreenPoint {
-  const { x, y, isInFront } = projectPoint({
-    point,
-    pose,
-    verticalFovDegrees: minimal().camera.verticalFovDegrees,
-    aspect: box.width / box.height,
-  });
-  if (!isInFront) throw new Error("The point is behind the camera");
-  return { x: box.x + ((x + 1) / 2) * box.width, y: box.y + ((1 - y) / 2) * box.height };
+export function screenPointOf(view: CanvasView, point: Point3): ScreenPoint {
+  return projectToScreen(screenViewOf(view), point);
 }
 
 /** The box a hung artwork takes in the viewport. */
 export function screenRectOf(view: CanvasView, hung: HungArtwork): ScreenRect {
-  const corners = artworkCorners(hung).map((corner) => screenPointOf(view, corner));
-  const cornerXs = corners.map(({ x }) => x);
-  const cornerYs = corners.map(({ y }) => y);
-  return {
-    left: Math.min(...cornerXs),
-    right: Math.max(...cornerXs),
-    top: Math.min(...cornerYs),
-    bottom: Math.max(...cornerYs),
-  };
+  return projectedArtworkRect(screenViewOf(view), hung);
+}
+
+// A canvas's view with the field of view of minimal@1.
+function screenViewOf(view: CanvasView): ScreenView {
+  return { ...view, verticalFovDegrees: minimal().camera.verticalFovDegrees };
 }
 
 /**
@@ -209,20 +216,42 @@ export async function coloursAt(page: Page, points: readonly ScreenPoint[]): Pro
   );
 }
 
-/** Starts the first artwork's story from the list and checks that it opens and plays. */
-export async function expectStoryPlays(page: Page): Promise<void> {
-  await page.getByRole("button", START).click();
-  const dialog = page.getByRole("dialog");
-  await expect(dialog).toBeVisible();
-  const slider = dialog.getByRole("slider", { name: "Progress" });
-  await expect.poll(async () => Number(await slider.inputValue())).toBeGreaterThan(0);
+/**
+ * Starts a story with `open`, the first artwork's from the grid view unless given, and checks that it opens and plays.
+ */
+export async function expectStoryPlays(page: Page, open: (page: Page) => Promise<void> = openStory): Promise<void> {
+  await open(page);
+  await expect(dialogOf(page)).toBeVisible();
+  await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
 }
 
-/** Checks that the list of artworks shows each title. */
+/** Starts the viewed artwork's story with the room's Start Story (spec 007 FR-001), for `expectStoryPlays`. */
+export async function startInRoom(page: Page): Promise<void> {
+  await controlOf(page, START.name).click();
+}
+
+/** Shows the grid view and checks that it shows each title. */
 export async function expectList(page: Page): Promise<void> {
+  await showGrid(page);
   for (const { title } of sample.artworks) {
-    await expect(page.getByRole("heading", { level: 2, name: title })).toBeVisible();
+    await expect(gridOf(page).getByRole("heading", { level: 2, name: title })).toBeVisible();
   }
+}
+
+/**
+ * Checks that the page shows the grid view instead of the room, with "The 3D gallery cannot be shown" as a status above
+ * the grid's list (spec 007 FR-013).
+ */
+export async function expectGalleryFailedAboveGrid(page: Page): Promise<void> {
+  const failure = page.getByRole("status").filter({ hasText: GALLERY_FAILED });
+  await expect(failure).toHaveText(GALLERY_FAILED);
+  await expect(failure).toBeVisible();
+  await expect(gridOf(page)).toBeVisible();
+  await expect(galleryOf(page)).toHaveCount(0);
+  const failureBox = await failure.boundingBox();
+  const listBox = await gridOf(page).getByRole("list").boundingBox();
+  if (failureBox === null || listBox === null) throw new Error("The status or the grid's list has no box");
+  expect(failureBox.y + failureBox.height).toBeLessThanOrEqual(listBox.y);
 }
 
 /**
@@ -269,11 +298,61 @@ export async function edgesOnScreen(page: Page, view: CanvasView, artworkId: str
   };
 }
 
+/** A box's edges, as `edgesOnScreen` gives them. */
+export function edgesOf({ x, y, width, height }: ScreenBox): ScreenRect {
+  return { left: x, top: y, right: x + width, bottom: y + height };
+}
+
+/** Checks that each of `edges` is within `tolerance` of the same edge of `expected` (`edgesOf` gives a box's). */
+export function expectEdgesNear(edges: ScreenRect, expected: ScreenRect, tolerance: number): void {
+  for (const side of ["left", "top", "right", "bottom"] as const) {
+    expect(Math.abs(edges[side] - expected[side]), side).toBeLessThanOrEqual(tolerance);
+  }
+}
+
+/** The middle of a rectangle on screen. */
+export function centreOf({ left, top, right, bottom }: ScreenRect): ScreenPoint {
+  return { x: (left + right) / 2, y: (top + bottom) / 2 };
+}
+
 export function statusOf(page: Page): Locator {
   return galleryOf(page).getByRole("status");
 }
 
-/** One of the 3D view's three buttons, by its accessible name. */
+/** Opens a page, the sample unless given, and waits until its room shows the whole room. */
+export async function openRoom(page: Page, path?: string): Promise<void> {
+  await openPage(page, path);
+  await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+}
+
+/**
+ * Clicks the chair in the overview and waits until the room rests facing it, drawn where the pose that faces it puts it
+ * (with a move or a cut); gives the chair's edges as drawn on screen.
+ */
+export async function faceChair(page: Page): Promise<ScreenRect> {
+  await clickInOverview(page, hungOf(CHAIR).center);
+  await expect(statusOf(page)).toContainText(`Viewing ${TITLE},`);
+  const drawn = await chairDrawnAtRest(page);
+  await expect(galleryOf(page)).not.toHaveAttribute("aria-busy", "true");
+  return drawn;
+}
+
+/**
+ * Waits until the room draws the chair where the pose that faces it puts it for the window of now, and gives the
+ * chair's edges as drawn on screen.
+ */
+export async function chairDrawnAtRest(page: Page): Promise<ScreenRect> {
+  let drawn: ScreenRect = { left: Number.NaN, top: Number.NaN, right: Number.NaN, bottom: Number.NaN };
+  await expect(async () => {
+    const view = await viewOf(page, CHAIR);
+    const projected = screenRectOf(view, hungOf(CHAIR));
+    drawn = await edgesOnScreen(page, view, CHAIR);
+    expectEdgesNear(drawn, projected, EDGE_TOLERANCE_PX);
+  }).toPass({ timeout: 5000 });
+  return drawn;
+}
+
+/** One of the 3D view's buttons, by its accessible name. */
 export function controlOf(page: Page, name: string): Locator {
   return galleryOf(page).getByRole("button", { name, exact: true });
 }
@@ -369,6 +448,64 @@ export async function recordKeyPresses(page: Page): Promise<void> {
 /** The key presses recorded since `recordKeyPresses`, in their order. */
 export async function keyPresses(page: Page): Promise<KeyPress[]> {
   return page.evaluate(() => (window as unknown as KeyPressLog).__keyPresses);
+}
+
+/** Whether the view was busy at each recorded change. */
+export function busyStates(changes: readonly BusyChange[]): boolean[] {
+  return changes.map(({ isBusy }) => isBusy);
+}
+
+/** How long the view was busy, from the first recorded change to the last. */
+export function busyFor(changes: readonly BusyChange[]): number {
+  return (changes.at(-1)?.at ?? Number.NaN) - (changes[0]?.at ?? Number.NaN);
+}
+
+/** The middle of the canvas's box, on the page. */
+export function middleOf({ x, y, width, height }: CanvasView["box"]): ScreenPoint {
+  return { x: x + width / 2, y: y + height / 2 };
+}
+
+/** Waits until the middle of the canvas shows a sample's artwork's middle colour. */
+export async function expectMiddleColour(page: Page, artworkId: string): Promise<void> {
+  await expect(async () => {
+    const colours = await coloursAt(page, [middleOf(await canvasBoxOf(page))]);
+    expect(colours).toEqual([colourOf(artworkId).middle]);
+  }).toPass({ timeout: 5000 });
+}
+
+/** Waits until the room is drawn in the overview: the back wall's artwork shows its middle colour at its place. */
+export async function expectOverviewDrawn(page: Page): Promise<void> {
+  const [, backWallArtwork] = VISIT_ORDER;
+  await expect(async () => {
+    const view = await overviewOf(page);
+    const [colour] = await coloursAt(page, [screenPointOf(view, hungOf(backWallArtwork).center)]);
+    expect(colour).toEqual(colourOf(backWallArtwork).middle);
+  }).toPass({ timeout: 5000 });
+}
+
+/**
+ * Does `action` and checks that it was a cut to a sample's artwork: the status names it and the first reading of the
+ * canvas's middle after that shows its colour, with no change of the 3D view's busy state (after `recordBusy`).
+ */
+export async function expectCutTo(
+  page: Page,
+  action: () => Promise<void>,
+  artworkId: (typeof VISIT_ORDER)[number],
+): Promise<void> {
+  const middle = middleOf(await canvasBoxOf(page));
+  const earlier = (await busyChanges(page)).length;
+
+  await action();
+
+  await expect(statusOf(page)).toHaveText(viewingInSample(artworkId));
+  expect(await coloursAt(page, [middle])).toEqual([colourOf(artworkId).middle]);
+  expect((await busyChanges(page)).slice(earlier)).toEqual([]);
+}
+
+/** Clicks a point of the room where the overview shows it. */
+export async function clickInOverview(page: Page, point: Point3): Promise<void> {
+  const { x, y } = screenPointOf(await overviewOf(page), point);
+  await page.mouse.click(x, y);
 }
 
 /** Whether the 3D view has become busy and is at rest again, by the changes recorded since a move was asked for. */

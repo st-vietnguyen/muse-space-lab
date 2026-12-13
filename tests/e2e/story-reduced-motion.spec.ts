@@ -1,11 +1,15 @@
-import { expect, type JSHandle, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import {
+  ARTWORK_POINT,
+  ARTWORK_SOURCE,
   artworkOf,
-  type Box,
   CAPTION_1,
   dialogOf,
+  expectFirstStillAt,
   expectFocusOutline,
+  expectPlacement,
+  expectPressed,
   FIRST_PHOTO,
   GAP_LIMIT_MS,
   gapOf,
@@ -14,52 +18,46 @@ import {
   NARRATED_PAGE,
   NARRATION_URL,
   openPage,
+  openStory,
   pauseAt,
+  type Picture,
+  type Placement,
+  placementOf,
   playFrom,
   playIntoTheStall,
   progressOf,
   readSound,
+  REGION_IN_WINDOW,
   sample,
+  type ScreenBox,
+  type ScreenPoint,
   SECOND_PHOTO,
   seekTo,
   serveNarrationInParts,
   serveTwoPhotos,
+  shownPicturesOf,
   sliderOf,
   type SoundReading,
-  START,
   startStory,
+  switchPressed,
+  type SystemSetting,
   tabTo,
   toolOf,
+  withImagesOf,
 } from "./support.js";
 
 // Spec 005 FR-018–FR-021 (Reduced Motion in the player), AC-08, AC-14; the picture itself is tested without a
 // browser (tests/story-runtime/reduced-motion.test.ts). The control is a button "Reduced motion" whose
-// `aria-pressed` says whether Reduced Motion is on. A "picture" is an image of the dialog the Visitor can see: shown,
-// with an opacity above 0, where its opacity is its own times its ancestors' (a layer may carry it); the upper one is
-// the first in the browser's stacking order at a point both cover.
+// `aria-pressed` says whether Reduced Motion is on. A "picture" is what `support.ts` calls one (the stills' helpers).
 
 test.use({ viewport: { width: 1920, height: 1080 } });
 
-type SystemSetting = "reduce" | "no-preference";
-type Picture = { source: string; opacity: number; transform: string; box: Box; isAtPoint: boolean };
-type Placement = { scale: number; left: number; top: number };
-type Point = { x: number; y: number };
-
-const ARTWORK_SOURCE = "/snapshots/media/the-chair-by-the-window.svg";
-/** Inside the artwork's stage in both stills of a fade (the left 60% of the window beside an archival image). */
-const ARTWORK_POINT = { x: 576, y: 540 };
 /** The centre of the archival image's box beside the stage (`ARCHIVAL_BESIDE`). */
 const ARCHIVAL_POINT = { x: 1536, y: 540 };
 
 // What the still pictures of the sample's story (artwork 1600 × 1000; scenes of 15 000, 25 000 and 25 000 ms;
 // region x 0.38, y 0.42, width 0.3, height 0.4) look like in a window of 1920 × 1080, worked out from 004 FR-010 and
 // FR-013: the view fills 90% of its stage in the deciding direction, centred, kept inside a 5% margin.
-/**
- * Scene 1 ends on the region, stage = the window: scale = min(0.9·1920 / (0.3·1600), 0.9·1080 / (0.4·1000)) =
- * min(3.6, 2.43) = 2.43; artwork 3888 × 2430; left = 960 − (0.38·3888 + 0.3·3888 / 2) = −1100.64;
- * top = 540 − (0.42·2430 + 0.4·2430 / 2) = −966.6 (the margin's bound too).
- */
-const REGION_IN_WINDOW: Placement = { scale: 2.43, left: -1100.64, top: -966.6 };
 /**
  * Scene 2 (Memory Reveal, beside) holds the region on a stage of the left 60%, 1152 × 1080: scale =
  * min(0.9·1152 / 480, 2.43) = 2.16; artwork 3456 × 2160; left = 576 − (1313.28 + 518.4) = −1255.68;
@@ -78,7 +76,7 @@ const REGION_AT_1000_BY_1200: Placement = { scale: 1.875, left: -1090, top: -562
  * The archival image (800 × 1000) beside, fully shown: the right 40% of the window, 768 px from x 1152; scale =
  * min(0.9·768 / 800, 0.9·1080 / 1000) = 0.864; 691.2 × 864, centred in that part.
  */
-const ARCHIVAL_BESIDE: Box = { x: 1190.4, y: 108, width: 691.2, height: 864 };
+const ARCHIVAL_BESIDE: ScreenBox = { x: 1190.4, y: 108, width: 691.2, height: 864 };
 
 const [sampleArtwork] = sample.artworks;
 if (!sampleArtwork) throw new Error("the sample has no artwork");
@@ -93,89 +91,6 @@ async function openWith(page: Page, setting: SystemSetting, path?: string): Prom
   await startStory(page, path);
 }
 
-async function expectReducedMotion(page: Page, isOn: boolean): Promise<void> {
-  await expect(reducedMotionOf(page)).toHaveAttribute("aria-pressed", String(isOn));
-}
-
-/** Uses the control with the mouse and waits until it says `isOn`. */
-async function switchReducedMotion(page: Page, isOn: boolean): Promise<void> {
-  await reducedMotionOf(page).click({ timeout: 5000 });
-  await expectReducedMotion(page, isOn);
-}
-
-type SourcedImage = { image: HTMLImageElement; source: string };
-
-/**
- * Calls `use` with every image of the dialog whose address is one of `sources`, shown or not, with that address: path
- * and query, as the browser shows it; the handle is disposed of after. The one way this file finds an image by its
- * address.
- */
-async function withImagesOf<Result>(
-  page: Page,
-  sources: readonly string[],
-  use: (images: JSHandle<SourcedImage[]>) => Promise<Result>,
-): Promise<Result> {
-  const images = await dialogOf(page).evaluateHandle((dialog, sources) => {
-    const sourceOf = (image: HTMLImageElement): string => {
-      const url = new URL(image.src);
-      return `${url.pathname}${url.search}`;
-    };
-    return Array.from(dialog.querySelectorAll("img"))
-      .map((image) => ({ image, source: sourceOf(image) }))
-      .filter(({ source }) => sources.includes(source));
-  }, sources);
-  try {
-    return await use(images);
-  } finally {
-    await images.dispose();
-  }
-}
-
-/**
- * The pictures of the images at `sources` the Visitor can see in the dialog, the upper one at `point` first; a picture
- * that does not reach `point` comes after those that do.
- */
-async function shownPicturesOf(page: Page, sources: readonly string[], point: Point): Promise<Picture[]> {
-  return withImagesOf(page, sources, (images) =>
-    dialogOf(page).evaluate(
-      (dialog, { images, point }) => {
-        const opacityOf = (element: Element): number => {
-          let opacity = 1;
-          for (let node: Element | null = element; node && node !== dialog; node = node.parentElement) {
-            opacity *= Number(getComputedStyle(node).opacity);
-          }
-          return opacity;
-        };
-        const stack = document.elementsFromPoint(point.x, point.y);
-        const depthOf = (element: Element): number => {
-          const depth = stack.indexOf(element);
-          return depth === -1 ? Number.POSITIVE_INFINITY : depth;
-        };
-        return images
-          .map(({ image, source }) => ({
-            image,
-            source,
-            rect: image.getBoundingClientRect(),
-            opacity: opacityOf(image),
-          }))
-          .filter(
-            ({ image, rect, opacity }) =>
-              rect.width > 0 && rect.height > 0 && opacity > 0 && getComputedStyle(image).visibility === "visible",
-          )
-          .sort((one, other) => depthOf(one.image) - depthOf(other.image))
-          .map(({ image, source, rect, opacity }) => ({
-            source,
-            opacity,
-            transform: getComputedStyle(image).transform,
-            box: { x: rect.x, y: rect.y, width: rect.width, height: rect.height },
-            isAtPoint: stack.includes(image),
-          }));
-      },
-      { images, point },
-    ),
-  );
-}
-
 const shownArtworksOf = (page: Page) => shownPicturesOf(page, [ARTWORK_SOURCE], ARTWORK_POINT);
 const shownArchivalsOf = (page: Page) => shownPicturesOf(page, [FIRST_PHOTO], ARCHIVAL_POINT);
 
@@ -188,25 +103,10 @@ async function shownArtworkOf(page: Page): Promise<Picture> {
   return picture;
 }
 
-function placementOf(transform: string): Placement {
-  const values = /^matrix\((.+)\)$/.exec(transform)?.[1]?.split(",").map(Number);
-  if (values?.length !== 6) throw new Error(`not a 2D matrix: ${transform}`);
-  const [scale = Number.NaN, , , , left = Number.NaN, top = Number.NaN] = values;
-  return { scale, left, top };
-}
-
 const scaleOf = async (page: Page): Promise<number> => placementOf((await shownArtworkOf(page)).transform).scale;
 
-/** The transform places the artwork as `expected`, to a thousandth of the scale and a twentieth of a pixel. */
-function expectPlacement(transform: string | undefined, expected: Placement): void {
-  const placement = placementOf(transform ?? "");
-  expect(placement.scale).toBeCloseTo(expected.scale, 3);
-  expect(placement.left).toBeCloseTo(expected.left, 1);
-  expect(placement.top).toBeCloseTo(expected.top, 1);
-}
-
 /** The box is `expected` to half a pixel. */
-function expectBox(box: Box | undefined, expected: Box): void {
+function expectBox(box: ScreenBox | undefined, expected: ScreenBox): void {
   if (!box) throw new Error("no box");
   expect(box.x).toBeCloseTo(expected.x, 0);
   expect(box.y).toBeCloseTo(expected.y, 0);
@@ -215,18 +115,8 @@ function expectBox(box: Box | undefined, expected: Box): void {
 }
 
 /** Whether a shown artwork picture reaches the point: inside its stage, not clipped away. */
-const isArtworkAt = async (page: Page, point: Point): Promise<boolean> =>
+const isArtworkAt = async (page: Page, point: ScreenPoint): Promise<boolean> =>
   (await shownPicturesOf(page, [ARTWORK_SOURCE], point)).some(({ isAtPoint }) => isAtPoint);
-
-/** At `timeMs` (paused) the one picture shown is scene 1's still: the region, fully shown, no archival image. */
-async function expectFirstStillAt(page: Page, timeMs: number): Promise<void> {
-  await seekTo(page, timeMs);
-  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], ARTWORK_POINT);
-  expect(pictures).toHaveLength(1);
-  expect(pictures[0]?.source).toBe(ARTWORK_SOURCE);
-  expect(pictures[0]?.opacity).toBe(1);
-  expectPlacement(pictures[0]?.transform, REGION_IN_WINDOW);
-}
 
 test.describe("Reduced Motion in the story player", () => {
   for (const { setting, isOn } of [
@@ -238,7 +128,7 @@ test.describe("Reduced Motion in the story player", () => {
     }) => {
       await openWith(page, setting);
 
-      await expectReducedMotion(page, isOn);
+      await expectPressed(reducedMotionOf(page), isOn);
     });
   }
 
@@ -253,7 +143,7 @@ test.describe("Reduced Motion in the story player", () => {
     const moving = (await shownArtworkOf(page)).transform;
     expect(placementOf(moving).scale).toBeLessThan(REGION_IN_WINDOW.scale - 0.1);
 
-    await switchReducedMotion(page, true);
+    await switchPressed(reducedMotionOf(page), true);
 
     await expect.poll(async () => (await shownArtworkOf(page)).transform).not.toBe(moving);
     const still = await shownArtworkOf(page);
@@ -265,18 +155,21 @@ test.describe("Reduced Motion in the story player", () => {
     expect((await shownArtworkOf(page)).transform).toBe(still.transform);
   });
 
-  test("should show scene 1's still from time 0 and at 500 ms, one picture fully shown with no fade, and again after Replay", async ({
+  // Spec 007 FR-007, FR-008: a seek to the end closes the story, which plays again from time 0 when started again.
+  test("should show scene 1's still from time 0 and at 500 ms, one picture fully shown with no fade, and again when the story is started again after its end", async ({
     page,
   }) => {
     await openWith(page, "reduce");
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     await pauseAt(page, 0);
 
     await expectFirstStillAt(page, 0);
     await expectFirstStillAt(page, 500);
 
-    await seekTo(page, 65000);
-    await toolOf(page, "Replay").click();
+    await sliderOf(page).fill("65000");
+    await expect(dialogOf(page)).toHaveCount(0);
+    await openStory(page);
+    await expectPressed(reducedMotionOf(page), true);
     await toolOf(page, "Pause").click();
     await expect(toolOf(page, "Play")).toBeVisible();
     expect(await progressOf(page)).toBeLessThan(15000);
@@ -289,7 +182,7 @@ test.describe("Reduced Motion in the story player", () => {
     page,
   }) => {
     await openWith(page, "reduce");
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     const first = { progress: await progressOf(page), picture: await shownArtworkOf(page) };
     expect(first.progress).toBeLessThan(13000);
     expectPlacement(first.picture.transform, REGION_IN_WINDOW);
@@ -380,7 +273,7 @@ test.describe("Reduced Motion in the story player", () => {
     await serveTwoPhotos(page);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await openPage(page);
-    await page.getByRole("button", START).click();
+    await openStory(page);
     await expect(dialogOf(page).getByText("one", { exact: true })).toBeVisible();
     await pauseAt(page, 15500);
     const photosOf = async () =>
@@ -402,15 +295,15 @@ test.describe("Reduced Motion in the story player", () => {
     page,
   }) => {
     await openWith(page, "no-preference");
-    await expectReducedMotion(page, false);
+    await expectPressed(reducedMotionOf(page), false);
     await pauseAt(page, 15500);
     const artworkImageCount = () =>
       withImagesOf(page, [ARTWORK_SOURCE], (images) => images.evaluate((found) => found.length));
     await expect.poll(artworkImageCount).toBe(1);
 
-    await switchReducedMotion(page, true);
+    await switchPressed(reducedMotionOf(page), true);
     await expect.poll(async () => (await shownArtworksOf(page)).length).toBe(2);
-    await switchReducedMotion(page, false);
+    await switchPressed(reducedMotionOf(page), false);
 
     await expect.poll(artworkImageCount).toBe(1);
   });
@@ -424,7 +317,7 @@ test.describe("Reduced Motion in the story player", () => {
     const startedAt = Date.now();
     const before = await progressOf(page);
 
-    await switchReducedMotion(page, true);
+    await switchPressed(reducedMotionOf(page), true);
     await expect.poll(() => scaleOf(page), { timeout: 1000 }).toBeCloseTo(REGION_IN_WINDOW.scale, 3);
     const after = await progressOf(page);
     const elapsedMs = Date.now() - startedAt;
@@ -434,7 +327,7 @@ test.describe("Reduced Motion in the story player", () => {
     expect(after - before).toBeLessThanOrEqual(elapsedMs + 50);
     await expect(toolOf(page, "Pause")).toBeVisible();
 
-    await switchReducedMotion(page, false);
+    await switchPressed(reducedMotionOf(page), false);
     await expect.poll(() => scaleOf(page), { timeout: 1000 }).toBeLessThan(REGION_IN_WINDOW.scale - 0.01);
     expect(await scaleOf(page)).toBeGreaterThan(WHOLE_IN_WINDOW.scale + 0.01);
   });
@@ -449,12 +342,12 @@ test.describe("Reduced Motion in the story player", () => {
     await expectFocusOutline(button);
 
     await page.keyboard.press("Space");
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     await expect(button).toBeFocused();
     await expect.poll(() => scaleOf(page)).toBeCloseTo(REGION_IN_WINDOW.scale, 3);
 
     await page.keyboard.press("Enter");
-    await expectReducedMotion(page, false);
+    await expectPressed(reducedMotionOf(page), false);
     await expect(button).toBeFocused();
     await expect.poll(() => scaleOf(page)).toBeLessThan(REGION_IN_WINDOW.scale - 0.1);
   });
@@ -487,25 +380,25 @@ test.describe("Reduced Motion in the story player", () => {
   }) => {
     await openWith(page, "no-preference");
     await pauseAt(page, 2000);
-    await expectReducedMotion(page, false);
+    await expectPressed(reducedMotionOf(page), false);
 
     await page.emulateMedia({ reducedMotion: "reduce" });
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     await expect.poll(() => scaleOf(page)).toBeCloseTo(REGION_IN_WINDOW.scale, 3);
     await page.emulateMedia({ reducedMotion: "no-preference" });
-    await expectReducedMotion(page, false);
+    await expectPressed(reducedMotionOf(page), false);
 
-    await switchReducedMotion(page, true);
+    await switchPressed(reducedMotionOf(page), true);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await page.waitForTimeout(300);
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     expectPlacement((await shownArtworkOf(page)).transform, REGION_IN_WINDOW);
 
-    await switchReducedMotion(page, false);
+    await switchPressed(reducedMotionOf(page), false);
     await page.emulateMedia({ reducedMotion: "reduce" });
     await page.waitForTimeout(300);
-    await expectReducedMotion(page, false);
+    await expectPressed(reducedMotionOf(page), false);
   });
 
   for (const { setting, isOn } of [
@@ -516,15 +409,15 @@ test.describe("Reduced Motion in the story player", () => {
       page,
     }) => {
       await openWith(page, setting);
-      await expectReducedMotion(page, isOn);
-      await switchReducedMotion(page, !isOn);
+      await expectPressed(reducedMotionOf(page), isOn);
+      await switchPressed(reducedMotionOf(page), !isOn);
 
       await toolOf(page, "Close").click();
       await expect(dialogOf(page)).toHaveCount(0);
-      await page.getByRole("button", START).click();
+      await openStory(page);
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
 
-      await expectReducedMotion(page, isOn);
+      await expectPressed(reducedMotionOf(page), isOn);
     });
   }
 
@@ -535,7 +428,7 @@ test.describe("Reduced Motion in the story player", () => {
       await page.emulateMedia({ reducedMotion: setting });
       await openPage(page, NARRATED_PAGE);
       const release = await holdBack(page, NARRATION_URL);
-      await page.getByRole("button", START).click();
+      await openStory(page);
       await expect(page.getByText("Loading story…")).toBeVisible();
       await page.waitForTimeout(500);
 
@@ -544,7 +437,7 @@ test.describe("Reduced Motion in the story player", () => {
 
       release();
       await expect(toolOf(page, "Pause")).toBeVisible();
-      await expectReducedMotion(page, setting === "reduce");
+      await expectPressed(reducedMotionOf(page), setting === "reduce");
     });
 
     test(`should offer no Reduced motion button when the story cannot be played from its opening, with the system setting ${setting}`, async ({
@@ -553,7 +446,7 @@ test.describe("Reduced Motion in the story player", () => {
       await page.emulateMedia({ reducedMotion: setting });
       await page.route(NARRATION_URL, (route) => route.fulfill({ status: 404 }));
       await openPage(page, NARRATED_PAGE);
-      await page.getByRole("button", START).click();
+      await openStory(page);
 
       await expect(dialogOf(page).getByText("This story cannot be played")).toBeVisible();
       await page.waitForTimeout(500);
@@ -568,7 +461,7 @@ test.describe("Reduced Motion in the story player", () => {
       await page.emulateMedia({ reducedMotion: setting });
       const parts = await serveNarrationInParts(page, request);
       await playIntoTheStall(page);
-      await expectReducedMotion(page, setting === "reduce");
+      await expectPressed(reducedMotionOf(page), setting === "reduce");
 
       parts.failRest();
 
@@ -578,11 +471,12 @@ test.describe("Reduced Motion in the story player", () => {
     });
   }
 
-  test("should show the same captions and progress values with Reduced Motion on as the moving picture does", async ({
+  // Spec 007 FR-008: End seeks to the end, which closes the story.
+  test("should show the same captions and progress values with Reduced Motion on as the moving picture does, and close the story with End", async ({
     page,
   }) => {
     await openWith(page, "reduce");
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     await pauseAt(page, 0);
 
     for (const [index, timeMs] of [2000, 20000, 50000].entries()) {
@@ -599,19 +493,20 @@ test.describe("Reduced Motion in the story player", () => {
       ["ArrowRight", 25000],
       ["ArrowLeft", 20000],
       ["Home", 0],
-      ["End", 65000],
     ] as const) {
       await page.keyboard.press(key);
       await expect.poll(() => progressOf(page)).toBe(expected);
     }
-    await expect(toolOf(page, "Replay")).toBeVisible();
+
+    await page.keyboard.press("End");
+    await expect(dialogOf(page)).toHaveCount(0);
   });
 
   test("should show the same pictures at a fade's time whether it is reached by playing, from 0 or from 30 000 ms", async ({
     page,
   }) => {
     await openWith(page, "reduce");
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     const picturesOf = async () => ({ artworks: await shownArtworksOf(page), archivals: await shownArchivalsOf(page) });
     await pauseAt(page, 0);
     await seekTo(page, 15500);
@@ -652,7 +547,7 @@ test.describe("Reduced Motion in the story player", () => {
 
   test("should leave the narration playing in step on the narrated sample with Reduced Motion on", async ({ page }) => {
     await openWith(page, "reduce", NARRATED_PAGE);
-    await expectReducedMotion(page, true);
+    await expectPressed(reducedMotionOf(page), true);
     await playFrom(page, 6000);
     const still = (await shownArtworkOf(page)).transform;
 
@@ -691,7 +586,7 @@ test.describe("Reduced Motion in the story player", () => {
             const upper = document
               .elementsFromPoint(point.x, point.y)
               .find((element) => images.some(({ image }) => image === element));
-            const carriers: { box: Box; background: string }[] = [];
+            const carriers: { box: ScreenBox; background: string }[] = [];
             for (let node = upper?.parentElement; node && node !== dialog; node = node.parentElement) {
               const style = getComputedStyle(node);
               if (Number(style.opacity) !== 0.5) continue;
