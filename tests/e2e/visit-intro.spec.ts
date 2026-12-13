@@ -240,7 +240,7 @@ test.describe("the intro's content", () => {
     expect(await leafTextsOf(intro)).not.toContain("");
   });
 
-  test("should scroll a description of 3 000 characters inside the intro to its end with the mouse wheel and keep Enter exhibition wholly inside a window of 1280 x 400", async ({
+  test("should put the focus on Enter exhibition, scroll a description of 3 000 characters inside the intro to its end with the mouse wheel and keep Enter exhibition wholly inside a window of 1280 x 400", async ({
     page,
   }) => {
     const description = `${"Light falls ".repeat(250).trim()}.`;
@@ -251,6 +251,9 @@ test.describe("the intro's content", () => {
     await expect(introOf(page)).toBeVisible();
     const text = introOf(page).getByText(description, { exact: true });
     await expect(text).toBeAttached();
+    // FR-021: the focus is on "Enter exhibition" also when the description is a box that scrolls, which the browser
+    // could give the focus first.
+    await expect(enterControlOf(page)).toBeFocused();
 
     await expect(enterControlOf(page)).toBeInViewport({ ratio: 1 });
     expect(await page.evaluate(() => [window.scrollX, window.scrollY])).toEqual([0, 0]);

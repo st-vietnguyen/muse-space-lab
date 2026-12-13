@@ -4,6 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import { ViewMode } from "../enums/index.js";
 import { useModalDialog } from "../ui/useModalDialog.js";
+import { useFocusWhen } from "./useFocusWhen.js";
 
 type ExhibitionIntroProps = {
   exhibition: Snapshot["exhibition"];
@@ -23,11 +24,15 @@ const HINT_KEYS = {
 export const ExhibitionIntro = ({ exhibition, viewMode, onClose }: ExhibitionIntroProps) => {
   const { t } = useTranslation();
   const dialogRef = useRef<HTMLDialogElement>(null);
+  const enterRef = useRef<HTMLButtonElement>(null);
   const titleId = useId();
   useModalDialog(dialogRef);
+  // After the dialog is open: `showModal()` gives the focus to the first element that can have it, which is the
+  // description when it is a box that scrolls. React's `autoFocus` focuses before the dialog is open, so it does not hold.
+  useFocusWhen(enterRef, true);
 
   const handleClick = (event: MouseEvent<HTMLDialogElement>) => {
-    if (event.target === event.currentTarget) event.currentTarget.close();
+    if (event.target === event.currentTarget) dialogRef.current?.close();
   };
 
   return (
@@ -48,7 +53,7 @@ export const ExhibitionIntro = ({ exhibition, viewMode, onClose }: ExhibitionInt
           </p>
         ) : null}
         <p>{t(HINT_KEYS[viewMode])}</p>
-        <button type="button" onClick={() => dialogRef.current?.close()}>
+        <button ref={enterRef} type="button" onClick={() => dialogRef.current?.close()}>
           {t("intro.enter")}
         </button>
       </div>

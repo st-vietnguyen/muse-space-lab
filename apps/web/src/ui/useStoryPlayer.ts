@@ -294,7 +294,7 @@ export const useStoryPlayer = ({
   // end a closing move. Listened to on the window: once Close has gone with the closing move, the focus is on no
   // element of the dialog.
   useEffect(() => {
-    const handleKeyDown = (event: globalThis.KeyboardEvent): void => {
+    const handleKeyDown = (event: KeyboardEvent): void => {
       if (event.key !== "Escape") return;
       event.preventDefault();
       closeFromEffect();

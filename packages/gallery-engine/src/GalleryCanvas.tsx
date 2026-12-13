@@ -168,7 +168,7 @@ type CameraRigProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
   viewedArtworkId: string | null;
-  isMotionReduced: boolean;
+  isReducedMotion: boolean;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
 };
@@ -183,7 +183,7 @@ const CameraRig = ({
   template,
   artworks,
   viewedArtworkId,
-  isMotionReduced,
+  isReducedMotion,
   onMovingChange,
   onStatusChange,
 }: CameraRigProps) => {
@@ -221,7 +221,7 @@ const CameraRig = ({
   useEffect(() => {
     if (viewedArtworkId === shownArtworkId.current) return;
     shownArtworkId.current = viewedArtworkId;
-    if (isMotionReduced) {
+    if (isReducedMotion) {
       if (move.current !== null) {
         move.current = null;
         onMovingChange(false);
@@ -231,7 +231,7 @@ const CameraRig = ({
     move.current = { from: pose.current, startedAt: null };
     onMovingChange(true);
     invalidate();
-  }, [viewedArtworkId, isMotionReduced, onMovingChange, invalidate]);
+  }, [viewedArtworkId, isReducedMotion, onMovingChange, invalidate]);
 
   useEffect(() => {
     if (move.current !== null) return;
@@ -256,7 +256,7 @@ type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
   viewedArtworkId: string | null; // null = the whole room
-  isMotionReduced: boolean;
+  isReducedMotion: boolean;
   isPaused: boolean;
   onSelect: (artworkId: string) => void;
   onMovingChange: (isMoving: boolean) => void;
@@ -270,7 +270,7 @@ const GalleryScene = ({
   template,
   artworks,
   viewedArtworkId,
-  isMotionReduced,
+  isReducedMotion,
   isPaused,
   onSelect,
   onMovingChange,
@@ -290,7 +290,7 @@ const GalleryScene = ({
         template={template}
         artworks={artworks}
         viewedArtworkId={viewedArtworkId}
-        isMotionReduced={isMotionReduced}
+        isReducedMotion={isReducedMotion}
         onMovingChange={onMovingChange}
         onStatusChange={onStatusChange}
       />

@@ -67,15 +67,15 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   }
   const { exhibition, artworks } = snapshotLoad.snapshot;
   const playingArtwork = artworks.find((artwork) => artwork.id === openStory?.artworkId);
-  const openedInRoom = openStory?.room ?? null;
+  const roomOpening = openStory?.room ?? null;
   // Spec 007 FR-009: a story started in the room leaves into it: the room draws again, and the picture moves back to
   // the artwork's frame for the room's box at that moment.
   const handleLeave =
-    openStory === null || openedInRoom === null
+    openStory === null || roomOpening === null
       ? undefined
       : () => {
           handleLeaveStory(openStory.opening);
-          return openedInRoom.frameOf();
+          return roomOpening.frameOf();
         };
   // Spec 007 FR-017: the page's own Reduced Motion control, offered in both views.
   const reducedMotionControl = (
@@ -90,7 +90,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
       {viewMode === ViewMode.Room ? (
         <GalleryView
           snapshot={snapshotLoad.snapshot}
-          isMotionReduced={isReducedMotion}
+          isReducedMotion={isReducedMotion}
           isPaused={isRoomPaused}
           shouldTakeFocus={shouldFocusView}
           onUnavailable={handleRoomUnavailable}
@@ -124,7 +124,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           assets={assetUrls}
           lang={exhibition.lang}
           initialReducedMotion={reducedMotionChoice}
-          enterFrom={openedInRoom?.enterFrom ?? null}
+          enterFrom={roomOpening?.enterFrom ?? null}
           onLeave={handleLeave}
           onClose={() => handleCloseStory(openStory.opening)}
         />

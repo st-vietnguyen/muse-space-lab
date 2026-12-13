@@ -17,7 +17,7 @@ import {
   type ScreenView,
 } from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
-import { dialogOf, gridOf, openStory, progressOf, sample, showGrid, START } from "./support.js";
+import { boxOf, dialogOf, gridOf, openPage, openStory, progressOf, sample, showGrid, START, TITLE } from "./support.js";
 
 // The room of spec 006 and the grid view that replaces the list below it (spec 007), for every browser test that looks
 // at them.
@@ -38,9 +38,17 @@ export const VISIT_ORDER = ["harbour-at-dawn", "the-chair-by-the-window", "three
 export const NOTHING_HAPPENS_MS = 500;
 // Room for the frame in which a move starts or ends after the change that the page reports.
 export const FRAME_MARGIN_MS = 200;
+// How far a drawn edge may be from the projected one: anti-aliasing blends the edge pixel, and the projected
+// edge falls between whole pixels.
+export const EDGE_TOLERANCE_PX = 2;
+// How far the story's picture's edge may be from the artwork's drawn edge at the start of the opening move and at the
+// end of the closing move (spec 007 FR-004, FR-009, SC-001); the drawn edges are whole pixels.
+export const FRAME_TOLERANCE_PX = 2;
+/** The sample's artwork with a story. */
+const [, CHAIR] = VISIT_ORDER;
 
 export type Rgb = { red: number; green: number; blue: number };
-export type { ScreenPoint, ScreenRect } from "../gallery-layout/projection.js";
+export type { ScreenRect } from "../gallery-layout/projection.js";
 /** Where the canvas is on the page and the camera pose it shows. */
 export type CanvasView = { box: ScreenBox; pose: Pose };
 
@@ -126,9 +134,7 @@ export function canvasOf(page: Page): Locator {
  */
 export async function canvasBoxOf(page: Page): Promise<CanvasView["box"]> {
   await canvasOf(page).scrollIntoViewIfNeeded();
-  const box = await canvasOf(page).boundingBox();
-  if (box === null) throw new Error("The canvas has no box");
-  return box;
+  return boxOf(canvasOf(page));
 }
 
 /**
@@ -292,8 +298,58 @@ export async function edgesOnScreen(page: Page, view: CanvasView, artworkId: str
   };
 }
 
+/** A box's edges, as `edgesOnScreen` gives them. */
+export function edgesOf({ x, y, width, height }: ScreenBox): ScreenRect {
+  return { left: x, top: y, right: x + width, bottom: y + height };
+}
+
+/** Checks that each of `edges` is within `tolerance` of the same edge of `expected` (`edgesOf` gives a box's). */
+export function expectEdgesNear(edges: ScreenRect, expected: ScreenRect, tolerance: number): void {
+  for (const side of ["left", "top", "right", "bottom"] as const) {
+    expect(Math.abs(edges[side] - expected[side]), side).toBeLessThanOrEqual(tolerance);
+  }
+}
+
+/** The middle of a rectangle on screen. */
+export function centreOf({ left, top, right, bottom }: ScreenRect): ScreenPoint {
+  return { x: (left + right) / 2, y: (top + bottom) / 2 };
+}
+
 export function statusOf(page: Page): Locator {
   return galleryOf(page).getByRole("status");
+}
+
+/** Opens a page, the sample unless given, and waits until its room shows the whole room. */
+export async function openRoom(page: Page, path?: string): Promise<void> {
+  await openPage(page, path);
+  await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+}
+
+/**
+ * Clicks the chair in the overview and waits until the room rests facing it, drawn where the pose that faces it puts it
+ * (with a move or a cut); gives the chair's edges as drawn on screen.
+ */
+export async function faceChair(page: Page): Promise<ScreenRect> {
+  await clickInOverview(page, hungOf(CHAIR).center);
+  await expect(statusOf(page)).toContainText(`Viewing ${TITLE},`);
+  const drawn = await chairDrawnAtRest(page);
+  await expect(galleryOf(page)).not.toHaveAttribute("aria-busy", "true");
+  return drawn;
+}
+
+/**
+ * Waits until the room draws the chair where the pose that faces it puts it for the window of now, and gives the
+ * chair's edges as drawn on screen.
+ */
+export async function chairDrawnAtRest(page: Page): Promise<ScreenRect> {
+  let drawn: ScreenRect = { left: Number.NaN, top: Number.NaN, right: Number.NaN, bottom: Number.NaN };
+  await expect(async () => {
+    const view = await viewOf(page, CHAIR);
+    const projected = screenRectOf(view, hungOf(CHAIR));
+    drawn = await edgesOnScreen(page, view, CHAIR);
+    expectEdgesNear(drawn, projected, EDGE_TOLERANCE_PX);
+  }).toPass({ timeout: 5000 });
+  return drawn;
 }
 
 /** One of the 3D view's buttons, by its accessible name. */

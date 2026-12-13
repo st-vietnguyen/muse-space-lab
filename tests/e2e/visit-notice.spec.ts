@@ -1,4 +1,4 @@
-import { expect, type Locator, type Page, type Request, test } from "@playwright/test";
+import { expect, type Page, type Request, test } from "@playwright/test";
 
 import { galleryOf, NOTHING_HAPPENS_MS, statusOf, WHOLE_ROOM } from "./gallery-support.js";
 import {
@@ -12,7 +12,7 @@ import {
   gridOf,
   holdBack,
   introOf,
-  NOTICE,
+  noticeOf,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
   SNAPSHOT_PATTERN,
@@ -27,10 +27,6 @@ const WIDE_WINDOW = { width: 1280, height: 720 };
 const NARROW_WINDOW = { width: 1000, height: 700 };
 
 test.use({ viewport: WIDE_WINDOW });
-
-function noticeOf(page: Page): Locator {
-  return page.getByText(NOTICE, { exact: true });
-}
 
 /** The requests for an exhibition's snapshot file among `requests`. */
 const snapshotRequestsOf = (requests: readonly Request[]): Request[] =>

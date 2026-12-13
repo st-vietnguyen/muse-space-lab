@@ -22,6 +22,7 @@ import {
   moveBy,
   NEXT_ARTWORK,
   NOTHING_HAPPENS_MS,
+  openRoom,
   PEARS_GALLERY_URL,
   pictureOf,
   PREVIOUS_ARTWORK,
@@ -78,8 +79,7 @@ test.beforeEach(async ({ page }) => {
  */
 async function openRoomWith(page: Page, setting: SystemSetting): Promise<Uint8Array> {
   await page.emulateMedia({ reducedMotion: setting });
-  await openPage(page);
-  await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+  await openRoom(page);
   await expectOverviewDrawn(page);
   await recordBusy(page);
   return pictureOf(page);

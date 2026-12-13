@@ -3,7 +3,7 @@ import { expect, type Locator, type Page, type Route, test } from "@playwright/t
 import narratedSample from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import {
   artworkOf,
-  type Box,
+  boxOf,
   CAPTION_1,
   collectRequests,
   countFrames,
@@ -33,6 +33,7 @@ import {
   playOnIntoTheStall,
   readSound,
   sample,
+  type ScreenBox,
   serveNarrationInParts,
   serveSnapshot,
   showGrid,
@@ -570,13 +571,7 @@ async function isOnTopAtCentre(locator: Locator): Promise<boolean> {
   });
 }
 
-async function boxOf(locator: Locator): Promise<Box> {
-  const box = await locator.boundingBox();
-  if (!box) throw new Error("the element has no box");
-  return box;
-}
-
-const isOverlapping = (one: Box, other: Box): boolean =>
+const isOverlapping = (one: ScreenBox, other: ScreenBox): boolean =>
   one.x < other.x + other.width &&
   other.x < one.x + one.width &&
   one.y < other.y + other.height &&

@@ -9,6 +9,9 @@ import {
 } from "@playwright/test";
 
 import sampleJson from "../../apps/web/public/snapshots/exhibitions/sample-exhibition.json" with { type: "json" };
+import type { ScreenBox, ScreenPoint } from "../gallery-layout/projection.js";
+
+export type { ScreenBox, ScreenPoint } from "../gallery-layout/projection.js";
 
 // Shared by the browser tests of the exhibition page and of the story player (specs 004 and 005).
 
@@ -256,6 +259,18 @@ export const LAST_CAPTION = "The whole room, and the empty chair.";
 export const SECOND_SCENE_MS = 20_000;
 /** Spec 007 FR-004, FR-009: the opening and the closing move of the story's picture each last 600 ms. */
 export const PICTURE_MOVE_MS = 600;
+/**
+ * A story started from time 0 is less than this far in when its first caption is read: the time from its start to the
+ * reading, with room for a slow machine.
+ */
+export const STARTED_NEAR_ZERO_MS = 1500;
+/**
+ * The player's black (`--player-background`). Once the story plays, a window corner the picture leaves free shows it
+ * exactly: the room dimmed behind a player that stayed see-through would show the page there, about (6, 6, 6).
+ */
+export const PLAYER_BLACK = { red: 0, green: 0, blue: 0 };
+/** A point at a corner of the window, which the player's picture leaves free at its first place. */
+export const WINDOW_CORNER: ScreenPoint = { x: 1, y: 1 };
 
 export function dialogOf(page: Page): Locator {
   return page.getByRole("dialog");
@@ -265,12 +280,13 @@ export function dialogOf(page: Page): Locator {
  * The language of the nearest element around `locator` that is marked with one inside its dialog, the dialog itself
  * not counted; null if none (spec 007 FR-020, FR-029: exhibition content is marked, the app's own text is not).
  */
-export const languageOf = (locator: Locator): Promise<string | null> =>
-  locator.evaluate((element) => {
+export function languageOf(locator: Locator): Promise<string | null> {
+  return locator.evaluate((element) => {
     const marked = element.closest("[lang]");
     const dialog = element.closest("dialog");
     return marked && dialog && marked !== dialog && dialog.contains(marked) ? marked.getAttribute("lang") : null;
   });
+}
 
 /** Presses Tab and Shift+Tab and checks after each press that the focus stays in the dialog (spec 004 FR-024). */
 export async function expectFocusKeptInDialog(page: Page): Promise<void> {
@@ -306,15 +322,33 @@ export function toolOf(page: Page, name: string): Locator {
   return dialogOf(page).getByRole("button", { name, exact: true });
 }
 
+/** Closes the story with a click on the player's Close. */
+export function closeWithButton(page: Page): Promise<void> {
+  return toolOf(page, "Close").click();
+}
+
+/**
+ * Closes the playing story with `close` and waits for the closing move's animations, held at their start (after
+ * `holdAnimations`); gives the duration of each animation the page has then (spec 007 FR-009).
+ */
+export async function closeIntoMove(page: Page, close: (page: Page) => Promise<void>): Promise<number[]> {
+  const madeBefore = await animationsMade(page);
+  await close(page);
+  return heldAnimationsOf(page, madeBefore);
+}
+
 /** The artwork image inside the story player. */
 export function artworkOf(page: Page): Locator {
   return dialogOf(page).getByRole("img", { name: TITLE, exact: true });
 }
 
 /** The player's "Transcript" button and the region it shows (spec 005 FR-015–FR-017). */
-export const transcriptButtonOf = (page: Page): Locator => toolOf(page, "Transcript");
-export const transcriptOf = (page: Page): Locator =>
-  dialogOf(page).getByRole("region", { name: "Transcript", exact: true });
+export function transcriptButtonOf(page: Page): Locator {
+  return toolOf(page, "Transcript");
+}
+export function transcriptOf(page: Page): Locator {
+  return dialogOf(page).getByRole("region", { name: "Transcript", exact: true });
+}
 
 /** Shows the transcript with a click on its button, once the button is there. */
 export async function showTranscript(page: Page): Promise<void> {
@@ -323,16 +357,21 @@ export async function showTranscript(page: Page): Promise<void> {
   await expect(transcriptOf(page)).toBeVisible();
 }
 
-/** A box on the page, as `boundingBox()` gives it. */
-export type Box = { x: number; y: number; width: number; height: number };
+/** The box of `locator` in the viewport, as `boundingBox()` gives it; fails when it has none. */
+export async function boxOf(locator: Locator): Promise<ScreenBox> {
+  const box = await locator.boundingBox();
+  if (!box) throw new Error("the element has no box");
+  return box;
+}
 
 export async function transformOf(locator: Locator): Promise<string> {
   return locator.evaluate((element) => getComputedStyle(element).transform);
 }
 
 /** Whether `locator` has the focus; false while it is not in the page. */
-export const isFocused = (locator: Locator): Promise<boolean> =>
-  locator.evaluate((element) => element === document.activeElement).catch(() => false);
+export function isFocused(locator: Locator): Promise<boolean> {
+  return locator.evaluate((element) => element === document.activeElement).catch(() => false);
+}
 
 /** Presses Tab until `control` has the focus, at most `presses` times; fails if it never does. */
 export async function tabTo(page: Page, control: Locator, presses = 10): Promise<void> {
@@ -427,10 +466,15 @@ export function continueControlOf(page: Page): Locator {
   return page.getByRole("button", { name: "Continue anyway", exact: true });
 }
 
+/** The desktop notice's text on the page (spec 007 FR-025). */
+export function noticeOf(page: Page): Locator {
+  return page.getByText(NOTICE, { exact: true });
+}
+
 /** Leaves the desktop notice with a click on "Continue anyway" and waits until the notice is gone (spec 007 FR-025). */
 export async function continueAnyway(page: Page): Promise<void> {
   await continueControlOf(page).click();
-  await expect(page.getByText(NOTICE, { exact: true })).toHaveCount(0);
+  await expect(noticeOf(page)).toHaveCount(0);
 }
 
 /**
@@ -546,8 +590,9 @@ export async function playbackRecordOf(page: Page): Promise<PlaybackRecord> {
 }
 
 /** |progress − (S + the narration's position)|. */
-export const gapOf = (reading: SoundReading): number =>
-  Math.abs(reading.progressMs - (NARRATION_START_MS + reading.positionMs));
+export function gapOf(reading: SoundReading): number {
+  return Math.abs(reading.progressMs - (NARRATION_START_MS + reading.positionMs));
+}
 
 /** Reads until `isWanted` holds, and returns that reading; fails after `timeoutMs`. */
 export async function firstReadingWhere(
@@ -592,7 +637,9 @@ export const NARRATION_URL = `**${NARRATION_PATH}`;
 /** The first answer of a sound file served in two parts: about 8.1 s of the narration (plan, "Stall in the browser tests"). */
 const FIRST_PART_BYTES = 65_536;
 
-export const isNarrationRequest = (url: string) => new URL(url).pathname === NARRATION_PATH;
+export function isNarrationRequest(url: string): boolean {
+  return new URL(url).pathname === NARRATION_PATH;
+}
 
 type PartedAnswer = { release: () => void; failRest: () => void };
 
@@ -651,9 +698,8 @@ export async function expectNoScriptRan(page: Page): Promise<void> {
 // dialog the Visitor can see: shown, with an opacity above 0, where its opacity is its own times its ancestors' (a
 // layer may carry it); the upper one is the first in the browser's stacking order at a point both cover.
 
-export type Picture = { source: string; opacity: number; transform: string; box: Box; isAtPoint: boolean };
+export type Picture = { source: string; opacity: number; transform: string; box: ScreenBox; isAtPoint: boolean };
 export type Placement = { scale: number; left: number; top: number };
-export type Point = { x: number; y: number };
 
 /** The address of the samples' story-size image, as the browser shows it. */
 export const ARTWORK_SOURCE = "/snapshots/media/the-chair-by-the-window.svg";
@@ -701,7 +747,7 @@ export async function withImagesOf<Result>(
  * The pictures of the images at `sources` the Visitor can see in the dialog, the upper one at `point` first; a picture
  * that does not reach `point` comes after those that do.
  */
-export async function shownPicturesOf(page: Page, sources: readonly string[], point: Point): Promise<Picture[]> {
+export async function shownPicturesOf(page: Page, sources: readonly string[], point: ScreenPoint): Promise<Picture[]> {
   return withImagesOf(page, sources, (images) =>
     dialogOf(page).evaluate(
       (dialog, { images, point }) => {
@@ -740,6 +786,30 @@ export async function shownPicturesOf(page: Page, sources: readonly string[], po
       { images, point },
     ),
   );
+}
+
+/**
+ * The middle of the window, which the chair's frame and the story's first place both cover in the windows of
+ * `visit-story.spec.ts`.
+ */
+export function windowMiddleOf(page: Page): ScreenPoint {
+  const viewport = page.viewportSize();
+  if (viewport === null) throw new Error("The page has no viewport");
+  return { x: viewport.width / 2, y: viewport.height / 2 };
+}
+
+/**
+ * The box of the player's picture: checks that the story-size picture of the chair is the one picture of the story
+ * shown, wholly opaque and seen at `point` (the middle of the window unless given), and gives its box.
+ */
+export async function pictureBoxOf(page: Page, point: ScreenPoint = windowMiddleOf(page)): Promise<ScreenBox> {
+  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], point);
+  expect(pictures.map(({ source, opacity, isAtPoint }) => ({ source, opacity, isAtPoint }))).toEqual([
+    { source: ARTWORK_SOURCE, opacity: 1, isAtPoint: true },
+  ]);
+  const [picture] = pictures;
+  if (picture === undefined) throw new Error("No picture is shown");
+  return picture.box;
 }
 
 export function placementOf(transform: string): Placement {

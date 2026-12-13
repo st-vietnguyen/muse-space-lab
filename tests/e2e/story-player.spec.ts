@@ -28,6 +28,7 @@ import {
   playerStatusOf,
   progressOf,
   sample,
+  type ScreenBox,
   SECOND_PHOTO,
   serveSnapshot,
   serveTwoPhotos,
@@ -35,6 +36,7 @@ import {
   showTranscript,
   sliderOf,
   START,
+  STARTED_NEAR_ZERO_MS,
   startStory,
   tabTo,
   toolOf,
@@ -55,7 +57,7 @@ test.beforeEach(async ({ page }) => {
 function archivalOf(page: Page): Locator {
   return dialogOf(page).locator('img[src$="her-reading-letters.svg"]');
 }
-async function focusRegion(page: Page): Promise<{ x: number; y: number; width: number; height: number }> {
+async function focusRegion(page: Page): Promise<ScreenBox> {
   const box = await artworkOf(page).boundingBox();
   if (!box) throw new Error("artwork has no box");
   return {
@@ -265,7 +267,7 @@ test.describe("story player", () => {
       await expect.poll(() => progressOf(page)).toBeGreaterThanOrEqual(30000);
 
       if (how === "Escape") await page.keyboard.press("Escape");
-      else await dialogOf(page).getByRole("button", { name: "Close" }).click();
+      else await toolOf(page, "Close").click();
 
       await expect(dialogOf(page)).toHaveCount(0);
       await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
@@ -274,7 +276,7 @@ test.describe("story player", () => {
 
       await openStory(page);
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
-      expect(await progressOf(page)).toBeLessThan(1500);
+      expect(await progressOf(page)).toBeLessThan(STARTED_NEAR_ZERO_MS);
     });
   }
 
@@ -303,7 +305,7 @@ test.describe("story player", () => {
     await page.waitForTimeout(500);
     await expect(sliderOf(page)).toHaveValue("0");
 
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("button", START)).toBeFocused();
   });
@@ -318,7 +320,7 @@ test.describe("story player", () => {
     await expect(page.getByText("This story cannot be played")).toBeVisible();
     await page.waitForTimeout(500);
     await expect(sliderOf(page)).toHaveValue("0");
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
   });
 
@@ -331,7 +333,7 @@ test.describe("story player", () => {
     await expect(page.getByText("Loading story…")).toBeVisible();
     await page.waitForTimeout(500);
     await expect(sliderOf(page)).toHaveValue("0");
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(page.getByRole("heading", { level: 1 })).toHaveText("Sample Exhibition");
     await expect(page.getByRole("button", START)).toBeFocused();
@@ -393,7 +395,7 @@ test.describe("story player", () => {
     await startStory(page);
     const controls = [
       dialogOf(page).getByRole("button", { name: "Pause", exact: true }),
-      dialogOf(page).getByRole("button", { name: "Close", exact: true }),
+      toolOf(page, "Close"),
       sliderOf(page),
     ];
     for (const control of controls) {
@@ -555,7 +557,7 @@ test.describe("story player seek, skip and end", () => {
     await openStory(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await expect(toolOf(page, "Pause")).toBeVisible();
-    expect(await progressOf(page)).toBeLessThan(1500);
+    expect(await progressOf(page)).toBeLessThan(STARTED_NEAR_ZERO_MS);
     await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
   }
 

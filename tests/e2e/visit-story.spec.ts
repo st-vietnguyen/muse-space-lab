@@ -2,13 +2,17 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 
 import narratedSample from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import {
-  clickInOverview,
+  centreOf,
+  chairDrawnAtRest,
   coloursAt,
   controlOf,
-  edgesOnScreen,
+  edgesOf,
   everyColour,
+  expectEdgesNear,
   expectMiddleColour,
   expectNothingChanges,
+  faceChair,
+  FRAME_TOLERANCE_PX,
   galleryOf,
   HARBOUR_GALLERY_URL,
   hungOf,
@@ -18,11 +22,11 @@ import {
   nearestColour,
   NEXT_ARTWORK,
   NOTHING_HAPPENS_MS,
+  openRoom,
   PREVIOUS_ARTWORK,
   recordBusy,
   type Rgb,
   sampleArtworkOf,
-  type ScreenPoint,
   type ScreenRect,
   screenRectOf,
   statusOf,
@@ -38,8 +42,9 @@ import {
   animationsMade,
   ARTWORK_SOURCE,
   artworkOf,
-  type Box,
   CAPTION_1,
+  closeIntoMove,
+  closeWithButton,
   collectRequests,
   countDrawCalls,
   countFrames,
@@ -63,10 +68,11 @@ import {
   NARRATED_PAGE,
   NARRATION_PATH,
   NARRATION_START_MS,
-  openPage,
   pauseAt,
   PICTURE_MOVE_MS,
+  pictureBoxOf,
   playbackRecordOf,
+  PLAYER_BLACK,
   playerStatusOf,
   playFrom,
   progressOf,
@@ -75,15 +81,20 @@ import {
   reducedMotionOf,
   sample,
   SAMPLE_STORY_SIZE_IMAGES,
+  type ScreenBox,
+  type ScreenPoint,
   SECOND_SCENE_MS,
   seekAnimations,
   serveSnapshot,
   shownPicturesOf,
   sliderOf,
   START,
+  STARTED_NEAR_ZERO_MS,
   switchPressed,
   TITLE,
   toolOf,
+  WINDOW_CORNER,
+  windowMiddleOf,
 } from "./support.js";
 
 // Spec 007 FR-001, FR-002, FR-004, FR-005, FR-006, FR-018 (a story), FR-031; SC-001, SC-002; AC-11. Start Story in the
@@ -103,16 +114,8 @@ const FRAMES_WHILE_HELD_BELOW = 10;
 const STORY_LENGTH_MS = 65_000;
 // How long before the story's end it is paused, to play from there to its end.
 const END_LEAD_MS = 500;
-// A story started from time 0 is less than this far in when its first caption is read: the time from its start to the
-// reading, with room for a slow machine (the bound of the "started again" checks of story-player.spec.ts).
-const STARTED_NEAR_ZERO_MS = 1500;
-// How far the picture's edge may be from the artwork's drawn edge at the start of the move (FR-004, SC-001); the
-// drawn edges are whole pixels.
-const FRAME_TOLERANCE_PX = 2;
 // How far the picture's edge may be from the story's first place at the end of the move (FR-004, SC-001).
 const PLACE_TOLERANCE_PX = 1;
-// How far the drawn artwork's edge may be from the projected one when the room rests facing it (spec 006).
-const EDGE_TOLERANCE_PX = 2;
 // Where the wall beside the chair is read: this many pixels left of the chair's projected left edge, at its middle.
 const WALL_GAP_PX = 20;
 // The room dimmed behind the player (FR-002): each channel of the wall at most this share of its own colour, so it is
@@ -126,12 +129,6 @@ const DIMMED_AT_LEAST = 0.2;
 const EARLY_SHARE = 0.1;
 const MIDDLE_SHARE = 0.5;
 const LATE_SHARE = 0.9;
-/**
- * The player's black (`--player-background`). Once the story plays, a window corner the picture leaves free shows it
- * exactly: the room dimmed behind a player that stayed see-through would show the page there, about (6, 6, 6).
- */
-const BLACK: Rgb = { red: 0, green: 0, blue: 0 };
-const WINDOW_CORNER: ScreenPoint = { x: 1, y: 1 };
 // A time in the sample story's third scene, the final reveal: with Reduced Motion its still is the whole artwork, which
 // leaves the window's corners free; scene 1's still, its region, covers the whole window.
 const FINAL_REVEAL_MS = 50_000;
@@ -144,8 +141,8 @@ const TALL_WINDOW = { width: 1100, height: 900 };
  * 0.9·720 / 1000) = 0.648, so 1036.8 × 648 at ((1280 − 1036.8) / 2, (720 − 648) / 2). At 1100 × 900: scale =
  * min(0.61875, 0.81) = 0.61875, so 990 × 618.75 at ((1100 − 990) / 2, (900 − 618.75) / 2).
  */
-const FIRST_PLACE_WIDE: Box = { x: 121.6, y: 36, width: 1036.8, height: 648 };
-const FIRST_PLACE_TALL: Box = { x: 55, y: 140.625, width: 990, height: 618.75 };
+const FIRST_PLACE_WIDE: ScreenBox = { x: 121.6, y: 36, width: 1036.8, height: 648 };
+const FIRST_PLACE_TALL: ScreenBox = { x: 55, y: 140.625, width: 990, height: 618.75 };
 test.use({ viewport: WIDE_WINDOW });
 
 test.beforeEach(async ({ page }) => {
@@ -155,41 +152,6 @@ test.beforeEach(async ({ page }) => {
 
 function startOf(page: Page): Locator {
   return controlOf(page, START_STORY);
-}
-
-/** Opens a page and waits until its room shows the whole room. */
-async function openRoom(page: Page, path?: string): Promise<void> {
-  await openPage(page, path);
-  await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
-}
-
-/**
- * Clicks the chair in the overview and waits until the room rests facing it, drawn where the pose that faces it puts it
- * (with a move or a cut); gives the chair's edges as drawn on screen.
- */
-async function faceChair(page: Page): Promise<ScreenRect> {
-  await clickInOverview(page, hungOf(CHAIR).center);
-  await expect(statusOf(page)).toContainText(`Viewing ${TITLE},`);
-  const drawn = await chairDrawnAtRest(page);
-  await expect(galleryOf(page)).not.toHaveAttribute("aria-busy", "true");
-  return drawn;
-}
-
-/**
- * Waits until the room draws the chair where the pose that faces it puts it for the window of now, and gives the
- * chair's edges as drawn on screen.
- */
-async function chairDrawnAtRest(page: Page): Promise<ScreenRect> {
-  let drawn: ScreenRect = { left: Number.NaN, top: Number.NaN, right: Number.NaN, bottom: Number.NaN };
-  await expect(async () => {
-    const view = await viewOf(page, CHAIR);
-    const projected = screenRectOf(view, hungOf(CHAIR));
-    drawn = await edgesOnScreen(page, view, CHAIR);
-    for (const side of ["left", "top", "right", "bottom"] as const) {
-      expect(Math.abs(drawn[side] - projected[side])).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
-    }
-  }).toPass({ timeout: 5000 });
-  return drawn;
 }
 
 /** A point of the wall beside the chair, in the pose that faces it. */
@@ -215,45 +177,8 @@ async function expectDimmedWall(page: Page, point: ScreenPoint, wall: Rgb): Prom
   }
 }
 
-/** The middle of the window, which the chair's frame and the story's first place both cover in both windows. */
-function windowMiddleOf(page: Page): ScreenPoint {
-  const viewport = page.viewportSize();
-  if (viewport === null) throw new Error("The page has no viewport");
-  return { x: viewport.width / 2, y: viewport.height / 2 };
-}
-
-/**
- * The box of the player's picture: checks that the story-size picture of the chair is the one picture of the story
- * shown, wholly opaque and seen at `point` (the middle of the window unless given), and gives its box.
- */
-async function pictureBoxOf(page: Page, point: ScreenPoint = windowMiddleOf(page)): Promise<Box> {
-  const pictures = await shownPicturesOf(page, [ARTWORK_SOURCE, FIRST_PHOTO], point);
-  expect(pictures.map(({ source, opacity, isAtPoint }) => ({ source, opacity, isAtPoint }))).toEqual([
-    { source: ARTWORK_SOURCE, opacity: 1, isAtPoint: true },
-  ]);
-  const [picture] = pictures;
-  if (picture === undefined) throw new Error("No picture is shown");
-  return picture.box;
-}
-
-/** A box's edges, as `edgesOnScreen` gives them. */
-const edgesOf = ({ x, y, width, height }: Box): ScreenRect => ({
-  left: x,
-  top: y,
-  right: x + width,
-  bottom: y + height,
-});
-
-/** Checks that each edge of `box` is within `tolerance` of `expected`'s. */
-function expectEdgesNear(box: Box, expected: ScreenRect, tolerance: number): void {
-  const edges = edgesOf(box);
-  for (const side of ["left", "top", "right", "bottom"] as const) {
-    expect(Math.abs(edges[side] - expected[side]), side).toBeLessThanOrEqual(tolerance);
-  }
-}
-
 /** How far along the way from `start` to `end` each edge of `box` is: 0 at the start, 1 at the end. */
-function sharesOfWay(start: Box, end: Box, box: Box): number[] {
+function sharesOfWay(start: ScreenBox, end: ScreenBox, box: ScreenBox): number[] {
   const [from, to, now] = [edgesOf(start), edgesOf(end), edgesOf(box)];
   return (["left", "top", "right", "bottom"] as const).map(
     (side) => (now[side] - from[side]) / (to[side] - from[side]),
@@ -301,18 +226,6 @@ async function startPastOpeningMove(page: Page): Promise<void> {
   await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
 }
 
-/**
- * Closes the playing story with `close` and waits for the closing move's animations, held at their start; gives the
- * duration of each animation the page has then.
- */
-async function closeIntoMove(page: Page, close: (page: Page) => Promise<void>): Promise<number[]> {
-  const madeBefore = await animationsMade(page);
-  await close(page);
-  return heldAnimationsOf(page, madeBefore);
-}
-
-const closeWithButton = (page: Page): Promise<void> => toolOf(page, "Close").click();
-
 /** Pauses the story just before its end, then plays it to its end (FR-008). */
 async function playToTheEnd(page: Page): Promise<void> {
   await pauseAt(page, STORY_LENGTH_MS - END_LEAD_MS);
@@ -337,7 +250,7 @@ async function expectStoryGone(page: Page): Promise<void> {
  * FR-009): at a tenth of its time each edge has gone less than a tenth of the way, at the middle strictly between, at
  * nine tenths more than nine tenths of the way. A move that jumps or runs at an even pace fails.
  */
-async function expectEasedMove(page: Page, start: Box, end: Box): Promise<void> {
+async function expectEasedMove(page: Page, start: ScreenBox, end: ScreenBox): Promise<void> {
   await seekAnimations(page, EARLY_SHARE);
   const early = sharesOfWay(start, end, await pictureBoxOf(page));
   await seekAnimations(page, MIDDLE_SHARE);
@@ -363,12 +276,6 @@ async function expectWallShown(page: Page, point: ScreenPoint, wall: Rgb): Promi
     expect(colour?.[channel]).toBeGreaterThanOrEqual(DIMMED_AT_LEAST * wall[channel]);
   }
 }
-
-/** The middle of a rectangle on screen. */
-const centreOf = ({ left, top, right, bottom }: ScreenRect): ScreenPoint => ({
-  x: (left + right) / 2,
-  y: (top + bottom) / 2,
-});
 
 /** The largest distance between an edge of `one` and the same edge of `other`. */
 const largestEdgeGap = (one: ScreenRect, other: ScreenRect): number =>
@@ -484,7 +391,7 @@ for (const window of [WIDE_WINDOW, TALL_WINDOW]) {
 
       expect(durations.every((duration) => duration === PICTURE_MOVE_MS)).toBe(true);
       const start = await pictureBoxOf(page);
-      expectEdgesNear(start, frame, FRAME_TOLERANCE_PX);
+      expectEdgesNear(edgesOf(start), frame, FRAME_TOLERANCE_PX);
       expect(await progressOf(page)).toBe(0);
       await expect(sliderOf(page)).toBeDisabled();
       await expect(dialogOf(page).getByRole("button")).toHaveText(["Close"]);
@@ -492,7 +399,7 @@ for (const window of [WIDE_WINDOW, TALL_WINDOW]) {
 
       await seekAnimations(page, 1);
       const end = await pictureBoxOf(page);
-      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([BLACK]);
+      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([PLAYER_BLACK]);
       await seekAnimations(page, EARLY_SHARE);
       const early = sharesOfWay(start, end, await pictureBoxOf(page));
       await seekAnimations(page, MIDDLE_SHARE);
@@ -510,9 +417,9 @@ for (const window of [WIDE_WINDOW, TALL_WINDOW]) {
       await finishAnimations(page);
       await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
       await pauseAt(page, 0);
-      expectEdgesNear(end, edgesOf(await pictureBoxOf(page)), PLACE_TOLERANCE_PX);
+      expectEdgesNear(edgesOf(end), edgesOf(await pictureBoxOf(page)), PLACE_TOLERANCE_PX);
       // The room is hidden once the story plays: the player is opaque again, with no animation holding its black.
-      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([BLACK]);
+      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([PLAYER_BLACK]);
     });
   });
 }
@@ -573,11 +480,11 @@ test.describe("The story after the opening move", () => {
     await page.waitForTimeout(NOTHING_HAPPENS_MS);
     await seekAnimations(page, 1);
 
-    expectEdgesNear(await pictureBoxOf(page), edgesOf(FIRST_PLACE_WIDE), PLACE_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), edgesOf(FIRST_PLACE_WIDE), PLACE_TOLERANCE_PX);
     await finishAnimations(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await pauseAt(page, 0);
-    expectEdgesNear(await pictureBoxOf(page), edgesOf(FIRST_PLACE_TALL), PLACE_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), edgesOf(FIRST_PLACE_TALL), PLACE_TOLERANCE_PX);
   });
 
   test("should show the room with the same artwork, status and colours, drawn again, and the focus on Start Story after Close", async ({
@@ -650,7 +557,7 @@ test.describe("The opening move and Reduced Motion", () => {
     await expectNoAnimation(page);
     // The room is hidden once the story plays.
     await pauseAt(page, FINAL_REVEAL_MS);
-    expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([BLACK]);
+    expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([PLAYER_BLACK]);
   });
 
   test("should let a move held at its middle end on the story's first place and start the story when the system's setting is switched on", async ({
@@ -671,7 +578,7 @@ test.describe("The opening move and Reduced Motion", () => {
     expect(await animationDurationsOf(page)).toEqual(durations);
     expect(await animationsMade(page)).toBe(durations.length);
     await seekAnimations(page, 1);
-    expectEdgesNear(await pictureBoxOf(page), edgesOf(FIRST_PLACE_WIDE), PLACE_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), edgesOf(FIRST_PLACE_WIDE), PLACE_TOLERANCE_PX);
     await finishAnimations(page);
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
@@ -712,10 +619,10 @@ test.describe("The closing move", () => {
       // the story's first place leaves free only outside the room's canvas, and ends with the wall beside the frame shown.
       await seekAnimations(page, 0);
       const start = await pictureBoxOf(page);
-      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([BLACK]);
+      expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([PLAYER_BLACK]);
       await seekAnimations(page, 1);
       const end = await pictureBoxOf(page);
-      expectEdgesNear(end, frame, FRAME_TOLERANCE_PX);
+      expectEdgesNear(edgesOf(end), frame, FRAME_TOLERANCE_PX);
       await expectWallShown(page, room.wallPoint, room.wall);
       await expectEasedMove(page, start, end);
 
@@ -746,7 +653,7 @@ test.describe("The closing move", () => {
     await closeIntoMove(page, closeWithButton);
     await seekAnimations(page, 0);
 
-    expectEdgesNear(await pictureBoxOf(page), edgesOf(zoomed), PLACE_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), edgesOf(zoomed), PLACE_TOLERANCE_PX);
     await finishAnimations(page);
     await expect(dialogOf(page)).toHaveCount(0);
   });
@@ -769,7 +676,7 @@ test.describe("The closing move", () => {
 
     const tallFrame = await chairDrawnAtRest(page);
     expect(largestEdgeGap(tallFrame, wideFrame)).toBeGreaterThan(FRAME_TOLERANCE_PX);
-    expectEdgesNear(end, tallFrame, FRAME_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(end), tallFrame, FRAME_TOLERANCE_PX);
   });
 
   test("should end a closing move held at its middle on the frame of the window it began in, and then draw the artwork for the window resized to", async ({
@@ -786,7 +693,7 @@ test.describe("The closing move", () => {
     await page.waitForTimeout(NOTHING_HAPPENS_MS);
     await seekAnimations(page, 1);
 
-    expectEdgesNear(await pictureBoxOf(page, centreOf(frame)), frame, FRAME_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page, centreOf(frame))), frame, FRAME_TOLERANCE_PX);
     await finishAnimations(page);
     await expect(dialogOf(page)).toHaveCount(0);
     // `chairDrawnAtRest` checks the drawn chair against the calculation for the window now.
@@ -863,7 +770,7 @@ test.describe("The closing move", () => {
     expect(await animationDurationsOf(page)).toEqual(durations);
     expect(await animationsMade(page)).toBe(madeByMove);
     await seekAnimations(page, 1);
-    expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), frame, FRAME_TOLERANCE_PX);
     await finishAnimations(page);
     await expectRoomBack(page, room);
   });
@@ -946,7 +853,7 @@ test.describe("Closing with the player's own Reduced Motion", () => {
 
     expect(durations.every((duration) => duration === PICTURE_MOVE_MS)).toBe(true);
     await seekAnimations(page, 1);
-    expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), frame, FRAME_TOLERANCE_PX);
     await finishAnimations(page);
     await expect(dialogOf(page)).toHaveCount(0);
     await expectPressed(reducedMotionOf(galleryOf(page)), true);
@@ -969,9 +876,9 @@ test.describe("Closed during the opening move", () => {
     await closeIntoMove(page, closeWithButton);
     await seekAnimations(page, 0);
 
-    expectEdgesNear(await pictureBoxOf(page), edgesOf(middle), PLACE_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), edgesOf(middle), PLACE_TOLERANCE_PX);
     await seekAnimations(page, 1);
-    expectEdgesNear(await pictureBoxOf(page), frame, FRAME_TOLERANCE_PX);
+    expectEdgesNear(edgesOf(await pictureBoxOf(page)), frame, FRAME_TOLERANCE_PX);
     await finishAnimations(page);
     await expect(dialogOf(page)).toHaveCount(0);
     expect(await playbackRecordOf(page)).toEqual({ highestProgressMs: 0, narrationPlays: 0 });

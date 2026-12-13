@@ -15,8 +15,10 @@ import {
   colourOf,
   coloursAt,
   controlOf,
+  EDGE_TOLERANCE_PX,
   edgesOnScreen,
   everyColour,
+  expectEdgesNear,
   expectGalleryFailedAboveGrid,
   expectList,
   expectMiddleColour,
@@ -36,6 +38,7 @@ import {
   moveBy,
   nearestColour,
   NEXT_ARTWORK,
+  openRoom,
   overviewOf,
   pictureOf,
   pointOnArtwork,
@@ -75,6 +78,7 @@ import {
   SAMPLE_STORY_SIZE_IMAGES,
   serveSnapshot,
   START,
+  toolOf,
 } from "./support.js";
 
 // Spec 006, T007: the room on the exhibition page, its loading and failure states, and drawing only on change.
@@ -82,9 +86,6 @@ import {
 
 const BACK_ARTWORK = "the-chair-by-the-window";
 const SIDE_ARTWORKS = ["harbour-at-dawn", "three-pears"];
-// How far a drawn edge may be from the projected one: anti-aliasing blends the edge pixel, and the projected
-// edge falls between whole pixels.
-const EDGE_TOLERANCE_PX = 2;
 // Artworks 1, 2 and 3 of the sample in the order Next visits them.
 const [FIRST_ARTWORK, SECOND_ARTWORK, THIRD_ARTWORK] = VISIT_ORDER;
 // Where a viewed artwork's edge colour is checked: this share of its size inside each edge.
@@ -158,9 +159,8 @@ async function expectOverview(page: Page): Promise<void> {
 }
 
 /** Opens the sample and waits until the room is drawn in the overview. */
-async function openRoom(page: Page): Promise<void> {
-  await openPage(page);
-  await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+async function openRoomInOverview(page: Page): Promise<void> {
+  await openRoom(page);
   await expectOverview(page);
 }
 
@@ -213,9 +213,7 @@ async function expectArtworkAt(
   expect(colours).toEqual([middle, border, border, border, border]);
   expect(corners).toEqual([mark, border, border]);
   expect(outside.map((colour) => nearestColour(colour, everyColour()))).toEqual([wall, wall, wall, wall]);
-  for (const side of ["left", "right", "top", "bottom"] as const) {
-    expect(Math.abs(found[side] - rect[side])).toBeLessThanOrEqual(EDGE_TOLERANCE_PX);
-  }
+  expectEdgesNear(found, rect, EDGE_TOLERANCE_PX);
 }
 
 /** Waits until a viewed artwork is in the middle of the canvas and wholly visible at the size of its pose (FR-007). */
@@ -344,8 +342,7 @@ test.describe("3D gallery", () => {
   test("should show each artwork's colour at its projected centre in the overview and wall at the empty slots", async ({
     page,
   }) => {
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
 
     await expectOverview(page);
   });
@@ -353,7 +350,7 @@ test.describe("3D gallery", () => {
   test("should draw the back wall's artwork in the overview with its edges within 2 px of the projected ones, its edge colour 5% inside them, the wall outside them and its mark in its top-left corner", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
 
     await expectArtworkAt(page, { view: await overviewOf(page), artworkId: BACK_ARTWORK, insideShare: 0.05 });
   });
@@ -391,7 +388,7 @@ test.describe("3D gallery", () => {
   });
 
   test("should request no frame in the second after the room is shown", async ({ page }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
 
     await expectNoFramesFor(page, 1000);
   });
@@ -399,7 +396,7 @@ test.describe("3D gallery", () => {
   test("should show the three artworks at their new places after a resize to 900 × 900, then request no frame", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     const before = await overviewOf(page);
 
     await page.setViewportSize({ width: 900, height: 900 });
@@ -419,12 +416,12 @@ test.describe("3D gallery", () => {
   test("should request no frame after a story started in the room is closed, and show the artwork viewed before", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center), BACK_ARTWORK);
     await expectStoryPlays(page, startInRoom);
 
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
 
     await expect(statusOf(page)).toHaveText(viewingInSample(BACK_ARTWORK));
@@ -438,7 +435,7 @@ test.describe("3D gallery", () => {
   }) => {
     const requests = collectRequests(page);
 
-    await openRoom(page);
+    await openRoomInOverview(page);
     await page.waitForLoadState("networkidle");
 
     expectOnlyOwnGets(requests, baseURL, SAMPLE_STORY_SIZE_IMAGES);
@@ -449,7 +446,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should name the back wall's artwork, be busy and then at rest with it wholly in the middle after a click on it", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
 
     const changes = await moveBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center));
@@ -466,7 +463,7 @@ test.describe("3D gallery, moving between artworks", () => {
     // The installed clock replaces the page's requestAnimationFrame, and with it the counter of the beforeEach: the
     // frames are counted again, on the clock's.
     await countFrames(page);
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await recordInputs(page);
     const before = await pictureOf(page);
@@ -508,7 +505,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should change neither the status nor the picture after a click on the wall between two slots, the floor or an empty slot", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     const [left, right] = [slotOf(minimal(), "back-1").center, slotOf(minimal(), "back-2").center];
     const betweenSlots = { x: (left.x + right.x) / 2, y: left.y, z: left.z };
@@ -547,7 +544,7 @@ test.describe("3D gallery, moving between artworks", () => {
   });
 
   test("should keep the status and stay at rest after a click on the artwork already viewed", async ({ page }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center), BACK_ARTWORK);
 
@@ -561,7 +558,7 @@ test.describe("3D gallery, moving between artworks", () => {
     page,
   }) => {
     test.setTimeout(60_000);
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     const next = () => controlOf(page, NEXT_ARTWORK).click();
     const previous = () => controlOf(page, PREVIOUS_ARTWORK).click();
@@ -580,7 +577,7 @@ test.describe("3D gallery, moving between artworks", () => {
   // own Start Story (FR-001) are checked in `visit-story.spec.ts`.
   test("should do what Next and Previous do with the arrow keys on the region or a button", async ({ page }) => {
     test.setTimeout(60_000);
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
 
     await galleryOf(page).focus();
@@ -617,7 +614,7 @@ test.describe("3D gallery, moving between artworks", () => {
       "Meta+ArrowRight",
       "Shift+ArrowLeft",
     ];
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await recordKeyPresses(page);
     await galleryOf(page).focus();
@@ -642,7 +639,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should change nothing and leave the key to the browser for a key named constructor on the region", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await recordKeyPresses(page);
     await galleryOf(page).focus();
@@ -659,7 +656,7 @@ test.describe("3D gallery, moving between artworks", () => {
   });
 
   test("should show the whole room again with Whole room after viewing an artwork", async ({ page }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
 
@@ -675,7 +672,7 @@ test.describe("3D gallery, moving between artworks", () => {
     // Two moves at rest first, then a picture after each step of the third: on a slow machine this takes more than 30 s.
     test.setTimeout(60_000);
     await page.clock.install();
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
     const firstAtRest = await pictureOf(page);
@@ -713,7 +710,7 @@ test.describe("3D gallery, moving between artworks", () => {
     page,
   }) => {
     await page.clock.install();
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, PREVIOUS_ARTWORK).click(), THIRD_ARTWORK);
 
@@ -736,7 +733,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should reach the region and its four buttons with Tab, each named and outlined, and work with Enter and Space", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     // Spec 007 FR-021: the intro leaves the focus on the region; Shift+Tab takes it out, so Tab must bring it back.
     await expect(galleryOf(page)).toBeFocused();
@@ -769,7 +766,7 @@ test.describe("3D gallery, moving between artworks", () => {
     page,
   }) => {
     await page.setViewportSize(HIGH_WINDOW);
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => clickInOverview(page, hungOf(BACK_ARTWORK).center), BACK_ARTWORK);
     const before = await pictureOf(page);
@@ -791,7 +788,7 @@ test.describe("3D gallery, moving between artworks", () => {
     await page.keyboard.press("ArrowRight");
     await page.keyboard.press("ArrowLeft");
     await page.mouse.click(x, y);
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
     await expect(dialogOf(page)).toHaveCount(0);
 
     await expect(statusOf(page)).toHaveText(viewingInSample(BACK_ARTWORK));
@@ -805,7 +802,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should keep the viewed artwork in the middle and wholly visible after a resize to 1280 × 500, which flattens the view, at rest", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
 
@@ -819,7 +816,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should stay busy until the move ends and then show the artwork wholly in the middle after a resize to 1280 × 500, which flattens the view, during the move", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
 
     const changes = await moveBy(page, async () => {
@@ -840,7 +837,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should show the whole room as the overview for the new shape after a resize to 1280 × 500 at rest", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
     await moveBy(page, () => controlOf(page, WHOLE_ROOM_CONTROL).click());
@@ -855,7 +852,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should stay busy until the move ends and then show the overview for the new shape after a resize to 1280 × 500 during a move to the whole room", async ({
     page,
   }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
     await viewBy(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
 
@@ -873,7 +870,7 @@ test.describe("3D gallery, moving between artworks", () => {
   });
 
   test("should view the artwork on each side wall after a click at its centre in the overview", async ({ page }) => {
-    await openRoom(page);
+    await openRoomInOverview(page);
     await recordBusy(page);
 
     for (const artworkId of [FIRST_ARTWORK, THIRD_ARTWORK]) {
@@ -887,8 +884,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should view the only artwork with Next and with Previous in an exhibition of one", async ({ page }) => {
     const chair = sampleArtworkOf(BACK_ARTWORK);
     await serveSnapshot(page, { ...sample, artworks: [chair] });
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
     await recordBusy(page);
     const viewingTheOne = viewingText(chair.title, 1, 1);
 
@@ -926,8 +922,7 @@ test.describe("3D gallery, moving between artworks", () => {
   test("should show an artwork title with markup literally in the status and run no script", async ({ page }) => {
     const title = `Art ${MARKUP}`;
     await serveSnapshot(page, { ...sample, artworks: [{ ...sampleArtworkOf(BACK_ARTWORK), title }] });
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
 
     await controlOf(page, NEXT_ARTWORK).click();
 
@@ -941,8 +936,7 @@ test.describe("3D gallery, moving between artworks", () => {
   }) => {
     const title = "$t(exhibition.loading) {{total}} {{title}}";
     await serveSnapshot(page, { ...sample, artworks: [{ ...sampleArtworkOf(BACK_ARTWORK), title }] });
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
 
     await controlOf(page, NEXT_ARTWORK).click();
 
@@ -957,7 +951,7 @@ test.describe("3D gallery, moving between artworks", () => {
     test.setTimeout(90_000);
     const requests = collectRequests(page);
 
-    await openRoom(page);
+    await openRoomInOverview(page);
     await expect(async () => expectArtworkAt(page, { view: await overviewOf(page), artworkId: BACK_ARTWORK })).toPass({
       timeout: 5000,
     });

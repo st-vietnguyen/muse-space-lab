@@ -4,7 +4,6 @@ import {
   ARTWORK_POINT,
   ARTWORK_SOURCE,
   artworkOf,
-  type Box,
   CAPTION_1,
   dialogOf,
   expectFirstStillAt,
@@ -26,11 +25,12 @@ import {
   placementOf,
   playFrom,
   playIntoTheStall,
-  type Point,
   progressOf,
   readSound,
   REGION_IN_WINDOW,
   sample,
+  type ScreenBox,
+  type ScreenPoint,
   SECOND_PHOTO,
   seekTo,
   serveNarrationInParts,
@@ -76,7 +76,7 @@ const REGION_AT_1000_BY_1200: Placement = { scale: 1.875, left: -1090, top: -562
  * The archival image (800 × 1000) beside, fully shown: the right 40% of the window, 768 px from x 1152; scale =
  * min(0.9·768 / 800, 0.9·1080 / 1000) = 0.864; 691.2 × 864, centred in that part.
  */
-const ARCHIVAL_BESIDE: Box = { x: 1190.4, y: 108, width: 691.2, height: 864 };
+const ARCHIVAL_BESIDE: ScreenBox = { x: 1190.4, y: 108, width: 691.2, height: 864 };
 
 const [sampleArtwork] = sample.artworks;
 if (!sampleArtwork) throw new Error("the sample has no artwork");
@@ -106,7 +106,7 @@ async function shownArtworkOf(page: Page): Promise<Picture> {
 const scaleOf = async (page: Page): Promise<number> => placementOf((await shownArtworkOf(page)).transform).scale;
 
 /** The box is `expected` to half a pixel. */
-function expectBox(box: Box | undefined, expected: Box): void {
+function expectBox(box: ScreenBox | undefined, expected: ScreenBox): void {
   if (!box) throw new Error("no box");
   expect(box.x).toBeCloseTo(expected.x, 0);
   expect(box.y).toBeCloseTo(expected.y, 0);
@@ -115,7 +115,7 @@ function expectBox(box: Box | undefined, expected: Box): void {
 }
 
 /** Whether a shown artwork picture reaches the point: inside its stage, not clipped away. */
-const isArtworkAt = async (page: Page, point: Point): Promise<boolean> =>
+const isArtworkAt = async (page: Page, point: ScreenPoint): Promise<boolean> =>
   (await shownPicturesOf(page, [ARTWORK_SOURCE], point)).some(({ isAtPoint }) => isAtPoint);
 
 test.describe("Reduced Motion in the story player", () => {
@@ -586,7 +586,7 @@ test.describe("Reduced Motion in the story player", () => {
             const upper = document
               .elementsFromPoint(point.x, point.y)
               .find((element) => images.some(({ image }) => image === element));
-            const carriers: { box: Box; background: string }[] = [];
+            const carriers: { box: ScreenBox; background: string }[] = [];
             for (let node = upper?.parentElement; node && node !== dialog; node = node.parentElement) {
               const style = getComputedStyle(node);
               if (Number(style.opacity) !== 0.5) continue;

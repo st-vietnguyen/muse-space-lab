@@ -14,7 +14,7 @@ const STATUS_KEYS = {
 
 type GalleryViewProps = PropsWithChildren<{
   snapshot: Snapshot;
-  isMotionReduced: boolean;
+  isReducedMotion: boolean;
   isPaused: boolean;
   shouldTakeFocus: boolean;
   onUnavailable: (hasFocus: boolean) => void;
@@ -30,7 +30,7 @@ type GalleryViewProps = PropsWithChildren<{
 // `shouldTakeFocus` the region takes the keyboard focus, once the intro is gone.
 export const GalleryView = ({
   snapshot,
-  isMotionReduced,
+  isReducedMotion,
   isPaused,
   shouldTakeFocus,
   onUnavailable,
@@ -73,7 +73,7 @@ export const GalleryView = ({
             template={scene.template}
             artworks={scene.artworks}
             viewedArtworkId={viewedArtworkId}
-            isMotionReduced={isMotionReduced}
+            isReducedMotion={isReducedMotion}
             isPaused={isPaused}
             onSelect={handleSelect}
             onMovingChange={handleMovingChange}

@@ -47,6 +47,19 @@ export const useExhibitionVisit = () => {
     setHasSwitchedView(true);
     setShouldFocusView(false);
   };
+  const handleCloseIntro = () => {
+    setIsIntroShown(false);
+    setShouldFocusView(true);
+  };
+  const handleStartStory = (artworkId: string, frameOf?: () => FrameBox) => {
+    const roomOpening = frameOf === undefined ? null : { enterFrom: frameOf(), frameOf };
+    setOpenStory((current) => ({
+      artworkId,
+      opening: (current?.opening ?? 0) + 1,
+      room: roomOpening,
+      isLeaving: false,
+    }));
+  };
 
   return {
     isReducedMotion,
@@ -60,21 +73,10 @@ export const useExhibitionVisit = () => {
     handleShowRoom: () => switchTo(ViewMode.Room),
     handleRoomUnavailable,
     isIntroShown,
-    handleCloseIntro: () => {
-      setIsIntroShown(false);
-      setShouldFocusView(true);
-    },
+    handleCloseIntro,
     openStory,
     isRoomPaused: openStory !== null && !openStory.isLeaving,
-    handleStartStory: (artworkId: string, frameOf?: () => FrameBox) => {
-      const roomOpening = frameOf === undefined ? null : { enterFrom: frameOf(), frameOf };
-      setOpenStory((current) => ({
-        artworkId,
-        opening: (current?.opening ?? 0) + 1,
-        room: roomOpening,
-        isLeaving: false,
-      }));
-    },
+    handleStartStory,
     handleLeaveStory: (opening: number) => updateOpening(opening, (current) => ({ ...current, isLeaving: true })),
     handleCloseStory: (opening: number) => updateOpening(opening, () => null),
   };

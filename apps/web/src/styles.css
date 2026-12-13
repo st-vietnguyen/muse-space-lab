@@ -1,6 +1,8 @@
 :root {
   color-scheme: dark;
   font-family: system-ui, sans-serif;
+  /* The page behind a dialog that dims it: the intro's backdrop, and the player over the room. */
+  --dimmed-page-background: rgb(0 0 0 / 0.6);
 }
 
 body {
@@ -47,9 +49,12 @@ button {
   padding: 0.5rem 1rem;
 }
 
-/* The page behind does not scroll while the player is open (spec 004 FR-024). */
+/* The page behind does not scroll while a dialog is open (spec 004 FR-024), and keeps its layout: the width its
+   scrollbar would take in the window of now, set by `useModalDialog`, stays as padding (spec 007 FR-004, FR-009,
+   SC-001). */
 html:has(dialog[open]) {
   overflow: hidden;
+  padding-right: var(--page-scrollbar-width, 0);
 }
 
 /* Spec 007 FR-020 to FR-022: the intro, a panel in the middle of the window, without motion. The dialog has no padding,
@@ -64,7 +69,7 @@ html:has(dialog[open]) {
 }
 
 .exhibition-intro::backdrop {
-  background: rgb(0 0 0 / 0.6);
+  background: var(--dimmed-page-background);
 }
 
 .exhibition-intro-panel {
@@ -105,7 +110,7 @@ html:has(dialog[open]) {
 /* Spec 007 FR-002, FR-004: a player opened from a box on the page lets the page show through, dimmed, while its story
    loads, its picture moves in, or after a failure. Its own backdrop is clear: the browser's would dim the page twice. */
 .story-player-over-room {
-  background: rgb(0 0 0 / 0.6);
+  background: var(--dimmed-page-background);
 }
 
 .story-player-over-room::backdrop {

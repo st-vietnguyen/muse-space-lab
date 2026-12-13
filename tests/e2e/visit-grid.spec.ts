@@ -10,12 +10,14 @@ import {
   LOADING_GALLERY,
   NEXT_ARTWORK,
   NOTHING_HAPPENS_MS,
+  openRoom,
   PEARS_GALLERY_URL,
   statusOf,
   viewingInSample,
   WHOLE_ROOM,
 } from "./gallery-support.js";
 import {
+  animationDurationsOf,
   CAPTION_1,
   dialogOf,
   enterExhibition,
@@ -27,6 +29,7 @@ import {
   gridOf,
   holdBack,
   openPage,
+  PLAYER_BLACK,
   playerStatusOf,
   progressOf,
   reducedMotionOf,
@@ -38,6 +41,8 @@ import {
   switchOf,
   switchPressed,
   tabTo,
+  toolOf,
+  WINDOW_CORNER,
 } from "./support.js";
 
 // Spec 007 FR-012 to FR-016, FR-028, FR-030; AC-04. The page shows one of two views: the room view, or the grid view, a
@@ -47,8 +52,6 @@ import {
 // the requests show the grid.
 
 const PEARS_STORY_SIZE_URL = "**/snapshots/media/three-pears.svg";
-/** The colour of the story player's background (`--player-background`). */
-const PLAYER_BLACK = { red: 0, green: 0, blue: 0 };
 
 test.use({ viewport: { width: 1280, height: 720 } });
 
@@ -110,8 +113,7 @@ test.describe("the room view and the switch to the grid", () => {
   test("should replace the room by the grid after Grid view: each artwork in the snapshot's order with its loaded gallery image, its title as a heading and Start Story only with a story, and the focus on 3D room", async ({
     page,
   }) => {
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
 
     await switchOf(page, GRID_VIEW).click();
 
@@ -133,8 +135,7 @@ test.describe("the room view and the switch to the grid", () => {
   test("should show the room again at the whole room after 3D room, also after an artwork was viewed, with the focus on Grid view", async ({
     page,
   }) => {
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
     await controlOf(page, NEXT_ARTWORK).click();
     await expect(statusOf(page)).toHaveText(viewingInSample("harbour-at-dawn"));
     await switchOf(page, GRID_VIEW).click();
@@ -181,8 +182,7 @@ test.describe("the grid view with the keyboard", () => {
     test.setTimeout(60_000);
     await page.emulateMedia({ reducedMotion: "no-preference" });
     await serveSnapshot(page, TWO_STORIES);
-    await openPage(page);
-    await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+    await openRoom(page);
 
     await tabTo(page, switchOf(page, GRID_VIEW));
     await expectFocusOutline(switchOf(page, GRID_VIEW));
@@ -237,16 +237,16 @@ test.describe("a story from the grid view", () => {
     await startOf(page, 2).click();
 
     await expect(playerStatusOf(page)).toHaveText("Loading story…");
-    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
-    expect(await coloursAt(page, [{ x: 1, y: 1 }])).toEqual([PLAYER_BLACK]);
+    expect(await animationDurationsOf(page)).toEqual([]);
+    expect(await coloursAt(page, [WINDOW_CORNER])).toEqual([PLAYER_BLACK]);
 
     release();
 
     await expect(dialogOf(page).getByText(CAPTION_1)).toBeVisible();
     await expect.poll(() => progressOf(page)).toBeGreaterThan(0);
-    expect(await page.evaluate(() => document.getAnimations().length)).toBe(0);
+    expect(await animationDurationsOf(page)).toEqual([]);
 
-    await dialogOf(page).getByRole("button", { name: "Close" }).click();
+    await toolOf(page, "Close").click();
 
     await expect(dialogOf(page)).toHaveCount(0);
     await expect(gridOf(page)).toBeVisible();
