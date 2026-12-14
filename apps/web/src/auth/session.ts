@@ -11,6 +11,8 @@ export type Session = {
   verifyCode: (email: string, code: string) => Promise<string | undefined>;
   /** The access token of the session kept in this browser; undefined without one. */
   accessToken: () => Promise<string | undefined>;
+  /** The access token of the renewed session; undefined when the session cannot be renewed (FR-007). */
+  renew: () => Promise<string | undefined>;
   /** Ends the session in this browser only (FR-004, FR-006). */
   signOut: () => Promise<void>;
 };
@@ -24,6 +26,7 @@ const sessionOf = ({ client, apiUrl }: NonNullable<typeof authConnection>): Sess
   verifyCode: async (email, code) =>
     (await client.verifyOtp({ email, token: code, type: "email" })).data.session?.access_token,
   accessToken: async () => (await client.getSession()).data.session?.access_token,
+  renew: async () => (await client.refreshSession()).data.session?.access_token,
   signOut: async () => {
     await client.signOut({ scope: "local" });
   },

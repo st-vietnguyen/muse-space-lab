@@ -133,6 +133,10 @@
   },
   "studio": {
     "title": "Creator area",
-    "signedInAs": "Signed in as {{email}}"
+    "signedInAs": "Signed in as {{email}}",
+    "signOut": "Sign out",
+    "backToSignIn": "Back to sign-in",
+    "cannotBeLoaded": "The creator area cannot be loaded.",
+    "tryAgain": "Try again"
   }
 }

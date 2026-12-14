@@ -75,7 +75,7 @@ Existing test helpers, looked for in `tests/` (`grep` of the support files and o
   Files: `apps/web/package.json` (`@supabase/auth-js`, `@tanstack/react-query`), `pnpm-lock.yaml`, `apps/web/src/main.tsx`, `apps/web/src/page.ts`, `apps/web/src/enums/app-page.ts`, `apps/web/src/enums/sign-in-step.ts`, `apps/web/src/enums/sign-in-message.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/auth/auth-settings.ts`, `apps/web/src/auth/auth-client.ts`, `apps/web/src/auth/session.ts`, `apps/web/src/auth/SignInPage.tsx`, `apps/web/src/auth/useSignIn.ts` (the page's state, handlers and FR-005 redirect, `react.md`), `apps/web/src/creator-studio/api.ts`, `apps/web/src/creator-studio/CreatorPages.tsx`, `apps/web/src/creator-studio/CreatorArea.tsx` (the signed-in email only), `apps/web/src/vite-env.d.ts`, `apps/web/src/locales/en.json`, `playwright.config.ts`, `packages/contracts` (the refusal → status lookup, also used by `apps/api/src/server.ts`), `tests/web/page.test.ts`, `tests/web/api.test.ts`, `tests/web/auth-settings.test.ts`, `tests/e2e/auth-support.ts`, `tests/e2e/sign-in.spec.ts`
   FR-001, FR-002, FR-003, FR-004, FR-005, FR-009, FR-021
 
-- [ ] **T007** `logic` The creator area: guard, sign-out, renewal, refusal, server unavailable.
+- [x] **T007** `logic` The creator area: guard, sign-out, renewal, refusal, server unavailable.
   Tests (`tests/web/creator-step.test.ts`): `creatorStepOf` gives `Show` for a creator, before or after a renewal; `Renew` for `not-signed-in` before a renewal; `SignInAgain` for `not-signed-in` after one and for a failed renewal; `Refused` for `not-invited`, before or after a renewal; `Unavailable` for unavailable, before or after a renewal.
   Tests (`tests/e2e/studio.spec.ts`, `tests/e2e/auth-support.ts`):
   - `/studio` without a sign-in goes to `/sign-in` (FR-005).
@@ -86,7 +86,8 @@ Existing test helpers, looked for in `tests/` (`grep` of the support files and o
   - `/me` answers `not-invited` while the creator area is open: the refusal message, no session left (FR-004).
   - `/me` answers 500, or the request fails: "cannot be loaded", the session kept; "Try again" loads the creator once `/me` answers (FR-008).
   - Sign-out and "Try again" can be reached with Tab and show the focus outline.
-  Files: `apps/web/src/creator-studio/creator-step.ts`, `apps/web/src/creator-studio/useCreator.ts`, `apps/web/src/creator-studio/CreatorArea.tsx`, `apps/web/src/enums/creator-step.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/auth/session.ts`, `apps/web/src/main.tsx`, `apps/web/src/locales/en.json`, `tests/e2e/auth-support.ts`, `tests/e2e/studio.spec.ts`, `tests/web/creator-step.test.ts`
+  - Added after the code: the refusal stays, on `/studio`, with no renewal, after a focus refetch and a reconnect (FR-004).
+  Files: `apps/web/src/creator-studio/creator-step.ts`, `apps/web/src/creator-studio/useCreator.ts`, `apps/web/src/creator-studio/CreatorArea.tsx`, `apps/web/src/enums/creator-step.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/auth/session.ts`, `apps/web/src/creator-studio/api.ts` (no refetch on focus or reconnect), `apps/web/src/locales/en.json`, `tests/e2e/auth-support.ts`, `tests/e2e/studio.spec.ts`, `tests/web/creator-step.test.ts`, `tests/web/api.test.ts` (the stub `Session` gains `renew`), `tests/e2e/sign-in.spec.ts` (the page addresses from `auth-support.ts`)
   FR-004, FR-005, FR-006, FR-007, FR-008
 
 ## Docs

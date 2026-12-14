@@ -135,6 +135,7 @@ describe("meOf", () => {
     sendCode: vi.fn<Session["sendCode"]>(),
     verifyCode: vi.fn<Session["verifyCode"]>(),
     signOut: vi.fn<Session["signOut"]>(),
+    renew: vi.fn<Session["renew"]>(),
   });
 
   test("should give the not-signed-in refusal without asking the server when no session is kept", async () => {

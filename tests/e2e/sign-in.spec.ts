@@ -20,9 +20,12 @@ import {
   requestCode,
   RIGHT_CODE,
   SEND_CODE,
+  sessionOf,
   SIGN_IN,
+  SIGN_IN_URL,
   SIGN_OUT_PATH,
   signInThroughPage,
+  STUDIO_URL,
   VERIFY_PATH,
   WRONG_CODE,
 } from "./auth-support.js";
@@ -43,8 +46,6 @@ const SEND_NEW_CODE = "Send a new code";
 const USE_ANOTHER_EMAIL = "Use another email";
 /** A constant of `@supabase/auth-js` (`dist/module/lib/constants.js`), in every bundle that holds the SDK. */
 const SIGN_IN_SDK_HEADER = "X-Supabase-Api-Version";
-const SIGN_IN_URL = /\/sign-in$/;
-const STUDIO_URL = /\/studio$/;
 /** Addresses that are not an email, which the page must not send (spec, "Edge cases"). */
 const NOT_EMAILS = ["", "not-an-email"];
 
@@ -69,11 +70,11 @@ test.describe("the sign-in page", () => {
     expect(callsTo(auth, VERIFY_PATH).map(({ body }) => body)).toEqual([
       expect.objectContaining({ email: INVITED_EMAIL, token: RIGHT_CODE, type: "email" }),
     ]);
-    const [session] = auth.sessions;
+    const session = sessionOf(auth);
     expect(auth.sessions).toHaveLength(1);
     const meCalls = callsTo(api, "/me");
     expect(meCalls.length).toBeGreaterThan(0);
-    for (const call of meCalls) expect(call.authorization).toBe(`Bearer ${session?.accessToken}`);
+    for (const call of meCalls) expect(call.authorization).toBe(`Bearer ${session.accessToken}`);
   });
 
   test("should show a message for a wrong code, keep the code step, and sign in with the right code entered again", async ({
@@ -125,9 +126,7 @@ test.describe("the sign-in page", () => {
     await expect(page.getByRole("alert")).toHaveText(NOT_INVITED_MESSAGE);
     expect(callsTo(api, "/me").length).toBeGreaterThan(0);
     await expect.poll(() => callsTo(auth, SIGN_OUT_PATH).length).toBe(1);
-    const [session] = auth.sessions;
-    if (session === undefined) throw new Error("The sign-in stand-in gave no session");
-    await expectNoSessionStored(page, session.accessToken);
+    await expectNoSessionStored(page, sessionOf(auth).accessToken);
     await expect(page).toHaveURL(SIGN_IN_URL);
   });
 

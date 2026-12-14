@@ -40,5 +40,14 @@ export const meOf = async (session: Session): Promise<MeResult> => {
   return token === undefined ? NOT_SIGNED_IN : fetchMe(session.apiUrl, token);
 };
 
-/** `/me` as server data, shared by the sign-in page and the creator area. */
-export const meQueryOf = (session: Session) => queryOptions({ queryKey: ["me"], queryFn: () => meOf(session) });
+/**
+ * `/me` as server data, shared by the sign-in page and the creator area. Asked again only by the creator area's renewal
+ * and "Try again": a refetch after a refusal, when the sign-in has ended, would replace the refusal (FR-004).
+ */
+export const meQueryOf = (session: Session) =>
+  queryOptions({
+    queryKey: ["me"],
+    queryFn: () => meOf(session),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
