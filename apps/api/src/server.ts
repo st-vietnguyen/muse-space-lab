@@ -1,5 +1,5 @@
 import cors from "@fastify/cors";
-import { ApiRefusal, type Me, type Refused } from "@musespace/contracts";
+import { type Me, REFUSAL_STATUS_CODES, type Refused } from "@musespace/contracts";
 import Fastify from "fastify";
 
 import type { SignInRefusal } from "./auth/sign-in.js";
@@ -25,11 +25,6 @@ export type ServerOptions = {
   healthTimeoutMs?: number;
   shouldLog?: boolean;
 };
-
-const REFUSAL_STATUS_CODES = {
-  [ApiRefusal.NotSignedIn]: 401,
-  [ApiRefusal.NotInvited]: 403,
-} as const satisfies Record<ApiRefusal, number>;
 
 const SERVER_ERROR_STATUS_CODE = 500;
 

@@ -1,5 +1,7 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { API_ORIGIN, AUTH_ORIGIN, PUBLIC_KEY } from "./tests/e2e/auth-support.js";
+
 // Browser tests (HLD §13.3), run by `pnpm test:e2e`. Vitest skips tests/e2e/ (vitest.config.ts).
 export default defineConfig({
   testDir: "tests/e2e",
@@ -11,6 +13,9 @@ export default defineConfig({
     command: "pnpm -C apps/web build && pnpm -C apps/web preview",
     url: "http://localhost:4173",
     reuseExistingServer: false,
+    // Spec 009: the website is built with the addresses of the stand-ins for the sign-in service and the server, which
+    // the browser tests answer with `page.route` (tests/e2e/auth-support.ts).
+    env: { VITE_SUPABASE_URL: AUTH_ORIGIN, VITE_SUPABASE_ANON_KEY: PUBLIC_KEY, VITE_API_URL: API_ORIGIN },
   },
   // Chromium only until the browser spike of ROADMAP feature 005.
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],

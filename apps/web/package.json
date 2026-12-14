@@ -13,6 +13,8 @@
     "@musespace/gallery-layout": "workspace:*",
     "@musespace/story-runtime": "workspace:*",
     "@musespace/story-schema": "workspace:*",
+    "@supabase/auth-js": "2.119.2",
+    "@tanstack/react-query": "5.108.3",
     "i18next": "27.0.1",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
