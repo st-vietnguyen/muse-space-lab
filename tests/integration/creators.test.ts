@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { InvitationOutcome } from "../../apps/api/src/enums/index.js";
 import { Role } from "../../packages/contracts/src/index.js";
-import { uniqueEmail } from "./auth-support.js";
+import { trackedEmails } from "./auth-support.js";
 import { listApplicationTables, removeUser, useLocalDatabase, usersWithId } from "./support.js";
 
 // Spec 009 T002: the invitation list and the creator records on the local database. The list is compared without
@@ -19,14 +19,8 @@ const CHECK_VIOLATION_CODE = "23514";
 const CONCURRENT_CALLS = 5;
 
 const connection = useLocalDatabase();
-const usedEmails: string[] = [];
+const { newEmail, takeUsedEmails } = trackedEmails();
 const usedIds: string[] = [];
-
-function newEmail(label: string) {
-  const email = uniqueEmail(label);
-  usedEmails.push(email);
-  return email;
-}
 
 function newUserId() {
   const id = randomUUID();
@@ -43,7 +37,7 @@ async function storedEmailsLike(email: string) {
 }
 
 afterEach(async () => {
-  const emails = usedEmails.splice(0);
+  const emails = takeUsedEmails();
   const ids = usedIds.splice(0);
   await Promise.all([
     ...emails.map((email) =>

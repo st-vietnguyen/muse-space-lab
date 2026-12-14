@@ -4,6 +4,8 @@ import { fileURLToPath } from "node:url";
 
 import { vi } from "vitest";
 
+import { SettingName } from "../../apps/api/src/enums/index.js";
+
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 // The binary of the `tsx` package (a root devDependency). Its cli starts a child node process that runs the file, in
 // the same process group; killing the group is what ends that process.
@@ -21,6 +23,14 @@ type ProcessResult = {
 export const MAIN_FILE = "apps/api/src/main.ts";
 export const MAIN_START_LIMIT_MS = 10_000;
 export const MAIN_TEST_LIMIT_MS = MAIN_START_LIMIT_MS * 2;
+
+// The parent's environment without the server's settings, then `settings`: the dev container may set DATABASE_URL.
+export function environmentWith(settings: Record<string, string>) {
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !Object.values<string>(SettingName).includes(name)),
+  );
+  return { ...inherited, ...settings };
+}
 
 // The port a listening server holds.
 export function portOf(server: Server) {

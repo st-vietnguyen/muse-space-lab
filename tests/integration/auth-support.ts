@@ -31,6 +31,20 @@ export function uniqueEmail(label: string) {
   return `${label}-${randomBytes(6).toString("hex")}@${EMAIL_DOMAIN}`;
 }
 
+// Unique addresses for the tests of one file: `newEmail` makes one and keeps it, `takeUsedEmails` hands over those
+// made since the last call, for the file to remove after a test.
+export function trackedEmails() {
+  const usedEmails: string[] = [];
+  return {
+    newEmail: (label: string) => {
+      const email = uniqueEmail(label);
+      usedEmails.push(email);
+      return email;
+    },
+    takeUsedEmails: () => usedEmails.splice(0),
+  };
+}
+
 // One request to the sign-in service with the public key, as the website makes it; with `isAdmin`, also with the
 // service role key, which the admin API asks for.
 async function callAuth(path: string, body: Record<string, unknown>, { isAdmin = false } = {}): Promise<AuthAnswer> {

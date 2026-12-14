@@ -1,7 +1,14 @@
 import { describe, expect, test } from "vitest";
 
 import { SettingFault, SettingName } from "../../apps/api/src/enums/index.js";
-import { holdPort, MAIN_FILE, MAIN_START_LIMIT_MS, MAIN_TEST_LIMIT_MS, runTsx } from "../support/processes.js";
+import {
+  environmentWith,
+  holdPort,
+  MAIN_FILE,
+  MAIN_START_LIMIT_MS,
+  MAIN_TEST_LIMIT_MS,
+  runTsx,
+} from "../support/processes.js";
 
 // Spec 008 T003: main.ts stops on a bad setting with one line on stderr, nothing on stdout and exit code 1 (FR-006, FR-007).
 // A server that listened before it checked would fail on the port the first test holds. The path past the settings
@@ -10,14 +17,6 @@ import { holdPort, MAIN_FILE, MAIN_START_LIMIT_MS, MAIN_TEST_LIMIT_MS, runTsx } 
 
 const SUPABASE_URL = "http://127.0.0.1:54321";
 const DATABASE_URL_WITH_PASSWORD = "postgresql://user:secret-password@127.0.0.1:1/d";
-
-// The parent's environment without the server's settings, then `settings`: the dev container may set DATABASE_URL.
-function environmentWith(settings: Record<string, string>) {
-  const inherited = Object.fromEntries(
-    Object.entries(process.env).filter(([name]) => !Object.values<string>(SettingName).includes(name)),
-  );
-  return { ...inherited, ...settings };
-}
 
 // Runs main.ts and waits for it to end by itself (a hanging server is killed at the time limit).
 const startMain = (settings: Record<string, string>) =>

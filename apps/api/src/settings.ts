@@ -31,20 +31,36 @@ const settingsSchema = environmentSchema.transform((environment) => ({
   webOrigin: environment[SettingName.WebOrigin],
 }));
 
+// Only the database's address, for the owner's command, which needs no other setting (spec 009, FR-017).
+const databaseUrlSchema = environmentSchema
+  .pick({ [SettingName.DatabaseUrl]: true })
+  .transform((environment) => environment[SettingName.DatabaseUrl]);
+
 export type Settings = z.output<typeof settingsSchema>;
 
-export type SettingsResult = { settings: Settings } | { fault: SettingFault; setting: SettingName };
+type Environment = Readonly<Record<string, string | undefined>>;
+type SettingFaultResult = { fault: SettingFault; setting: SettingName };
 
-/** Checks the environment; a fault holds the setting's name and a code, never a value (FR-007). */
-export function readSettings(environment: Readonly<Record<string, string | undefined>>): SettingsResult {
-  const result = settingsSchema.safeParse(environment);
-  if (result.success) {
-    return { settings: result.data };
-  }
-  const [issue] = result.error.issues;
+export type SettingsResult = { settings: Settings } | SettingFaultResult;
+
+// The first refused setting: its name and a code, never a value (FR-007).
+function faultOf(error: z.ZodError, environment: Environment): SettingFaultResult {
+  const [issue] = error.issues;
   const setting = Object.values(SettingName).find((name) => name === issue?.path[0]) ?? SettingName.DatabaseUrl;
   // A setting without a default fails when unset: unset or empty, it is missing; any other refused value is invalid.
   const isRequired = !environmentSchema.shape[setting].safeParse(undefined).success;
   const isMissing = isRequired && !environment[setting];
   return { fault: isMissing ? SettingFault.Missing : SettingFault.Invalid, setting };
+}
+
+/** Checks the environment; a fault holds the setting's name and a code, never a value (FR-007). */
+export function readSettings(environment: Environment): SettingsResult {
+  const result = settingsSchema.safeParse(environment);
+  return result.success ? { settings: result.data } : faultOf(result.error, environment);
+}
+
+/** Checks only DATABASE_URL, by the same rule as `readSettings`. */
+export function readDatabaseUrl(environment: Environment): { databaseUrl: string } | SettingFaultResult {
+  const result = databaseUrlSchema.safeParse(environment);
+  return result.success ? { databaseUrl: result.data } : faultOf(result.error, environment);
 }

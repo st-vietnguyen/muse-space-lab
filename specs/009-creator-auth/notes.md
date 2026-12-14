@@ -26,6 +26,11 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T004 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | None rejected. The should-fix (no test ran the real wiring in `main.ts`) closed by a test added after the code (next two lines); no source changed after the review, so no second code round. Nits taken as notes, not code (Known limits): a `SUPABASE_URL` ending in `/`; the server log holding a failed query's parameters. The lead's run as given to the reviewer: lint, typecheck, 2648 unit tests with coverage, 62 integration tests | reviewer 85 629 · 3.1 |
 | T004 tests (after the code) | 1 | CHANGES | 0 / 1 / 0 / 0 / 0 | None rejected; closed in round 2 | implementer 204 450 (continued) · 1.8; reviewer 104 894 (continued) · 0.9 |
 | T004 tests (after the code) | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. The four `main.ts` tests are in `me.test.ts`; `startMainServer` in `tests/support/processes.ts` serves it and `health.test.ts`. Staged blobs: health.test `76f13fb`, me.test `46231e2`, processes `a494e31` | implementer 222 025 (continued) · 2.8; reviewer 113 937 (continued) · 0.8 |
+| T005 tests | 1 | CHANGES | 0 / 3 / 0 / 0 / 1 | None rejected; all 4 (the nit taken) closed in round 2. Lead's choices before the review: `environmentWith` moved into `processes.ts`; the command runs only as the entry point (`import.meta.main`). The password test passes already: tsx exits 1 on the missing module, without the address; it bites once the command exists | implementer 90 380 · 5.4; reviewer 65 948 · 2.4 |
+| T005 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open (an integration helper and an earlier reviewed file changed, so the reviewer's round). Staged blobs: invitations-command.test (unit) `1cdc460`, main.test `019c072`, auth-support `edb8095`, creators.test `828d460`, invitations-command.test (integration) `0b6ae5d`, processes `3f0c5d0` | implementer 111 542 (continued) · 5.3; reviewer 77 877 (continued) · 0.5 |
+| T005 simplify | – | 1 applied | – | `invitations-command.ts`: add and remove are one branch over a lookup of the store's change, so the output line is written once. Not applied: the address carried in the invalid-email fault (the reviewed unit tests fix the parser's result); one formatter for the `Setting <name>: <code>` line (`main.ts`, a file outside the task; "Outside this feature"); a named `CreatorStore` type (`creators.ts`, outside the task); one settings reader for any subset of names (nothing needs a second subset); the `USAGE` constant inlined (cosmetic) | 4 agents 104 187 · 0.7 |
+| T005 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | None rejected; the should-fix (part of a password with an unencoded `/` printed as the parsed host when the database step failed, spec 008 FR-007) closed in round 2. Nit not taken: `add ""` prints the empty argument in the message (a reviewed test fixes the text) | reviewer 58 172 · 2.1 |
+| T005 code | 2 | PASS | 0 / 0 / 0 / 0 / 1 | None open. A catch writes one fixed line; the test added after the code (password `sec/ret`) reviewed in the same round. Nit kept here, not in the files: the catch reports every database failure as "Could not reach the database", also a missing table. Staged blob: invitations-command.test (integration) `31a20d8` | implementer 145 800 (continued) · 2.3; reviewer 68 155 (continued) · 0.5 |
 
 ## Owner's answers
 
@@ -40,6 +45,8 @@ Tokens and minutes are per agent run, where the tool reports them.
 
 ## Deviations
 
+- T005: `apps/api/src/settings.ts` joined the task's files: `readSettings` requires `SUPABASE_URL`, so `readDatabaseUrl` checks `DATABASE_URL` alone with the same fault rule (`faultOf`, moved out of `readSettings` unchanged), and the command needs no other setting. `readDatabaseUrl` has no unit test of its own: the command's integration tests run its missing, empty and given cases through the real process, as `main.ts`'s are.
+
 - T004: a failed sign-in check (an exception in `authenticate`) is a 500 with an empty body, and the exception goes to the server's log (`request.log.error`), never to the client (the plan said only "without detail"). `SUPABASE_URL` and `WEB_ORIGIN` are checked with `z.url()`, which takes any scheme; a `WEB_ORIGIN` with a path or a trailing `/` is taken as given, though it matches no browser's `Origin` (the spec does not decide it). CORS takes `origin: [webOrigin]`: `@fastify/cors` 11.4.3 sends a bare string back whatever the request's origin (`index.js`, `getAccessControlAllowOriginHeader`).
 
 - T003: `createTokenVerifier` turns an `AuthError` result into `null` but has no catch of its own; an exception goes up to `checkSignIn`, which refuses on it (the plan put both in the verifier; the request gets the same refusal, and no untested catch is left). The claims schema is stricter than the plan in two places: `is_anonymous` must be `false` or missing (a non-boolean is refused), and an `amr` array holding an entry that is not an object is refused as a whole.
@@ -47,6 +54,7 @@ Tokens and minutes are per agent run, where the tool reports them.
 - T002: `apps/api/src/database/database.ts` joined the task's files, to export the `Database` type that `creators.ts` uses (an implementation detail).
 
 ## Known limits
+
 
 - A `SUPABASE_URL` ending in `/` passes the settings check, but the verifier then asks `http://host//auth/v1`, so every token that needs Auth may be refused (401) with no settings fault; the local and the demo address come from the Supabase CLI and the project's settings without one. Refusing or stripping it is left for 017.
 - When the sign-in check throws (the database down during the list or the record), the server logs the whole exception (`request.log.error`), and Drizzle's message holds the query's parameters, so the request's email or user id can be in the server's log. The client never sees it; the HLD sets no logging rule yet.
@@ -59,5 +67,7 @@ Tokens and minutes are per agent run, where the tool reports them.
 - FR-021: the "sign-in is not available" text is not checked in a browser. Every browser test run builds the website with the sign-in settings (`playwright.config.ts`), and a second build only for this would add a build to every run; `readAuthSettings`, which decides it, is unit-tested.
 
 ## Outside this feature
+
+- The line `Setting <name>: <code>` for a refused setting is written in both `apps/api/src/main.ts` and `apps/api/src/invitations-command.ts`; one formatter in `settings.ts`, next to `faultOf`, would serve both.
 
 - `tests/integration/support.ts` declares its own private `type Database`; `apps/api/src/database/database.ts` exports one since T002, which the helper could import.

@@ -102,7 +102,7 @@ README.md                          # sign-in locally, the codes in Mailpit, the 
 
 ### The owner's command (FR-017)
 
-- `apps/api/src/invitations-command.ts`, run with tsx: `add <email>`, `remove <email>`, `list`. It reads `DATABASE_URL` through `readSettings`' rule for that one setting (missing: the setting's name and a code, never a value, spec 008 FR-007), connects, does one thing, closes, and exits 0; usage errors and an invalid email exit 1 with a message on stderr. Messages are English text written by the command (it is part of the API app, not a package).
+- `apps/api/src/invitations-command.ts`, run with tsx: `add <email>`, `remove <email>`, `list`. It reads `DATABASE_URL` through `readSettings`' rule for that one setting (missing: the setting's name and a code, never a value, spec 008 FR-007), connects, does one thing, closes, and exits 0; usage errors and an invalid email exit 1 with a message on stderr. Messages are English text written by the command (it is part of the API app, not a package). The argument handling is the exported `parseInvitationCommand(args)` (an action and an email, or a fault code from an enum); the command runs only when the file is the entry point (`import.meta.main`, Node.js 24), so the unit test imports it without running it. A database it cannot reach exits 1, and stderr never holds the setting's value.
 - Root scripts: `pnpm invitations <…>` (uses the `DATABASE_URL` the owner sets, for example the demo's) and `pnpm invitations:local <…>` (through `with-local-supabase.ts`).
 
 ### The website (FR-001 to FR-009)
