@@ -5,6 +5,7 @@ import {
   listMessages,
   MAIL_WAIT_MS,
   type MailMessage,
+  OK_STATUS,
   requestCode,
   signInWithPassword,
   signUpWithPassword,
@@ -21,7 +22,6 @@ const SUBJECT = "Your MuseSpace sign-in code";
 const PRODUCT_NAME = "MuseSpace";
 const CODE_PATTERN = /\b\d{6}\b/g;
 const PASSWORD = "a-long-test-password-1";
-const OK_STATUS = 200;
 const WRONG_CODE_STATUS = 403;
 const UNCONFIRMED_SIGN_IN_STATUS = 400;
 // The service refuses a second code for one address within `max_frequency` (1 s) with this status, and sends nothing.

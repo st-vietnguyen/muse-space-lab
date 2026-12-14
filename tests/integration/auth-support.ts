@@ -7,10 +7,13 @@ import { inject, vi } from "vitest";
 
 export type AuthAnswer = { status: number; body: Record<string, unknown> };
 export type MailMessage = { id: string; subject: string; text: string };
+export type SignedInUser = { accessToken: string; userId: string };
 
 const EMAIL_DOMAIN = "example.com";
 export const MAIL_WAIT_MS = 5000;
 const MAIL_POLL_MS = 100;
+export const OK_STATUS = 200;
+const PASSWORD = "a-long-test-password-2";
 
 function asRecord(value: unknown): Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value)
@@ -28,12 +31,14 @@ export function uniqueEmail(label: string) {
   return `${label}-${randomBytes(6).toString("hex")}@${EMAIL_DOMAIN}`;
 }
 
-// One request to the sign-in service with the public key, as the website makes it.
-async function callAuth(path: string, body: Record<string, unknown>): Promise<AuthAnswer> {
-  const { apiUrl, anonKey } = inject("localSupabase");
+// One request to the sign-in service with the public key, as the website makes it; with `isAdmin`, also with the
+// service role key, which the admin API asks for.
+async function callAuth(path: string, body: Record<string, unknown>, { isAdmin = false } = {}): Promise<AuthAnswer> {
+  const { apiUrl, anonKey, serviceRoleKey } = inject("localSupabase");
+  const adminHeaders: Record<string, string> = isAdmin ? { Authorization: `Bearer ${serviceRoleKey}` } : {};
   const response = await fetch(`${apiUrl}/auth/v1${path}`, {
     method: "POST",
-    headers: { apikey: anonKey, "Content-Type": "application/json" },
+    headers: { apikey: anonKey, "Content-Type": "application/json", ...adminHeaders },
     body: JSON.stringify(body),
   });
   return { status: response.status, body: await readJson(response) };
@@ -48,6 +53,30 @@ export const signUpWithPassword = (email: string, password: string) => callAuth(
 
 export const signInWithPassword = (email: string, password: string) =>
   callAuth("/token?grant_type=password", { email, password });
+
+// The access token of a session and the user id the sign-in service gave with it. Neither is ever in an error.
+function signedInUserOf(answer: AuthAnswer): SignedInUser {
+  const user = asRecord(answer.body.user);
+  if (answer.status !== OK_STATUS || typeof answer.body.access_token !== "string" || typeof user.id !== "string") {
+    throw new Error(`The sign-in service gave no session (status ${answer.status})`);
+  }
+  return { accessToken: answer.body.access_token, userId: user.id };
+}
+
+// A sign-in by an email code, as the website makes it, without an email: the admin API makes the code
+// (`generate_link`), which is verified like a typed one. The service creates the user for an address it has not seen.
+export async function codeToken(email: string) {
+  const link = await callAuth("/admin/generate_link", { type: "magiclink", email }, { isAdmin: true });
+  if (typeof link.body.email_otp !== "string") throw new Error(`The admin API gave no code (status ${link.status})`);
+  return signedInUserOf(await verifyCode(email, link.body.email_otp));
+}
+
+// A password sign-in of a user the admin API made with the email already confirmed.
+export async function passwordToken(email: string) {
+  const created = await callAuth("/admin/users", { email, password: PASSWORD, email_confirm: true }, { isAdmin: true });
+  if (created.status !== OK_STATUS) throw new Error(`The admin API made no user (status ${created.status})`);
+  return signedInUserOf(await signInWithPassword(email, PASSWORD));
+}
 
 // The payload of a token, read without checking its signature.
 export function claimsOf(token: string) {

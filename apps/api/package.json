@@ -4,6 +4,7 @@
   "type": "module",
   "dependencies": {
     "@musespace/contracts": "workspace:*",
+    "@supabase/auth-js": "2.119.2",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",
     "postgres": "4.1.1",
