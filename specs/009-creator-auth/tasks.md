@@ -92,7 +92,7 @@ Existing test helpers, looked for in `tests/` (`grep` of the support files and o
 
 ## Docs
 
-- [ ] **T008** `config/docs` README: signing in locally (`pnpm web:dev`, `pnpm api:dev`, the code in Mailpit at the local mail address), the owner's command (`pnpm invitations:local`, and `pnpm invitations` with the demo's `DATABASE_URL`), the server's settings `SUPABASE_URL` and `WEB_ORIGIN`, and the restart of the local Supabase after a change of `supabase/config.toml`, and that `pnpm web:dev` expects the API at its default address.
+- [x] **T008** `config/docs` README: signing in locally (`pnpm web:dev`, `pnpm api:dev`, the code in Mailpit at the local mail address), the owner's command (`pnpm invitations:local`, and `pnpm invitations` with the demo's `DATABASE_URL`), the server's settings `SUPABASE_URL` and `WEB_ORIGIN`, and the restart of the local Supabase after a change of `supabase/config.toml`, and that `pnpm web:dev` expects the API at its default address.
   Files: `README.md`
   FR-017, FR-019
 

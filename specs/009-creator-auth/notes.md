@@ -40,6 +40,7 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T007 simplify | – | nothing applied | – | Not applied (a reviewed test or the calls it counts would change): the renewal inside `meOf` in place of `Renew`/`hasRenewed`; a failed renewal signed out without `RENEWAL_FAILED`; one renewal call less (`fetchMe` with the renewed token); views as a switch (the conventions ask for the lookup); one `me` guard less (type narrowing). The `/me` refetch on window focus, which can replace the refusal (FR-004), is a behaviour change: given to the code review | 4 Explore agents 111 622 · 2.2 |
 | T007 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 3 | Should-fix and 2 nits fixed (test added after the code in `studio.spec.ts`). Nit not taken: `hasRenewed` never reset (with no automatic refetch, one renewal per page load, as the plan says) | reviewer 81 519 · 3.7 |
 | T007 code + test after the code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | Staged blob: `tests/e2e/studio.spec.ts` `9d1b1ee`; the others as in "T007 tests \| 2" | implementer 192 100 · 2.7; reviewer 95 229 · 1.0 |
+| T008 | – | no reviewer | – | `config/docs`, not security-relevant: README checked by the lead against the sources the implementer names; lint passes. Not tried in a browser: the hand-made port forwards for the host's browser | implementer 61 423 · 2.7 |
 
 ## Owner's answers
 
