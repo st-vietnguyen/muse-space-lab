@@ -12,7 +12,7 @@ Existing test helpers, looked for in `tests/` (`grep` of the support files and o
 
 ## US3 and US4 — The server and the list
 
-- [ ] **T001** `logic` The sign-in service's code email and email confirmation; the local Supabase's new fields.
+- [x] **T001** `logic` The sign-in service's code email and email confirmation; the local Supabase's new fields.
   Before the tests run, the lead restarts the local Supabase with the worktree's `supabase/config.toml` (plan, "Sign-in service configuration").
   Tests (`tests/integration/auth-config.test.ts`, helpers in `tests/integration/auth-support.ts`; every address unique per run, `@example.com`):
   - A code asked for an address the service has never seen (`POST /auth/v1/otp`, `create_user: true`): within 5 s Mailpit holds one message to it, subject `Your MuseSpace sign-in code`, a text with `MuseSpace` and exactly one 6-digit number; that number signs in (`POST /auth/v1/verify`, `type: "email"`), and the token's `amr` has `method: "otp"` (FR-019).

@@ -8,6 +8,10 @@ Tokens and minutes are per agent run, where the tool reports them.
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 9 / 0 / 1 / 3 | None rejected; all 9 should-fix, the 3 nits and the question taken (the question in part: the lead's trial sent four code emails in a row, so `email_sent` does not apply without SMTP and stays; `sign_in_sign_ups` and `token_verifications` raised) | reviewer 111 402 · 6.3 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 2 | None open. Nit taken: plan "Tests" names the CORS checks on the `/me` answers and the three forgeries through Auth. Nit not taken: `@tanstack/react-query` stays 5.108.3, allowed today; a later version at install is the lead's decision, recorded then | reviewer 134 873 (continued) · 0.9 |
+| T001 tests | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | None rejected; both closed in round 2 | implementer 84 255 · 5.2; reviewer 70 814 · 2.9 |
+| T001 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open (integration tests, so the reviewer's round). Staged blobs: auth-config.test `ebf23ae`, auth-support `f76178d`, local-supabase.test `f33dffb` | implementer 93 022 (continued) · 1.4; reviewer 77 284 (continued) · 0.3 |
+| T001 simplify | – | skipped | – | No source file in scope (`scripts/`, `supabase/` only) | – |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open. The lead's run: lint, typecheck, 2551 unit tests with coverage, 31 integration tests (local Supabase restarted on the worktree's config) | implementer 102 335 (continued) · 2.8; reviewer · 2 |
 
 ## Owner's answers
 

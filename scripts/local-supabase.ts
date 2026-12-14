@@ -8,7 +8,12 @@ export type StatusRun = { exitCode: number | null; stdout: string };
 export type LocalSupabase = {
   databaseUrl: string;
   restUrl: string;
+  // The sign-in service and Mailpit, where the local sign-in emails arrive (spec 009).
+  apiUrl: string;
+  mailUrl: string;
   anonKey: string;
+  // Secret: for the tests' admin requests to the sign-in service only; it is one of the secretValues.
+  serviceRoleKey: string;
   // The values the website's build must not hold: the keys and the database url. The anon key and the REST url are public.
   secretValues: string[];
 };
@@ -56,7 +61,10 @@ export function readLocalSupabase(runStatus: () => StatusRun = runSupabaseStatus
   return {
     databaseUrl,
     restUrl: field("REST_URL"),
+    apiUrl: field("API_URL"),
+    mailUrl: field("MAILPIT_URL"),
     anonKey: field("ANON_KEY"),
+    serviceRoleKey: field("SERVICE_ROLE_KEY"),
     secretValues: [...SECRET_FIELDS.map(field), databaseUrl],
   };
 }

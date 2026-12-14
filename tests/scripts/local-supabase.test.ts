@@ -26,6 +26,7 @@ const STATUS = {
   S3_PROTOCOL_ACCESS_KEY_SECRET: "made-up-s3-secret",
   JWT_SECRET: "made-up-jwt-secret",
   API_URL: "http://127.0.0.1:54321",
+  MAILPIT_URL: "http://127.0.0.1:54324",
 };
 const STATUS_FIELDS = [
   "DB_URL",
@@ -35,6 +36,8 @@ const STATUS_FIELDS = [
   "SECRET_KEY",
   "S3_PROTOCOL_ACCESS_KEY_SECRET",
   "JWT_SECRET",
+  "API_URL",
+  "MAILPIT_URL",
 ] as const;
 const SECRET_VALUES = [
   STATUS.SERVICE_ROLE_KEY,
@@ -72,6 +75,14 @@ describe("readLocalSupabase", () => {
     expect(result.restUrl).toBe(STATUS.REST_URL);
     expect(result.anonKey).toBe(STATUS.ANON_KEY);
     expect([...result.secretValues].sort()).toEqual([...SECRET_VALUES].sort());
+  });
+
+  test("should return the API url, the mail url and the service role key of the status", () => {
+    const result = readLocalSupabase(answer(0, JSON.stringify(STATUS)));
+
+    expect(result.apiUrl).toBe(STATUS.API_URL);
+    expect(result.mailUrl).toBe(STATUS.MAILPIT_URL);
+    expect(result.serviceRoleKey).toBe(STATUS.SERVICE_ROLE_KEY);
   });
 
   test.each([
