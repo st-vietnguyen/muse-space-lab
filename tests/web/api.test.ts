@@ -1,8 +1,9 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { describe, expect, test, vi } from "vitest";
 
 import type { Session } from "../../apps/web/src/auth/session.js";
 import { fetchMe, meOf } from "../../apps/web/src/creator-studio/api.js";
 import { ApiRefusal, Role } from "../../packages/contracts/src/index.js";
+import { jsonAnswer, stubFetch } from "./support.js";
 
 // Spec 009 FR-002, FR-004, FR-007, FR-008 (plan, "The website"): the website asks the server who is signed in. A creator
 // is the `Me` the server answered; a refusal is its code; anything else, an answer of the wrong shape or no answer at
@@ -14,19 +15,7 @@ const TOKEN = "a-token-from-the-sign-in-service";
 const ME = { userId: "6f1c2a3b-0d4e-4f5a-8b6c-7d8e9f0a1b2c", email: "ana@example.com", role: Role.Creator };
 const UNAVAILABLE = { isUnavailable: true };
 
-const jsonAnswer = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
-
-beforeEach(() => {
-  fetchStub = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", fetchStub);
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
-});
+const fetchStub = stubFetch();
 
 // The one request `fetchMe` made, whichever way it handed it to `fetch`.
 function sentRequest() {

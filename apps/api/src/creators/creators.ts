@@ -56,3 +56,5 @@ export const creatorStore = (database: Database) => ({
     return rows.map((row) => row.email);
   },
 });
+
+export type CreatorStore = ReturnType<typeof creatorStore>;

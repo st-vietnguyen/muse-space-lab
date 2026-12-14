@@ -1,27 +1,19 @@
-import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
+import { beforeEach, describe, expect, test, vi } from "vitest";
 
 import narratedJson from "../../apps/web/public/snapshots/exhibitions/sample-narrated.json" with { type: "json" };
 import { LoadKind } from "../../apps/web/src/enums/index.js";
 import { loadSnapshot } from "../../apps/web/src/visitor-experience/load-snapshot.js";
+import { jsonAnswer, stubFetch } from "./support.js";
 
 // Spec 004 FR-003 to FR-005, spec 005 FR-023: the one loader of an exhibition's static snapshot, used by the exhibition
 // page and by the timing check. `fetch` and the page's address are stubbed; nothing goes over the network.
 
 const PAGE_URL = "https://muse.example/e/sample-narrated";
 
-const jsonAnswer = (body: unknown, status = 200) =>
-  new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
-
-let fetchStub: ReturnType<typeof vi.fn<typeof fetch>>;
+const fetchStub = stubFetch();
 
 beforeEach(() => {
-  fetchStub = vi.fn<typeof fetch>();
-  vi.stubGlobal("fetch", fetchStub);
   vi.stubGlobal("location", { href: PAGE_URL });
-});
-
-afterEach(() => {
-  vi.unstubAllGlobals();
 });
 
 describe("loadSnapshot", () => {

@@ -1,9 +1,8 @@
 import { afterEach, describe, expect, test, vi } from "vitest";
 
-import type { SignInRefusal } from "../../apps/api/src/auth/sign-in.js";
 import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
-import { ApiRefusal, type Me, Role } from "../../packages/contracts/src/index.js";
+import { ApiRefusal, type Me, type RefusalResult, Role } from "../../packages/contracts/src/index.js";
 import { SIGNED_IN_USER_ID } from "./support.js";
 
 // Spec 008 T002: GET /health through Fastify's inject.
@@ -29,24 +28,24 @@ const LOOKALIKE_ORIGINS = [
 ];
 const AUTHORIZATION = "Bearer a-token-from-the-sign-in-service";
 const ME: Me = { userId: SIGNED_IN_USER_ID, email: "ana@example.com", role: Role.Creator };
-const NOT_SIGNED_IN: SignInRefusal = { refusal: ApiRefusal.NotSignedIn };
-const NOT_INVITED: SignInRefusal = { refusal: ApiRefusal.NotInvited };
+const NOT_SIGNED_IN: RefusalResult = { refusal: ApiRefusal.NotSignedIn };
+const NOT_INVITED: RefusalResult = { refusal: ApiRefusal.NotInvited };
 // Literals on purpose, as the bodies above: the JSON on the wire is checked, so a changed enum value fails.
 const NOT_SIGNED_IN_BODY = { error: "not-signed-in" };
 const NOT_INVITED_BODY = { error: "not-invited" };
 
 // A stub of the sign-in check that gives `result` for any header.
-const authenticateGiving = (result: Me | SignInRefusal) =>
-  vi.fn<(authorization: string | undefined) => Promise<Me | SignInRefusal>>(() => Promise.resolve(result));
+const authenticateGiving = (result: Me | RefusalResult) =>
+  vi.fn<(authorization: string | undefined) => Promise<Me | RefusalResult>>(() => Promise.resolve(result));
 
 // The sign-in options of a server: the stub check and the website's origin.
-const signInGiving = (result: Me | SignInRefusal) => ({
+const signInGiving = (result: Me | RefusalResult) => ({
   authenticate: authenticateGiving(result),
   webOrigin: WEB_ORIGIN,
 });
 
 // A server whose health check always answers ok, with the given sign-in check.
-const serverWith = (authenticate: (authorization: string | undefined) => Promise<Me | SignInRefusal>) =>
+const serverWith = (authenticate: (authorization: string | undefined) => Promise<Me | RefusalResult>) =>
   buildServer({ pingDatabase: () => Promise.resolve(), authenticate, webOrigin: WEB_ORIGIN });
 
 // The browser's preflight before a GET with the sign-in header.

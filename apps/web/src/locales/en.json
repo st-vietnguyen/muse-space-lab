@@ -128,8 +128,7 @@
     "codeSent": "If this email can sign in, a code is on its way.",
     "codeNotSent": "The code could not be sent. Try again.",
     "wrongCode": "This code is wrong or has expired. Enter it again or send a new code.",
-    "notInvited": "This email has no invitation.",
-    "notAvailable": "Sign-in is not available."
+    "notInvited": "This email has no invitation."
   },
   "studio": {
     "title": "Creator area",
@@ -137,6 +136,10 @@
     "signOut": "Sign out",
     "backToSignIn": "Back to sign-in",
     "cannotBeLoaded": "The creator area cannot be loaded.",
-    "tryAgain": "Try again"
+    "tryAgain": "Try again",
+    "notInvited": "This email has no invitation."
+  },
+  "creatorPages": {
+    "notAvailable": "Sign-in is not available."
   }
 }

@@ -21,7 +21,7 @@ export const CreatorPages = ({ page }: CreatorPagesProps) => {
   if (session === null) {
     return (
       <main>
-        <p>{t("signIn.notAvailable")}</p>
+        <p>{t("creatorPages.notAvailable")}</p>
       </main>
     );
   }

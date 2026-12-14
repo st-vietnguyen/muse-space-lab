@@ -94,6 +94,11 @@ describe("checkSignIn with claims that are not a signed-in user's from an email 
     { claims: "`otp` in another field of the entry", value: { ...ACCEPTED_CLAIMS, amr: [{ provider: "otp" }] } },
     { claims: "`amr` an entry instead of a list", value: { ...ACCEPTED_CLAIMS, amr: { method: "otp" } } },
     { claims: "an anonymous sign-in", value: { ...ACCEPTED_CLAIMS, is_anonymous: true } },
+    { claims: "`is_anonymous` a string, not a boolean", value: { ...ACCEPTED_CLAIMS, is_anonymous: "false" } },
+    {
+      claims: "`amr` with an entry that is not an object beside an `otp` entry",
+      value: { ...ACCEPTED_CLAIMS, amr: ["otp", { method: "otp" }] },
+    },
     { claims: "`role` missing", value: claimsWithout("role") },
     { claims: "`role` `anon`", value: { ...ACCEPTED_CLAIMS, role: "anon" } },
     { claims: "`role` `service_role`", value: { ...ACCEPTED_CLAIMS, role: "service_role" } },

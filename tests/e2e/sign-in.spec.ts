@@ -1,4 +1,4 @@
-import { expect, type Request, test } from "@playwright/test";
+import { expect, type Page, type Request, type Route, test } from "@playwright/test";
 
 import {
   API_ORIGIN,
@@ -262,5 +262,235 @@ test.describe("the visitor pages", () => {
     const visitorScripts = new Set(scriptsOf(visitorRequests));
     expect(scriptsOf(signInRequests).filter((url) => !visitorScripts.has(url))).not.toEqual([]);
     await signInContext.close();
+  });
+});
+
+/** Every request to the sign-in stand-in on `path` from now on waits in the returned list until the test answers it. */
+async function holdRequests(page: Page, path: string): Promise<Route[]> {
+  const heldRequests: Route[] = [];
+  await page.route(`${AUTH_ORIGIN}${path}**`, (route) => {
+    heldRequests.push(route);
+  });
+  return heldRequests;
+}
+
+/** Every code request from now on waits in the returned list until the test answers it. */
+const holdCodeRequests = (page: Page) => holdRequests(page, CODE_REQUEST_PATH);
+
+/** The held request number `index` (from 0), once it has come. */
+async function heldRequestAt(heldRequests: Route[], index: number): Promise<Route> {
+  await expect.poll(() => heldRequests.length).toBeGreaterThan(index);
+  const route = heldRequests[index];
+  if (route === undefined) throw new Error(`No held request number ${index}`);
+  return route;
+}
+
+/**
+ * Lets a held request through to the stand-ins, or with `isFailed` fails it as a refused connection, and waits until
+ * the page has acted on the answer: the browser's report of the request, then two animation frames.
+ */
+async function answerHeld(page: Page, route: Route, { isFailed = false } = {}): Promise<void> {
+  const request = route.request();
+  const isThisRequest = (reportedRequest: Request) => reportedRequest === request;
+  const reported = isFailed
+    ? page.waitForEvent("requestfailed", isThisRequest)
+    : page.waitForEvent("requestfinished", isThisRequest);
+  await (isFailed ? route.abort("connectionrefused") : route.fallback());
+  await reported;
+  await page.evaluate(async () => {
+    for (const frame of [1, 2]) await new Promise((resolve) => requestAnimationFrame(() => resolve(frame)));
+  });
+}
+
+test.describe("the sign-in page while a request runs and when its step changes", () => {
+  test("should send one code request for an email submitted twice while the first runs, and keep its answer on the code step", async ({
+    page,
+  }) => {
+    const auth = await fakeAuth(page);
+    const heldCodeRequests = await holdCodeRequests(page);
+    await page.goto("/sign-in");
+
+    await emailFieldOf(page).fill(INVITED_EMAIL);
+    await emailFieldOf(page).press("Enter");
+    await emailFieldOf(page).press("Enter");
+    // The first request gets the stand-in's answer. A second one, sent while the first ran, fails after it, as the
+    // service's refusal of a code asked too soon would: its answer would replace the first's.
+    await answerHeld(page, await heldRequestAt(heldCodeRequests, 0));
+    await expect(codeFieldOf(page)).toBeVisible();
+    for (const laterRequest of heldCodeRequests.slice(1)) await answerHeld(page, laterRequest, { isFailed: true });
+
+    await expect(page.getByRole("status")).toHaveText(CODE_SENT);
+    await expect(page.getByRole("alert")).toHaveText("");
+    expect(heldCodeRequests).toHaveLength(1);
+    expect(emailsOf(callsTo(auth, CODE_REQUEST_PATH))).toEqual([INVITED_EMAIL]);
+  });
+
+  test("should send the code request of a second email asked while the first email's request runs, and keep the code step for the second email when the first answer comes late", async ({
+    page,
+  }) => {
+    const auth = await fakeAuth(page);
+    await page.goto("/sign-in");
+    await requestCode(page, INVITED_EMAIL);
+    const heldCodeRequests = await holdCodeRequests(page);
+
+    await switchOf(page, SEND_NEW_CODE).click();
+    const firstEmailRequest = await heldRequestAt(heldCodeRequests, 0);
+    await switchOf(page, USE_ANOTHER_EMAIL).click();
+    await emailFieldOf(page).fill(NOT_INVITED_EMAIL);
+    await switchOf(page, SEND_CODE).click();
+    await answerHeld(page, await heldRequestAt(heldCodeRequests, 1));
+    await expect(codeFieldOf(page)).toBeVisible();
+    // The first email's request fails only now: its answer must not replace the second's.
+    await answerHeld(page, firstEmailRequest, { isFailed: true });
+
+    await expect(page.getByRole("status")).toHaveText(CODE_SENT);
+    await expect(page.getByRole("alert")).toHaveText("");
+    expect(heldCodeRequests.map((route) => route.request().postDataJSON().email)).toEqual([
+      INVITED_EMAIL,
+      NOT_INVITED_EMAIL,
+    ]);
+    // The code step is the second email's: its code is checked for that email.
+    await enterCode(page, WRONG_CODE);
+    await expect.poll(() => emailsOf(callsTo(auth, VERIFY_PATH))).toEqual([NOT_INVITED_EMAIL]);
+  });
+
+  test("should keep the refusal and the email step when a new code asked during the check of a refused email is answered after the refusal", async ({
+    page,
+  }) => {
+    const auth = await fakeAuth(page);
+    await fakeApi(page, { auth });
+    await page.goto("/sign-in");
+    await requestCode(page, NOT_INVITED_EMAIL);
+    const releaseCheck = await holdBack(page, `${AUTH_ORIGIN}${VERIFY_PATH}**`, (route) => route.fallback());
+    const heldCodeRequests = await holdCodeRequests(page);
+
+    await enterCode(page, RIGHT_CODE);
+    await switchOf(page, SEND_NEW_CODE).click();
+    const newCodeRequest = await heldRequestAt(heldCodeRequests, 0);
+    releaseCheck();
+    await expect(page.getByRole("alert")).toHaveText(NOT_INVITED_MESSAGE);
+    await answerHeld(page, newCodeRequest);
+
+    await expect(page.getByRole("alert")).toHaveText(NOT_INVITED_MESSAGE);
+    await expect(page.getByRole("status")).toHaveText("");
+    await expect(codeFieldOf(page)).toHaveCount(0);
+    await expect(emailFieldOf(page)).toBeEditable();
+  });
+
+  test("should focus the code field after Send code, and the email field after Use another email", async ({ page }) => {
+    await fakeAuth(page);
+    await page.goto("/sign-in");
+
+    await requestCode(page, INVITED_EMAIL);
+    await expect(codeFieldOf(page)).toBeFocused();
+    await switchOf(page, USE_ANOTHER_EMAIL).click();
+
+    await expect(emailFieldOf(page)).toBeFocused();
+  });
+
+  test("should focus the email field after the refusal of an email the server does not invite", async ({ page }) => {
+    const auth = await fakeAuth(page);
+    await fakeApi(page, { auth });
+    await page.goto("/sign-in");
+    await requestCode(page, NOT_INVITED_EMAIL);
+
+    await enterCode(page, RIGHT_CODE);
+
+    await expect(page.getByRole("alert")).toHaveText(NOT_INVITED_MESSAGE);
+    await expect(emailFieldOf(page)).toBeFocused();
+  });
+
+  test("should send the code request of an email edited while its first request runs, and keep the code step for the edited email when the first answer comes late", async ({
+    page,
+  }) => {
+    const auth = await fakeAuth(page);
+    const heldCodeRequests = await holdCodeRequests(page);
+    await page.goto("/sign-in");
+
+    await emailFieldOf(page).fill(INVITED_EMAIL);
+    await switchOf(page, SEND_CODE).click();
+    const firstEmailRequest = await heldRequestAt(heldCodeRequests, 0);
+    await emailFieldOf(page).fill(NOT_INVITED_EMAIL);
+    await switchOf(page, SEND_CODE).click();
+    await answerHeld(page, await heldRequestAt(heldCodeRequests, 1));
+    await expect(codeFieldOf(page)).toBeVisible();
+    // The first email's request fails only now: its answer must not replace the edited email's.
+    await answerHeld(page, firstEmailRequest, { isFailed: true });
+
+    await expect(page.getByRole("status")).toHaveText(CODE_SENT);
+    await expect(page.getByRole("alert")).toHaveText("");
+    expect(heldCodeRequests.map((route) => route.request().postDataJSON().email)).toEqual([
+      INVITED_EMAIL,
+      NOT_INVITED_EMAIL,
+    ]);
+    // The code step is the edited email's: its code is checked for that email.
+    await enterCode(page, WRONG_CODE);
+    await expect.poll(() => emailsOf(callsTo(auth, VERIFY_PATH))).toEqual([NOT_INVITED_EMAIL]);
+  });
+
+  test("should show the refusal and the email step when a new code asked during the check of a refused email is answered before the check", async ({
+    page,
+  }) => {
+    const auth = await fakeAuth(page);
+    await fakeApi(page, { auth });
+    await page.goto("/sign-in");
+    await requestCode(page, NOT_INVITED_EMAIL);
+    const releaseCheck = await holdBack(page, `${AUTH_ORIGIN}${VERIFY_PATH}**`, (route) => route.fallback());
+    const heldCodeRequests = await holdCodeRequests(page);
+
+    await enterCode(page, RIGHT_CODE);
+    await switchOf(page, SEND_NEW_CODE).click();
+    await answerHeld(page, await heldRequestAt(heldCodeRequests, 0));
+    await expect(page.getByRole("status")).toHaveText(CODE_SENT);
+    releaseCheck();
+
+    await expect(page.getByRole("alert")).toHaveText(NOT_INVITED_MESSAGE);
+    await expect(codeFieldOf(page)).toHaveCount(0);
+    await expect(emailFieldOf(page)).toBeEditable();
+    await expect.poll(() => callsTo(auth, SIGN_OUT_PATH).length).toBe(1);
+  });
+
+  test("should show no wrong-code message on the email step when a wrong code's check ends after Use another email", async ({
+    page,
+  }) => {
+    await fakeAuth(page);
+    await page.goto("/sign-in");
+    await requestCode(page, INVITED_EMAIL);
+    const heldChecks = await holdRequests(page, VERIFY_PATH);
+
+    await enterCode(page, WRONG_CODE);
+    const check = await heldRequestAt(heldChecks, 0);
+    await switchOf(page, USE_ANOTHER_EMAIL).click();
+    await expect(emailFieldOf(page)).toBeEditable();
+    await answerHeld(page, check);
+
+    await expect(page.getByRole("alert")).toHaveText("");
+    await expect(emailFieldOf(page)).toBeEditable();
+    await expect(codeFieldOf(page)).toHaveCount(0);
+  });
+
+  test("should end the sign-in but show no refusal on the email step when a refused email's check ends after Use another email", async ({
+    page,
+  }) => {
+    const auth = await fakeAuth(page);
+    await fakeApi(page, { auth });
+    await page.goto("/sign-in");
+    await requestCode(page, NOT_INVITED_EMAIL);
+    const heldChecks = await holdRequests(page, VERIFY_PATH);
+    const heldSignOuts = await holdRequests(page, SIGN_OUT_PATH);
+
+    await enterCode(page, RIGHT_CODE);
+    const check = await heldRequestAt(heldChecks, 0);
+    await switchOf(page, USE_ANOTHER_EMAIL).click();
+    await expect(emailFieldOf(page)).toBeEditable();
+    await answerHeld(page, check);
+    // The refusal signs out; the page acts on its answer once the sign-out has been answered.
+    await answerHeld(page, await heldRequestAt(heldSignOuts, 0));
+
+    await expect(page.getByRole("alert")).toHaveText("");
+    await expect(emailFieldOf(page)).toBeEditable();
+    await expect(codeFieldOf(page)).toHaveCount(0);
+    expect(callsTo(auth, SIGN_OUT_PATH)).toHaveLength(1);
+    await expectNoSessionStored(page, sessionOf(auth).accessToken);
   });
 });

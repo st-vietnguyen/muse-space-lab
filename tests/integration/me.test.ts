@@ -5,7 +5,15 @@ import { authenticate } from "../../apps/api/src/creators/authenticate.js";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
-import { claimsOf, codeToken, passwordToken, type SignedInUser, uniqueEmail, withSignatureOf } from "./auth-support.js";
+import {
+  claimsOf,
+  codeToken,
+  passwordToken,
+  type SignedInUser,
+  trackedEmails,
+  trackedUserIds,
+  withSignatureOf,
+} from "./auth-support.js";
 import { removeUser, useLocalDatabase, usersWithId } from "./support.js";
 
 // Spec 009 T004: GET /me on the server in-process, with the real token check on the local sign-in service and the
@@ -22,8 +30,8 @@ const NOT_INVITED_BODY = { error: "not-invited" };
 const CREATOR_REQUEST_COUNT = 6;
 
 const connection = useLocalDatabase();
-const invitedEmails: string[] = [];
-const seenUserIds: string[] = [];
+const { newEmail, takeUsedEmails } = trackedEmails();
+const { keepUserId, takeUsedUserIds } = trackedUserIds();
 let server: ReturnType<typeof buildServer> | undefined;
 
 beforeAll(() => {
@@ -42,8 +50,8 @@ afterAll(() => server?.close());
 afterEach(async () => {
   vi.useRealTimers();
   const store = creatorStore(connection.database);
-  const emails = invitedEmails.splice(0);
-  const userIds = seenUserIds.splice(0);
+  const emails = takeUsedEmails();
+  const userIds = takeUsedUserIds();
   await Promise.all([
     ...emails.map((email) => store.removeInvitation(email)),
     ...userIds.map((userId) => removeUser(connection.database, userId)),
@@ -60,17 +68,14 @@ async function getMe(authorization?: string) {
   return { statusCode: response.statusCode, body: response.json<unknown>() };
 }
 
-async function invite(email: string) {
-  invitedEmails.push(email);
-  await creatorStore(connection.database).addInvitation(email);
-}
+const invite = (email: string) => creatorStore(connection.database).addInvitation(email);
 
 const removeInvitation = (email: string) => creatorStore(connection.database).removeInvitation(email);
 
 // A sign-in whose user's creator record, if any, is removed after the test.
 async function tracked(signIn: Promise<SignedInUser>) {
   const user = await signIn;
-  seenUserIds.push(user.userId);
+  keepUserId(user.userId);
   return user;
 }
 
@@ -84,11 +89,11 @@ describe("GET /me with a sign-in that is refused", () => {
   });
 
   test("should answer 401 not-signed-in, and record no creator, for an invited email's token with the signature of another email's token", async () => {
-    const invitedEmail = uniqueEmail("me-forged-invited");
+    const invitedEmail = newEmail("me-forged-invited");
     await invite(invitedEmail);
     const [invited, other] = await Promise.all([
       tracked(codeToken(invitedEmail)),
-      tracked(codeToken(uniqueEmail("me-forged-other"))),
+      tracked(codeToken(newEmail("me-forged-other"))),
     ]);
     const answer = await getMe(`Bearer ${withSignatureOf(invited.accessToken, other.accessToken)}`);
 
@@ -97,7 +102,7 @@ describe("GET /me with a sign-in that is refused", () => {
   });
 
   test("should answer 401 not-signed-in, and record no creator, for an invited email's code token once the clock is past its expiry", async () => {
-    const email = uniqueEmail("me-expired");
+    const email = newEmail("me-expired");
     await invite(email);
     const { accessToken, userId } = await tracked(codeToken(email));
     const { exp } = claimsOf(accessToken);
@@ -112,7 +117,7 @@ describe("GET /me with a sign-in that is refused", () => {
   });
 
   test("should answer 401 not-signed-in, and record no creator, for the password token of an invited email", async () => {
-    const email = uniqueEmail("me-password");
+    const email = newEmail("me-password");
     await invite(email);
     const { accessToken, userId } = await tracked(passwordToken(email));
 
@@ -121,7 +126,7 @@ describe("GET /me with a sign-in that is refused", () => {
   });
 
   test("should answer 403 not-invited, and record no creator, for the code token of an email not on the list", async () => {
-    const { accessToken, userId } = await tracked(codeToken(uniqueEmail("me-not-invited")));
+    const { accessToken, userId } = await tracked(codeToken(newEmail("me-not-invited")));
 
     expect(await getMe(`Bearer ${accessToken}`)).toStrictEqual({ statusCode: 403, body: NOT_INVITED_BODY });
     expect(await usersWithId(connection.database, userId)).toEqual([]);
@@ -130,7 +135,7 @@ describe("GET /me with a sign-in that is refused", () => {
 
 describe("GET /me for an invited creator", () => {
   test("should answer 200 with the user id, the email and the creator role on each of 6 requests, and keep one creator record", async () => {
-    const email = uniqueEmail("me-invited");
+    const email = newEmail("me-invited");
     await invite(email);
     const { accessToken, userId } = await tracked(codeToken(email));
 
@@ -146,7 +151,7 @@ describe("GET /me for an invited creator", () => {
   });
 
   test("should answer 403 on the next request after the email is removed, and 200 with the same user id and still one record after it is added again", async () => {
-    const email = uniqueEmail("me-removed");
+    const email = newEmail("me-removed");
     await invite(email);
     const { accessToken, userId } = await tracked(codeToken(email));
     const before = await getMe(`Bearer ${accessToken}`);
@@ -190,7 +195,7 @@ describe("the real main.ts", () => {
 
   // The code token of a new invited email; the invitation and the creator record are removed after the test.
   async function invitedCreator(label: string) {
-    const email = uniqueEmail(label);
+    const email = newEmail(label);
     await invite(email);
     return { ...(await tracked(codeToken(email))), email };
   }

@@ -32,7 +32,7 @@ const Refusal = () => {
 
   return (
     <>
-      <p role="alert">{t("signIn.notInvited")}</p>
+      <p role="alert">{t("studio.notInvited")}</p>
       <a href={SIGN_IN_PATH}>{t("studio.backToSignIn")}</a>
     </>
   );

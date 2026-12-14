@@ -1,8 +1,7 @@
 import cors from "@fastify/cors";
-import { type Me, REFUSAL_STATUS_CODES, type Refused } from "@musespace/contracts";
+import { type Me, REFUSAL_STATUS_CODES, type RefusalResult, type Refused } from "@musespace/contracts";
 import Fastify from "fastify";
 
-import type { SignInRefusal } from "./auth/sign-in.js";
 import { checkHealth, HEALTH_TIMEOUT_MS } from "./health.js";
 
 declare module "fastify" {
@@ -19,7 +18,7 @@ declare module "fastify" {
 export type ServerOptions = {
   pingDatabase: () => Promise<unknown>;
   /** The sign-in check of every request but /health; required, so no server is built without it. */
-  authenticate: (authorization: string | undefined) => Promise<Me | SignInRefusal>;
+  authenticate: (authorization: string | undefined) => Promise<Me | RefusalResult>;
   /** The only origin whose pages may read the answers in a browser (FR-016). */
   webOrigin: string;
   healthTimeoutMs?: number;
@@ -45,7 +44,7 @@ export const buildServer = ({
   // its code and nothing more (FR-015); a failed check is a 500 without detail, never a pass.
   server.addHook("onRequest", async (request, reply) => {
     if (request.routeOptions.config.isOpen) return;
-    let result: Me | SignInRefusal;
+    let result: Me | RefusalResult;
     try {
       result = await authenticate(request.headers.authorization);
     } catch (error) {

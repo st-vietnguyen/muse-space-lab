@@ -1,5 +1,6 @@
 import { expect, type Locator, type Page, type Route } from "@playwright/test";
 
+import { encodePart } from "../support/token-parts.js";
 import { switchOf } from "./support.js";
 
 // Spec 009: stand-ins for the sign-in service (Supabase Auth) and the server in the browser tests, made with
@@ -61,8 +62,6 @@ export type ApiStandIn = {
 
 // Fulfilled answers to the website's origin must pass the browser's CORS check; Playwright answers the preflights.
 const CORS_HEADERS = { "access-control-allow-origin": "*" };
-
-const encodePart = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 /**
  * An access token shaped like the sign-in service's, built at run time (a literal would trip the secret scan): a header,

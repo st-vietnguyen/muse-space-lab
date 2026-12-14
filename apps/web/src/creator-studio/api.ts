@@ -1,11 +1,18 @@
-import { ApiRefusal, type Me, REFUSAL_STATUS_CODES, type Refused, Role } from "@musespace/contracts";
+import {
+  ApiRefusal,
+  type Me,
+  REFUSAL_STATUS_CODES,
+  type RefusalResult,
+  type Refused,
+  Role,
+} from "@musespace/contracts";
 import { queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
 
 /** The server's answer to `/me`: the creator, a refusal's code, or unavailable (spec 009 FR-002, FR-004, FR-008). */
-export type MeResult = Me | { refusal: ApiRefusal } | { isUnavailable: true };
+export type MeResult = Me | RefusalResult | { isUnavailable: true };
 
 const UNAVAILABLE = { isUnavailable: true } as const;
 const NOT_SIGNED_IN = { refusal: ApiRefusal.NotSignedIn } as const;

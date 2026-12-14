@@ -31,18 +31,31 @@ export function uniqueEmail(label: string) {
   return `${label}-${randomBytes(6).toString("hex")}@${EMAIL_DOMAIN}`;
 }
 
+// Values the tests of one file leave in the database: `keep` keeps one and gives it back, `takeKept` hands over those
+// kept since the last call, for the file to remove after a test.
+function keptValues() {
+  const kept: string[] = [];
+  return {
+    keep: (value: string) => {
+      kept.push(value);
+      return value;
+    },
+    takeKept: () => kept.splice(0),
+  };
+}
+
 // Unique addresses for the tests of one file: `newEmail` makes one and keeps it, `takeUsedEmails` hands over those
 // made since the last call, for the file to remove after a test.
 export function trackedEmails() {
-  const usedEmails: string[] = [];
-  return {
-    newEmail: (label: string) => {
-      const email = uniqueEmail(label);
-      usedEmails.push(email);
-      return email;
-    },
-    takeUsedEmails: () => usedEmails.splice(0),
-  };
+  const { keep, takeKept } = keptValues();
+  return { newEmail: (label: string) => keep(uniqueEmail(label)), takeUsedEmails: takeKept };
+}
+
+// The creator records' user ids of the tests of one file: `keepUserId` keeps one and gives it back,
+// `takeUsedUserIds` hands over those kept since the last call, for the file to remove after a test.
+export function trackedUserIds() {
+  const { keep, takeKept } = keptValues();
+  return { keepUserId: keep, takeUsedUserIds: takeKept };
 }
 
 // One request to the sign-in service with the public key, as the website makes it; with `isAdmin`, also with the

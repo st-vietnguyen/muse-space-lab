@@ -1,10 +1,10 @@
-import { ApiRefusal, type Me } from "@musespace/contracts";
+import { ApiRefusal, type Me, type RefusalResult } from "@musespace/contracts";
 
-import { checkSignIn, type SignInRefusal, type VerifyToken } from "../auth/sign-in.js";
-import type { creatorStore } from "./creators.js";
+import { checkSignIn, type VerifyToken } from "../auth/sign-in.js";
+import type { CreatorStore } from "./creators.js";
 import { emailSchema } from "./email.js";
 
-type CreatorChecks = Pick<ReturnType<typeof creatorStore>, "isInvited" | "recordCreator">;
+type CreatorChecks = Pick<CreatorStore, "isInvited" | "recordCreator">;
 
 /**
  * A request's creator (FR-012, FR-013): the sign-in, then the invitation list, then the creator record, whose stored
@@ -12,7 +12,7 @@ type CreatorChecks = Pick<ReturnType<typeof creatorStore>, "isInvited" | "record
  */
 export const authenticate =
   ({ verifyToken, store }: { verifyToken: VerifyToken; store: CreatorChecks }) =>
-  async (authorization: string | undefined): Promise<Me | SignInRefusal> => {
+  async (authorization: string | undefined): Promise<Me | RefusalResult> => {
     const signIn = await checkSignIn({ authorization, verifyToken });
     if ("refusal" in signIn) return signIn;
     const isInvited = emailSchema.safeParse(signIn.email).success && (await store.isInvited(signIn.email));

@@ -1,6 +1,6 @@
 import { z } from "zod";
 
-import { creatorStore } from "./creators/creators.js";
+import { type CreatorStore, creatorStore } from "./creators/creators.js";
 import { emailSchema } from "./creators/email.js";
 import { connectDatabase } from "./database/database.js";
 import { InvitationAction, InvitationCommandFault, InvitationOutcome, SettingName } from "./enums/index.js";
@@ -46,15 +46,16 @@ const OUTCOME_MESSAGES = {
   [InvitationOutcome.NotInvited]: "was not invited.",
 } as const satisfies Record<InvitationOutcome, string>;
 
-type Store = ReturnType<typeof creatorStore>;
-
 const INVITATION_CHANGES = {
-  [InvitationAction.Add]: (store: Store, email: string) => store.addInvitation(email),
-  [InvitationAction.Remove]: (store: Store, email: string) => store.removeInvitation(email),
-} as const satisfies Record<InvitationAction.Add | InvitationAction.Remove, (store: Store, email: string) => unknown>;
+  [InvitationAction.Add]: (store: CreatorStore, email: string) => store.addInvitation(email),
+  [InvitationAction.Remove]: (store: CreatorStore, email: string) => store.removeInvitation(email),
+} as const satisfies Record<
+  InvitationAction.Add | InvitationAction.Remove,
+  (store: CreatorStore, email: string) => unknown
+>;
 
 // The lines the request prints on stdout.
-async function perform(store: Store, request: InvitationRequest) {
+async function perform(store: CreatorStore, request: InvitationRequest) {
   if (request.action === InvitationAction.List) {
     return (await store.listInvitations()).map((email) => `${email}\n`).join("");
   }

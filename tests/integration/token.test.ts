@@ -5,6 +5,7 @@ import { afterEach, describe, expect, inject, test, vi } from "vitest";
 import { checkSignIn } from "../../apps/api/src/auth/sign-in.js";
 import { createTokenVerifier } from "../../apps/api/src/auth/token.js";
 import { ApiRefusal } from "../../packages/contracts/src/index.js";
+import { encodePart } from "../support/token-parts.js";
 import { claimsOf, codeToken, passwordToken, uniqueEmail, withSignatureOf } from "./auth-support.js";
 
 // Spec 009 T003: the real token check on the local sign-in service (FR-010, FR-011). A token from an email code is
@@ -17,8 +18,6 @@ const NOT_SIGNED_IN = { refusal: ApiRefusal.NotSignedIn };
 const verifyToken = createTokenVerifier(inject("localSupabase").apiUrl);
 
 const checkToken = (token: string) => checkSignIn({ authorization: `Bearer ${token}`, verifyToken });
-
-const encodePart = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url");
 
 // The token with its payload's email changed and, when given, its header replaced; the signature is the original's.
 function forgedToken({ token, email, header }: { token: string; email: string; header?: Record<string, unknown> }) {

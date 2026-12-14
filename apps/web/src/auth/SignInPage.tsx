@@ -1,4 +1,4 @@
-import { type FormEvent, useId } from "react";
+import { type FormEvent, type Ref, useEffect, useId, useRef } from "react";
 import { useTranslation } from "react-i18next";
 
 import { SignInMessage, SignInStep } from "../enums/index.js";
@@ -18,11 +18,12 @@ const MESSAGES = {
 
 type EmailFormProps = {
   email: string;
+  fieldRef: Ref<HTMLInputElement>;
   onEmailChange: (email: string) => void;
   onSendCode: () => Promise<void>;
 };
 
-const EmailForm = ({ email, onEmailChange, onSendCode }: EmailFormProps) => {
+const EmailForm = ({ email, fieldRef, onEmailChange, onSendCode }: EmailFormProps) => {
   const { t } = useTranslation();
   const emailId = useId();
 
@@ -35,6 +36,7 @@ const EmailForm = ({ email, onEmailChange, onSendCode }: EmailFormProps) => {
     <form onSubmit={handleSubmit}>
       <label htmlFor={emailId}>{t("signIn.email")}</label>
       <input
+        ref={fieldRef}
         id={emailId}
         type="email"
         autoComplete="email"
@@ -49,13 +51,14 @@ const EmailForm = ({ email, onEmailChange, onSendCode }: EmailFormProps) => {
 
 type CodeFormProps = {
   code: string;
+  fieldRef: Ref<HTMLInputElement>;
   onCodeChange: (code: string) => void;
   onSignIn: () => Promise<void>;
   onSendCode: () => Promise<void>;
   onUseAnotherEmail: () => void;
 };
 
-const CodeForm = ({ code, onCodeChange, onSignIn, onSendCode, onUseAnotherEmail }: CodeFormProps) => {
+const CodeForm = ({ code, fieldRef, onCodeChange, onSignIn, onSendCode, onUseAnotherEmail }: CodeFormProps) => {
   const { t } = useTranslation();
   const codeId = useId();
 
@@ -69,6 +72,7 @@ const CodeForm = ({ code, onCodeChange, onSignIn, onSendCode, onUseAnotherEmail 
       <form onSubmit={handleSubmit}>
         <label htmlFor={codeId}>{t("signIn.code")}</label>
         <input
+          ref={fieldRef}
           id={codeId}
           inputMode="numeric"
           autoComplete="one-time-code"
@@ -97,18 +101,39 @@ type SignInPageProps = {
 // Spec 009 FR-001 to FR-005: the email step, then the code step, with the page's messages.
 export const SignInPage = ({ session }: SignInPageProps) => {
   const { t } = useTranslation();
-  const { step, email, setEmail, code, setCode, message, handleSendCode, handleUseAnotherEmail, handleSignIn } =
-    useSignIn(session);
+  const {
+    step,
+    email,
+    handleEmailChange,
+    code,
+    setCode,
+    message,
+    handleSendCode,
+    handleUseAnotherEmail,
+    handleSignIn,
+  } = useSignIn(session);
+  // The field of the step shown, and the step it was last focused for.
+  const fieldRef = useRef<HTMLInputElement>(null);
+  const focusedStepRef = useRef(step);
   const shownMessage = message === null ? null : MESSAGES[message];
+
+  // When the step changes, its controls replace the focused one: the focus goes to the new step's field, not to the
+  // page. The first step keeps the page's own focus.
+  useEffect(() => {
+    if (focusedStepRef.current === step) return;
+    focusedStepRef.current = step;
+    fieldRef.current?.focus();
+  }, [step]);
 
   return (
     <main>
       <h1>{t("signIn.title")}</h1>
       {step === SignInStep.Email ? (
-        <EmailForm email={email} onEmailChange={setEmail} onSendCode={handleSendCode} />
+        <EmailForm email={email} fieldRef={fieldRef} onEmailChange={handleEmailChange} onSendCode={handleSendCode} />
       ) : (
         <CodeForm
           code={code}
+          fieldRef={fieldRef}
           onCodeChange={setCode}
           onSignIn={handleSignIn}
           onSendCode={handleSendCode}

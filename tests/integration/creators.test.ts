@@ -5,7 +5,7 @@ import { afterEach, describe, expect, test } from "vitest";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { InvitationOutcome } from "../../apps/api/src/enums/index.js";
 import { Role } from "../../packages/contracts/src/index.js";
-import { trackedEmails } from "./auth-support.js";
+import { trackedEmails, trackedUserIds } from "./auth-support.js";
 import { listApplicationTables, removeUser, useLocalDatabase, usersWithId } from "./support.js";
 
 // Spec 009 T002: the invitation list and the creator records on the local database. The list is compared without
@@ -20,13 +20,9 @@ const CONCURRENT_CALLS = 5;
 
 const connection = useLocalDatabase();
 const { newEmail, takeUsedEmails } = trackedEmails();
-const usedIds: string[] = [];
+const { keepUserId, takeUsedUserIds } = trackedUserIds();
 
-function newUserId() {
-  const id = randomUUID();
-  usedIds.push(id);
-  return id;
-}
+const newUserId = () => keepUserId(randomUUID());
 
 // The stored emails that are this address in any letter case or with spaces around it.
 async function storedEmailsLike(email: string) {
@@ -38,7 +34,7 @@ async function storedEmailsLike(email: string) {
 
 afterEach(async () => {
   const emails = takeUsedEmails();
-  const ids = usedIds.splice(0);
+  const ids = takeUsedUserIds();
   await Promise.all([
     ...emails.map((email) =>
       connection.database.execute(`delete from invitations where lower(btrim(email)) = '${email}'`),

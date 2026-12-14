@@ -43,7 +43,8 @@ function codeOf(message: MailMessage) {
   return codes[0] ?? "";
 }
 
-// The access token of a sign-in by the code, after checking that the service gave one for an email code.
+// Checks that the code signs the email in: the service answers with an access token whose sign-in method is an email
+// code.
 async function expectCodeSignIn(email: string, code: string) {
   const answer = await verifyCode(email, code);
   expect(answer.status).toBe(OK_STATUS);

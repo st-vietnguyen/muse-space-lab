@@ -1,10 +1,9 @@
-import { ApiRefusal, type Me } from "@musespace/contracts";
+import { ApiRefusal, type Me, type RefusalResult } from "@musespace/contracts";
 import { z } from "zod";
 
 /** Checks a token and gives its claims, or null when it is refused. */
 export type VerifyToken = (token: string) => Promise<unknown>;
 type SignedIn = Omit<Me, "role">;
-export type SignInRefusal = { refusal: ApiRefusal };
 
 // Exactly `Bearer <token>`: one space, a non-empty token without white space.
 const BEARER_HEADER = /^Bearer (\S+)$/;
@@ -42,7 +41,7 @@ export const checkSignIn = async ({
 }: {
   authorization: string | undefined;
   verifyToken: VerifyToken;
-}): Promise<SignedIn | SignInRefusal> => {
+}): Promise<SignedIn | RefusalResult> => {
   const token = BEARER_HEADER.exec(authorization ?? "")?.[1];
   const claims = token === undefined ? null : await verifiedClaims(verifyToken, token);
   const parsed = signedInClaimsSchema.safeParse(claims);
