@@ -84,6 +84,13 @@ export function claimsOf(token: string) {
   return asRecord(JSON.parse(Buffer.from(payload, "base64url").toString("utf8")));
 }
 
+// A forgery: the token's header and payload with the signature of another token.
+export function withSignatureOf(token: string, otherToken: string) {
+  const [header = "", payload = ""] = token.split(".");
+  const otherSignature = otherToken.split(".")[2] ?? "";
+  return [header, payload, otherSignature].join(".");
+}
+
 async function readMail(path: string) {
   const { mailUrl } = inject("localSupabase");
   return readJson(await fetch(`${mailUrl}/api/v1${path}`));

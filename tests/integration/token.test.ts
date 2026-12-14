@@ -5,7 +5,7 @@ import { afterEach, describe, expect, inject, test, vi } from "vitest";
 import { checkSignIn } from "../../apps/api/src/auth/sign-in.js";
 import { createTokenVerifier } from "../../apps/api/src/auth/token.js";
 import { ApiRefusal } from "../../packages/contracts/src/index.js";
-import { claimsOf, codeToken, passwordToken, uniqueEmail } from "./auth-support.js";
+import { claimsOf, codeToken, passwordToken, uniqueEmail, withSignatureOf } from "./auth-support.js";
 
 // Spec 009 T003: the real token check on the local sign-in service (FR-010, FR-011). A token from an email code is
 // accepted; a changed, re-signed, expired or foreign token is refused, and so is a valid password sign-in. A changed
@@ -52,10 +52,7 @@ describe("the token check on the local sign-in service", () => {
       codeToken(uniqueEmail("token-signed-first")),
       codeToken(uniqueEmail("token-signed-second")),
     ]);
-    const [header = "", payload = ""] = first.accessToken.split(".");
-    const otherSignature = second.accessToken.split(".")[2] ?? "";
-
-    expect(await checkToken([header, payload, otherSignature].join("."))).toStrictEqual(NOT_SIGNED_IN);
+    expect(await checkToken(withSignatureOf(first.accessToken, second.accessToken))).toStrictEqual(NOT_SIGNED_IN);
   });
 
   test("should refuse the public key", async () => {

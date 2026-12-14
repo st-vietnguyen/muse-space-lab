@@ -52,6 +52,14 @@ export function useLocalDatabase() {
   };
 }
 
+// Spec 009: the creator records of a user id, as `{ id, role }`, and their removal after a test.
+export async function usersWithId(database: Database, id: string) {
+  const rows = await database.execute(`select id::text as id, role from users where id = '${id}'`);
+  return rows.map((row) => ({ id: row.id, role: row.role }));
+}
+
+export const removeUser = (database: Database, id: string) => database.execute(`delete from users where id = '${id}'`);
+
 function uniqueName(prefix: string) {
   return `${prefix}_${randomBytes(4).toString("hex")}`;
 }

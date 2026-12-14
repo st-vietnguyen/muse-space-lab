@@ -3,6 +3,7 @@
   "private": true,
   "type": "module",
   "dependencies": {
+    "@fastify/cors": "11.4.3",
     "@musespace/contracts": "workspace:*",
     "@supabase/auth-js": "2.119.2",
     "drizzle-orm": "0.45.4",

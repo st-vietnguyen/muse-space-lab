@@ -6,7 +6,7 @@ import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { InvitationOutcome } from "../../apps/api/src/enums/index.js";
 import { Role } from "../../packages/contracts/src/index.js";
 import { uniqueEmail } from "./auth-support.js";
-import { listApplicationTables, useLocalDatabase } from "./support.js";
+import { listApplicationTables, removeUser, useLocalDatabase, usersWithId } from "./support.js";
 
 // Spec 009 T002: the invitation list and the creator records on the local database. The list is compared without
 // regard to letter case or surrounding spaces (FR-012, FR-017); a creator is recorded once, also by requests at once
@@ -42,11 +42,6 @@ async function storedEmailsLike(email: string) {
   return rows.map((row) => row.email);
 }
 
-async function usersWithId(id: string) {
-  const rows = await connection.database.execute(`select id::text as id, role from users where id = '${id}'`);
-  return rows.map((row) => ({ id: row.id, role: row.role }));
-}
-
 afterEach(async () => {
   const emails = usedEmails.splice(0);
   const ids = usedIds.splice(0);
@@ -54,7 +49,7 @@ afterEach(async () => {
     ...emails.map((email) =>
       connection.database.execute(`delete from invitations where lower(btrim(email)) = '${email}'`),
     ),
-    ...ids.map((id) => connection.database.execute(`delete from users where id = '${id}'`)),
+    ...ids.map((id) => removeUser(connection.database, id)),
   ]);
 });
 
@@ -142,7 +137,7 @@ describe("recordCreator", () => {
     const id = newUserId();
 
     expect(await store.recordCreator(id)).toBe(Role.Creator);
-    expect(await usersWithId(id)).toEqual([{ id, role: Role.Creator }]);
+    expect(await usersWithId(connection.database, id)).toEqual([{ id, role: Role.Creator }]);
   });
 
   test("should leave one row after a second call, and return the stored role", async () => {
@@ -151,7 +146,7 @@ describe("recordCreator", () => {
     await store.recordCreator(id);
 
     expect(await store.recordCreator(id)).toBe(Role.Creator);
-    expect(await usersWithId(id)).toEqual([{ id, role: Role.Creator }]);
+    expect(await usersWithId(connection.database, id)).toEqual([{ id, role: Role.Creator }]);
   });
 
   test("should leave one row after five calls at once, each returning the stored role", async () => {
@@ -161,7 +156,7 @@ describe("recordCreator", () => {
     const roles = await Promise.all(Array.from({ length: CONCURRENT_CALLS }, () => store.recordCreator(id)));
 
     expect(roles).toEqual(Array.from({ length: CONCURRENT_CALLS }, () => Role.Creator));
-    expect(await usersWithId(id)).toEqual([{ id, role: Role.Creator }]);
+    expect(await usersWithId(connection.database, id)).toEqual([{ id, role: Role.Creator }]);
   });
 });
 
@@ -172,7 +167,7 @@ describe("the tables in the database", () => {
     await expect(
       connection.database.execute(`insert into users (id, role) values ('${id}', 'admin')`),
     ).rejects.toMatchObject({ cause: { code: CHECK_VIOLATION_CODE } });
-    expect(await usersWithId(id)).toEqual([]);
+    expect(await usersWithId(connection.database, id)).toEqual([]);
   });
 
   test.each([
