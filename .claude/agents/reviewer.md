@@ -42,7 +42,7 @@ When the lead says a test was added **after the code** (a gap the code review fo
 
 ## Mode `code`
 
-Inputs: the task, the spec and plan, `git -C <worktree> diff HEAD` plus new files (`status --short --untracked-files=all`), and the output of `pnpm -C <worktree> test:coverage`.
+Inputs: the task, the spec and plan, `git -C <worktree> diff HEAD` plus new files (`status --short --untracked-files=all`), and the output of `pnpm -C <worktree> test:coverage`. The lead gives you the result of its run of the checks on this state, the whole browser suite included: do not run the whole suite again. Run `bash <repo root>/.claude/skills/do-task/agent-check.sh <repo root> <worktree> <reviewed test files>` once (it changes nothing): if its two hashes differ from the ones the lead gave you, that is a `[blocker]`, the state you review is not the one that was checked. Run a spec file (under the lock of mode `tests`) only when a finding needs it as evidence.
 
 - The lenses of the skill `self-review` ("Lenses"): Correctness and Code quality always; Frontend when the diff has React code or UI text; Security when the change is security-relevant as that file defines it.
 - Conventions and consistency, as those lenses say: a rule of `.claude/rules/` broken in the diff, a helper written twice (in the diff, or against one the repo has: read the neighbouring files and `grep` for it), or the same thing done two ways is a `[should-fix]` with the file and line of both places. Older lines of a changed file that break a rule are a `[nit]` (`code-conventions.md` says who brings them in line).
