@@ -29,3 +29,5 @@ export const connectDatabase = (databaseUrl: string) => {
     close: () => client.end(),
   };
 };
+
+export type Database = ReturnType<typeof connectDatabase>["database"];

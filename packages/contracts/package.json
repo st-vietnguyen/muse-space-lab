@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/snapshot.ts"
+    ".": "./src/index.ts"
   }
 }

@@ -23,7 +23,7 @@ Existing test helpers, looked for in `tests/` (`grep` of the support files and o
   Files: `supabase/config.toml`, `supabase/templates/sign-in-code.html`, `scripts/local-supabase.ts`, `tests/scripts/local-supabase.test.ts`, `tests/integration/auth-support.ts`, `tests/integration/auth-config.test.ts`
   FR-019, FR-020
 
-- [ ] **T002** `logic` The tables `users` and `invitations`, and the creator store.
+- [x] **T002** `logic` The tables `users` and `invitations`, and the creator store.
   Tests (`tests/api/email.test.ts`, unit): `emailSchema` turns `" Ana@Example.COM "` into `"ana@example.com"`; refuses `""`, `"ana"`, `"ana@"`, `"@example.com"`, `"a b@example.com"`.
   Tests (`tests/integration/creators.test.ts`, `useLocalDatabase`; unique emails and ids per test, rows removed after):
   - `addInvitation` of a new email gives `Added`; of the same email in other case and with spaces, `AlreadyInvited`, and the table holds one row, in lower case.
@@ -32,7 +32,7 @@ Existing test helpers, looked for in `tests/` (`grep` of the support files and o
   - `recordCreator(id)` makes one row with that id and role `creator` and returns `Role.Creator`; a second call and five calls at once (`Promise.all`) leave one row and each return the stored role.
   - The database refuses a `users` row with role `admin` and an `invitations` row with an upper-case email, written directly with SQL.
   - The lockdown tests (`tests/integration/lockdown.test.ts`, unchanged) pass with both tables in their list.
-  Files: `apps/api/src/database/schema.ts`, `apps/api/drizzle/0001_<name>.sql`, `apps/api/drizzle/meta/`, `apps/api/src/creators/email.ts`, `apps/api/src/creators/creators.ts`, `apps/api/src/enums/invitation-outcome.ts`, `apps/api/src/enums/index.ts`, `packages/contracts/package.json`, `packages/contracts/src/index.ts`, `packages/contracts/src/enums/role.ts`, `packages/contracts/src/enums/index.ts`, `apps/api/package.json` (`@musespace/contracts`), `pnpm-lock.yaml`, `tests/api/email.test.ts`, `tests/integration/creators.test.ts`
+  Files: `apps/api/src/database/schema.ts`, `apps/api/src/database/database.ts` (the `Database` type), `apps/api/drizzle/0001_users_and_invitations.sql`, `apps/api/drizzle/meta/`, `apps/api/src/creators/email.ts`, `apps/api/src/creators/creators.ts`, `apps/api/src/enums/invitation-outcome.ts`, `apps/api/src/enums/index.ts`, `packages/contracts/package.json`, `packages/contracts/src/index.ts`, `packages/contracts/src/enums/role.ts`, `packages/contracts/src/enums/index.ts`, `apps/api/package.json` (`@musespace/contracts`), `pnpm-lock.yaml`, `tests/api/email.test.ts`, `tests/integration/creators.test.ts`
   FR-012 (the comparison), FR-013, FR-017 (the store), FR-018
 
 - [ ] **T003** `logic` The token check: `createTokenVerifier`, `checkSignIn`, `authenticate`. Security-sensitive.
