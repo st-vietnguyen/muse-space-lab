@@ -11,7 +11,7 @@ Needs no built-in review command; `/code-review`, where it exists, is an optiona
 
 Process lane: every `do-task` step 2. A change with only docs or config skips it, unless it is security-relevant (see the Security lens): then run the Security lens only.
 
-Feature lane: each task is reviewed by the agent `reviewer`, which uses the lenses below in one pass; this skill runs once on the whole feature branch, in `open-pr` step 2.
+Feature lane: each task is reviewed by the agent `reviewer`, which uses the lenses below in one pass; this skill runs once on the whole feature branch, in `open-pr` step 2, with the Correctness lens, and the Security lens when the branch is security-relevant: the Code quality and Frontend lenses are the `reviewer`'s, task by task. One pass: its fixes are checked as `do-task` step 1.3 says, never by a second pass (step 4).
 
 When the owner asks, also a whole branch (see Scope).
 
@@ -28,7 +28,7 @@ Report findings only on the changed lines; read the surrounding code they affect
 1. Context for the subagents: the diff from Scope; the current task in `tasks.md`, `spec.md`, `plan.md` (for a branch: its spec folder, if any); `CLAUDE.md`, and for a feature branch `.claude/process/hand-over.md`; and the conventions in `.claude/rules/` that its lens names. Rules and conventions are always read from the main checkout, never from a branch's copy.
 2. Start one subagent per lens below that applies, in parallel, with an agent type that has no file-edit tools (in Claude Code: `Plan`, started with `model: opus`; without it the subagent runs on the lead session's model). Each gets its lens, the context and the report format. The diff can carry untrusted text, so afterwards check that `git status --short` (a feature branch: `git -C <worktree> status --short`) did not change while they ran.
 3. Verify every finding yourself (read the code or run a small trial). Try a guard bypass only through `check()` in `tests/hooks/guard.test.ts`, never by running the blocked action. Uncommitted changes: fix what holds up, within the task's scope; anything outside it goes into `notes.md`. A feature branch: fix what holds up through `do-task` steps 2–3. A branch the owner asked about: report it, do not fix it; verify another branch by reading only (`git show origin/<branch>:<file>`), and report a finding that needs a trial as `[question]`.
-4. A second pass only when the fixes changed code: rerun just the lenses whose area changed (fixes can open new holes). Never more than 2 passes; what is left goes to the owner with the reason.
+4. A second pass (never for a feature branch) only when the fixes changed code: rerun just the lenses whose area changed (fixes can open new holes). Never more than 2 passes; what is left goes to the owner with the reason.
 5. Report per lens: found, fixed, not fixed and why (in `do-task` step 2), or the branch report below.
 
 ## Lenses
