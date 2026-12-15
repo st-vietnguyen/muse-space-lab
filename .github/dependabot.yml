@@ -1,10 +1,12 @@
 version: 2
 updates:
-  # Keeps the SHA-pinned actions in .github/workflows up to date.
+  # Keeps the SHA-pinned actions in .github/workflows up to date, waiting 21 days after a release like the npm entry.
   - package-ecosystem: github-actions
     directory: /
     schedule:
       interval: weekly
+    cooldown:
+      default-days: 21
     labels: [chore]
   # Keeps npm dev dependencies up to date, waiting as long as minimumReleaseAge in pnpm-workspace.yaml.
   - package-ecosystem: npm

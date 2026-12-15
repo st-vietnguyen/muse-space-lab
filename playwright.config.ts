@@ -10,7 +10,9 @@ export default defineConfig({
   reporter: "line",
   use: { baseURL: "http://localhost:4173" },
   webServer: {
-    command: "pnpm -C apps/web build && pnpm -C apps/web preview",
+    // The root's build script and Vite itself, not apps/web's own scripts: the merge gate does not judge a nested
+    // package's scripts, so one could be changed to serve something else without the owner.
+    command: "pnpm build && pnpm --dir apps/web exec vite preview",
     url: "http://localhost:4173",
     reuseExistingServer: false,
     // Spec 009: the website is built with the addresses of the stand-ins for the sign-in service and the server, which

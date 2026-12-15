@@ -223,9 +223,13 @@ describe("decide: the check configuration", () => {
     ["an editor config, which Prettier reads", "apps/web/.editorconfig"],
     ["the unit test config", "vitest.config.ts"],
     ["the browser test config", "playwright.config.ts"],
+    ["the build config of one app, which the build in CI and the browser tests use", "apps/web/vite.config.ts"],
+    ["a build config written as an ES module, which Vite reads before the TypeScript one", "apps/web/vite.config.mjs"],
     ["the TypeScript config", "tsconfig.json"],
     ["a TypeScript config of one package", "apps/api/tsconfig.json"],
     ["a second TypeScript config", "tsconfig.build.json"],
+    ["the Semgrep ignore list, which can leave the scan nothing to scan", ".semgrepignore"],
+    ["a Semgrep ignore list of one folder", "apps/api/.semgrepignore"],
     ["the Node.js version", ".nvmrc"],
     ["the pnpm hook file", ".pnpmfile.cjs"],
     ["a node-gyp build file, which pnpm builds on every install", "packages/gallery-engine/binding.gyp"],
@@ -263,7 +267,6 @@ describe("decide: the check configuration", () => {
   test.each([
     ["a package.json, when nothing the owner must see changed in it", "package.json"],
     ["the lockfile", "pnpm-lock.yaml"],
-    ["the build config of one app", "apps/web/vite.config.ts"],
     ["a test of the product", "tests/web/route.test.ts"],
     ["a fixture that is data", "tests/fixtures/stories/the-chair-by-the-window.json"],
     ["a folder whose name only starts like tests/hooks", "tests/hooks-of-react/use-clock.test.ts"],
@@ -272,8 +275,10 @@ describe("decide: the check configuration", () => {
     ["a file whose name only starts like a TypeScript config", "apps/web/src/tsconfig.json.md"],
     ["a file whose name only ends like the ESLint config", "apps/web/src/no-eslint.config.js"],
     ["a file whose name only starts like the ESLint config", "apps/web/src/eslint.config.json"],
+    ["a file whose name only ends like the build config", "apps/web/src/my-vite.config.ts"],
     ["a folder whose name only starts like dist", "packages/gallery-layout/src/distance/fit.ts"],
     ["a file whose name only ends like the git ignore list", "apps/web/public/sample.gitignore"],
+    ["a file whose name only ends like the Semgrep ignore list", "apps/web/public/sample.semgrepignore"],
   ])("should not refuse when the branch changes %s", (_what, path) => {
     expect(codes({ changedPaths: [path] })).toEqual([]);
   });

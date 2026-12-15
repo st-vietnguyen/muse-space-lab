@@ -4,10 +4,12 @@ pre-commit:
   piped: true # stop at the first failing job; secrets run first
   jobs:
     # First, before anything is re-staged. gitleaks is a system binary, not an npm package (see README).
+    # --ignore-gitleaks-allow: a gitleaks:allow comment cannot hide a secret. env -u: neither can an allowlist passed in
+    # through GITLEAKS_CONFIG or GITLEAKS_CONFIG_TOML, so only the repo's own config (owner only) applies.
     - name: secrets
       run: |
         command -v gitleaks >/dev/null || { echo "gitleaks is not installed: brew install gitleaks (see README)"; exit 1; }
-        gitleaks git --pre-commit --staged --redact --no-banner
+        env -u GITLEAKS_CONFIG -u GITLEAKS_CONFIG_TOML gitleaks git --pre-commit --staged --ignore-gitleaks-allow --redact --no-banner
     - name: format
       glob: "*.{js,mjs,cjs,ts,tsx,json,yml,yaml,css,html}"
       run: node_modules/.bin/prettier --write --ignore-unknown {staged_files}
@@ -23,3 +25,6 @@ pre-push:
   jobs:
     - name: typecheck
       run: pnpm typecheck
+    # The unit tests, as CI runs them; the integration and browser tests stay in CI.
+    - name: test
+      run: pnpm test
