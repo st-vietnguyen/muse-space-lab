@@ -1,0 +1,147 @@
+# Plan 010 — `exhibitions-crud`
+
+Spec: [spec.md](./spec.md). Technologies from HLD §11 only: React, TypeScript, Vite, i18next, TanStack Query, Node.js, Fastify (ESM), Zod, PostgreSQL with Drizzle ORM and Drizzle Kit, Vitest, Playwright. No new external package; one new workspace package, `@musespace/domain` (HLD §10).
+
+## Approach
+
+### Layout
+
+```text
+packages/contracts/src/
+├── index.ts                       # + export * from exhibitions
+├── exhibitions.ts                 # the exhibition types of the API, the limits, EXHIBITION_FAULT_STATUS_CODES
+└── enums/                         # + ExhibitionStatus, ContentLanguage, RoomTemplate, ExhibitionFault
+packages/domain/                   # new: pure rules (CLAUDE.md §3 rule 6); boundary rules exist since 001
+├── package.json                   # @musespace/domain; dependencies: @musespace/contracts (workspace)
+└── src/
+    ├── index.ts
+    └── exhibitions.ts             # decideRead, decideChange, decideDeletion (FR-004, FR-006 to FR-008, FR-010)
+apps/api/
+├── package.json                   # + @musespace/domain (workspace)
+├── drizzle/0002_<name>.sql        # the exhibitions table, made by `pnpm db:generate` (Drizzle Kit)
+└── src/
+    ├── settings.ts                # + settingFaultLine(fault) (T001)
+    ├── main.ts                    # settingFaultLine (T001); + exhibitionStore wired into buildServer (T003)
+    ├── invitations-command.ts     # settingFaultLine (T001)
+    ├── server.ts                  # + exhibitions option, the exhibition routes, CORS methods and headers, error handler
+    ├── database/schema.ts         # + exhibitions
+    └── exhibitions/
+        ├── exhibition-schemas.ts  # newExhibitionSchema, exhibitionChangeSchema, exhibitionIdSchema (FR-005, FR-008)
+        ├── exhibitions.ts         # exhibitionStore(database): list, create, read, change, remove
+        └── routes.ts              # exhibitionRoutes(store): the five routes as a Fastify plugin
+apps/web/src/
+├── page.ts                        # pageOf: /studio, /studio/new, /studio/exhibitions/<uuid> → AppPage.Studio
+├── enums/                         # + StudioView, SaveState
+├── creator-studio/
+│   ├── studio-view.ts             # studioViewOf(pathname), NEW_EXHIBITION_PATH, exhibitionPathOf(id)
+│   ├── exhibitions-api.ts         # the five requests with Zod checks; their query options
+│   ├── autosave.ts                # autosaveStepOf(state, event): the editor's save state, pure (FR-016 to FR-018)
+│   ├── useAutosave.ts             # the 2-second timer, the save, the conflict, beforeunload (FR-016 to FR-021)
+│   ├── CreatorArea.tsx            # the Show step renders the studio view under the signed-in header
+│   ├── Dashboard.tsx              # FR-013
+│   ├── NewExhibitionPage.tsx      # FR-014
+│   ├── ExhibitionFields.tsx       # the title, description, language and room fields, shared by both forms
+│   ├── ExhibitionEditor.tsx       # FR-015, FR-019, FR-022
+│   ├── SaveStatus.tsx             # FR-017
+│   ├── ConflictNotice.tsx         # FR-018
+│   └── DeleteDialog.tsx           # FR-022
+└── locales/en.json                # + studio.dashboard.*, studio.newExhibition.*, studio.editor.*, studio.save.*,
+                                   #   studio.conflict.*, studio.delete.*, exhibitionStatus.*, contentLanguage.*
+tests/
+├── domain/exhibitions.test.ts     # unit: the three rules
+├── api/                           # unit: exhibition-schemas, routes (server.inject with a stub store), server
+├── integration/
+│   ├── exhibition-support.ts      # creators with exhibitions, removal after a test, a status set by SQL
+│   ├── exhibition-store.test.ts   # the store on the local database
+│   └── exhibitions.test.ts        # the routes in-process with the real token check (US3)
+├── web/                           # unit: studio-view, exhibitions-api (stub fetch), autosave, page
+└── e2e/
+    ├── exhibition-support.ts      # fakeExhibitions(page, …): the exhibition routes of the server stand-in
+    ├── dashboard.spec.ts          # US1 1–3, FR-013, FR-014, FR-023; the browser test that creates an exhibition
+    ├── exhibition-editor.spec.ts  # US1 4–5, FR-015 to FR-021
+    └── exhibition-delete.spec.ts  # US2
+```
+
+### Contracts
+
+- Enums (one per file, `.claude/rules/code-conventions.md`): `ExhibitionStatus` (`draft`, `published`, `unpublished`), `ContentLanguage` (`English = "en"`, `Vietnamese = "vi"`), `RoomTemplate` (`Minimal = "minimal@1"`), `ExhibitionFault` (`not-found`, `revision-changed`, `published`, `invalid`).
+- `exhibitions.ts`: `TITLE_MAX_LENGTH = 120`, `DESCRIPTION_MAX_LENGTH = 2000`; `ExhibitionFields = { title; description; lang: ContentLanguage }`; `NewExhibition = ExhibitionFields & { template: RoomTemplate }`; `ExhibitionChange = ExhibitionFields & { revision: number }`; `Exhibition = NewExhibition & { id; status: ExhibitionStatus; revision: number }`; `ExhibitionSummary = { id; title; status; updatedAt: string }` (ISO time); `ExhibitionRefused = { error: ExhibitionFault }`; `EXHIBITION_FAULT_STATUS_CODES` (`not-found` 404, `revision-changed` 409, `published` 409, `invalid` 400) `satisfies Record<ExhibitionFault, number>`. A separate enum from `ApiRefusal`, so the creator area's `Record<ApiRefusal, …>` lookups stay about the sign-in.
+
+### Domain (FR-010)
+
+- Input: `StoredExhibition = { ownerId: string; status: ExhibitionStatus; revision: number; isDeleted: boolean }`, or `undefined` for no row. Output: `{ isAllowed: true } | { fault: ExhibitionFault }`.
+- `decideRead({ stored, creatorId })`: no row, another owner or deleted → `NotFound`; else allowed.
+- `decideChange({ stored, creatorId, revision })`: the read rule first; then a revision other than the stored one → `RevisionChanged`; else allowed.
+- `decideDeletion({ stored, creatorId })`: the read rule first; then `published` → `Published`; else allowed.
+- Pure, no I/O, imports only `@musespace/contracts` (rule 6). Unit tests first (CLAUDE.md §4), covering every way around the rules: the owner's id differing by case or empty, a deleted row of the same owner, revision 0, a negative or a later revision, each status.
+
+### The table (FR-002, FR-006, FR-012)
+
+- `exhibitions`: `id uuid primary key default gen_random_uuid()`, `owner_id uuid not null references users(id)` (no cascade: users are never deleted by the app, HLD §8.4), `title text not null`, `description text not null`, `lang text not null`, `template text not null`, `status text not null default 'draft'`, `revision integer not null default 1`, `created_at`, `updated_at timestamptz not null default now()`, `deleted_at timestamptz` (null until deleted). Checks built from the enums' values (`lang`, `template`, `status`), and `revision >= 1`; the list of an enum's values in SQL is one helper in `schema.ts` (`sqlValuesOf(enum)`), used by `users_role_check` too in place of its inline `ROLE_VALUES` (the generated migration must hold no change to `users`); an index on `owner_id`. `.enableRLS()` with no policy (spec 008); text with checks, not Postgres enum types (plan 009: a new type carries PUBLIC's `USAGE`). The lockdown tests cover the table already: they list every application table.
+- The slug and `current_version_id` are 016's (its own migration).
+- The migration is made by `pnpm db:generate`; the local database gets it from `pnpm test:integration` (`db:migrate`).
+
+### The store (FR-001 to FR-008)
+
+- `exhibitionStore(database)`, every function given the creator's id first:
+  - `list(creatorId)`: the rows of `owner_id = creatorId and deleted_at is null`, `order by updated_at desc, id`, as `ExhibitionSummary[]`.
+  - `create(creatorId, newExhibition)`: one insert, `returning`; answers the `Exhibition`.
+  - `read(creatorId, id)`: reads the row by id (no lock) and answers it only when `decideRead` allows.
+  - `change(creatorId, id, change)`, `remove(creatorId, id)`: one transaction each that reads the row `for update` (by id only), asks the domain rule, and only when it allows, writes: `change` sets the three fields, `revision = revision + 1`, `updated_at = now()`; `remove` sets `deleted_at = now()`. The lock makes two saves with the same revision at once give one success and one `RevisionChanged`. Each returns the `Exhibition` (`remove`: nothing) or `{ fault }`.
+- The store takes only values the route schemas have checked; the ids are checked as UUIDs before the store is called, so the database never sees a malformed one.
+
+### The routes (FR-001 to FR-009, FR-011)
+
+- `exhibitionRoutes(store)`, a Fastify plugin registered in `buildServer` behind the sign-in hook of 009 (every route but `/health` needs a creator, so `request.creator` is set):
+  - `GET /exhibitions` → 200 `ExhibitionSummary[]`.
+  - `POST /exhibitions` → 201 `Exhibition`; the body through `newExhibitionSchema`.
+  - `GET /exhibitions/:id` → 200 `Exhibition`.
+  - `PUT /exhibitions/:id` → 200 `Exhibition`; the body through `exhibitionChangeSchema`.
+  - `DELETE /exhibitions/:id` → 204.
+  - A fault answers `EXHIBITION_FAULT_STATUS_CODES[fault]` with `{ error: fault }` (`satisfies ExhibitionRefused`). An `:id` that is not a UUID → `NotFound` without asking the store (FR-008).
+- `exhibition-schemas.ts`: strict Zod objects built from the contracts' enums and limits (`z.enum(ContentLanguage)`, `z.literal(RoomTemplate.Minimal)`); the title `z.string().trim().min(1).max(TITLE_MAX_LENGTH)`; the description `z.string().max(DESCRIPTION_MAX_LENGTH)`; the revision `z.int().min(1)`. Lengths are UTF-16 code units on both sides (Zod's `max`, the field's `maxLength`).
+- `buildServer` gains a required `exhibitions` option (no server without it, as for `authenticate` in 009). The existing callers (`tests/api/server.test.ts`, `tests/integration/health.test.ts`, `tests/integration/me.test.ts`) get a stub store from `tests/api/support.ts` that fails any call; nothing else in them changes.
+- An error handler: a body Fastify cannot read is answered 400 `{ error: "invalid" }`: Fastify's content-type parser errors, by their codes (`FST_ERR_CTP_*`: an empty JSON body, broken JSON, a body over the size limit, which Fastify gives 413, a content type it does not parse, 415), and its JSON parse errors (status 400); any other error is a 500 without detail, as the sign-in hook's.
+- CORS (`@fastify/cors`, as in 009): methods `GET`, `POST`, `PUT`, `DELETE`; allowed headers `authorization`, `content-type`; the origin still compared exactly with `webOrigin`.
+- `main.ts` builds `exhibitionStore(connection.database)` and passes it.
+
+### The settings line (T001)
+
+- `settingFaultLine({ setting, fault })` in `settings.ts`, next to `faultOf`, gives `Setting <name>: <code>\n`; `main.ts` and `invitations-command.ts` both write it (009 "Outside this feature"). No behaviour changes: `tests/api/main.test.ts` and `tests/integration/invitations-command.test.ts` pin the line (both run it in a child process, which the coverage report does not measure); a unit test in `tests/api/settings.test.ts` runs the new function in-process.
+
+### The website (FR-013 to FR-024)
+
+- `pageOf` maps `/studio`, `/studio/new` and `/studio/exhibitions/<uuid>` to `AppPage.Studio` (the lazy creator pages, spec 009 FR-009); any other `/studio/…` stays a visitor address, as today. `studioViewOf(pathname)` gives `{ view: StudioView.Dashboard }`, `{ view: StudioView.NewExhibition }` or `{ view: StudioView.Exhibition, exhibitionId }`. Moves are links and `location.assign` (no router library; HLD §11 has none), as in 009.
+- `CreatorArea`: the `Show` step renders a header with the signed-in email and the sign-out (009), then the view's component; the other steps are 009's, unchanged.
+- `exhibitions-api.ts`: `listExhibitions`, `createExhibition`, `readExhibition`, `saveExhibition`, `deleteExhibition`, each `(session, …)`, checking the answer with Zod schemas built from the contracts (`satisfies z.ZodType<…>`). What `/me` and these requests share stays in `api.ts`, written once: the token lookup (no token: not signed in), `UNAVAILABLE`, `NOT_SIGNED_IN`, and reading a refusal against `REFUSAL_STATUS_CODES` (a helper `fetchMe` and the new requests both call; `fetchMe`'s results do not change). Each gives the data, `{ fault: ExhibitionFault }` (only with its own status), `{ refusal: ApiRefusal }` (as `fetchMe` reads one), or `{ isUnavailable: true }` (anything else, no answer included). Query options for the list (`["exhibitions"]`) and one exhibition (`["exhibitions", id]`), with the `/me` query's settings (no refetch on focus or reconnect); the create, save and delete calls are mutations.
+- A refusal of any of these requests invalidates the `/me` query (`["me"]`), so `useCreator` renews once or ends the sign-in, or shows the refusal, as spec 009 says (FR-020); the request itself shows its own failure.
+- `Dashboard`: the list query; each exhibition a link to its editor with its title and its status word (`exhibitionStatus.*`); the empty text and the "New exhibition" link; "cannot be loaded" with "Try again" when unavailable.
+- `NewExhibitionPage`: `ExhibitionFields` in a form; the language `<select>` with a first, empty "Choose a language" option, the room `<select>` with "Minimal" alone and chosen; `required` and `maxLength` on the fields; on submit the title's spaces are checked (`trim()` empty → the "required" message, nothing sent); on success `location.assign(exhibitionPathOf(id))`; a fault `invalid` or unavailable shows a message and keeps the form.
+- `ExhibitionEditor`: the exhibition query; `ExhibitionFields` with the room shown but disabled, the status word, `SaveStatus`, the delete control, `ConflictNotice`, `DeleteDialog`. Not found (on load, save or delete) → "This exhibition no longer exists" with a link to the dashboard.
+- `autosave.ts` (pure, unit-tested): `autosaveStepOf(state, event)`. State: the fields on the page, the revision last received, and a `SaveState` (`Saved`, `Waiting` — a change not saved yet, `Saving`, `Failed`, `Conflict`, `Invalid` — the title is empty, `Gone` — the exhibition no longer exists, which ends the editing). Events: a change (fields), the timer's end, a save's answer (the new revision, or a fault or unavailable), "try again", "load latest" (the latest exhibition), "overwrite" (the latest revision). Rules: a change during `Saving` keeps the fields and is saved after the answer, with the answer's revision; an answer never replaces the fields; `Conflict` holds the save until a choice; an empty title is `Invalid` and no save starts.
+- `useAutosave`: the 2-second timer (one `setTimeout`, restarted by each change: a debounce, not a timeline, CLAUDE.md §3 rule 8 is about the story clock); the save mutation; on `RevisionChanged` the `Conflict` state; "load latest" reads the exhibition again and puts it in the form; "overwrite" reads it again and saves the page's fields with its revision; a `beforeunload` listener while the state is not `Saved` (FR-021), removed on unmount.
+- `ConflictNotice`: not a dialog, an alert region in the editor (`role="alert"`) with the text and the two buttons, which gets the focus when it appears; the fields are disabled while it is shown, and nothing (Escape included) takes it away but one of the two choices. A `<dialog>` was dropped: Chromium closes a modal dialog on the third Escape even when its `cancel` is prevented (the reviewer's probe, 2026-12-15), which would leave the state `Conflict` with no choice on the page.
+- `DeleteDialog`: a `<dialog>` opened with `useModalDialog` (`apps/web/src/ui/`); it names the exhibition's title and has "Delete" and "Cancel" (Escape cancels). For a published exhibition the delete control is absent and the text "Unpublish this exhibition before deleting it." is shown; a delete answered `published` shows the same.
+- Titles and descriptions are rendered as React text only (FR-023).
+- Every text is a key of `en.json` (`.claude/rules/i18n.md`); status and language names through lookups `Record<ExhibitionStatus, …>`, `Record<ContentLanguage, …>` of whole keys.
+
+### Tests
+
+- Unit (`pnpm test`): the domain rules (test-first); the route schemas (every field's limits, a missing and an unknown field, each enum's values, a title of spaces, trimming); the routes with `server.inject` and a stub store (each status and body; an `:id` that is not a UUID never reaches the store; a store fault mapped to its status; a body that is not JSON or is over the size limit; the fields a creator must not set (`status`, `revision`, `ownerId`, `id` on creation; `status`, `template`, `ownerId` on a change) refused before the store; the CORS preflight for `PUT` and `DELETE` with `content-type`, for the website's origin only; a refused sign-in never reaches the store); `settingFaultLine` for both fault kinds (and the existing tests of `main.ts` and the command, which pin the line); the website's `pageOf`, `studioViewOf`, the request functions with a stub `fetch` (each result kind, a fault with the wrong status read as unavailable), `autosaveStepOf` (every state and event).
+- Integration (`pnpm test:integration`, local Supabase): the store on the database: the list's owner filter and order, create, a change with the right and a stale revision, two changes at once with one revision (one succeeds), the soft delete (row kept, `deleted_at` set, no longer listed or read or changed), a published row refused (status set by SQL in `exhibition-support.ts`), another owner's row answered `NotFound` and unchanged. The routes in-process (as `me.test.ts`) with the real token check: two invited creators by `codeToken`; every request of the second on the first's exhibition (`GET`, `PUT`, `DELETE`) answered like an unknown id, and the row unchanged (SC-003); no sign-in, a password sign-in and an uninvited email refused before any exhibition is read (FR-009). The lockdown tests run over the new table unchanged.
+- Browser (`pnpm test:e2e`, Chromium): `fakeExhibitions(page, { auth, … })` answers the exhibition routes from an in-memory list per creator, with the token check of `fakeApi` (its lookup moved into a helper of `auth-support.ts` that both use), and records every call; a test can change a stored exhibition behind the page's back ("another tab") or set a status. The editor's 2 seconds run on Playwright's clock (`page.clock.install()`, `runFor`). Covered: US1 1–5, US2 1–3, US3 4, FR-013 to FR-023. FR-024: the visitor-page test of 009 (`sign-in.spec.ts`: no request to either stand-in, no script of the creator pages) covers the new components, which load only inside the creator pages' chunk.
+
+## Dependencies
+
+No new external package. `@musespace/domain` is a new workspace package (HLD §10); `apps/api` depends on it with `workspace:*`, as on `@musespace/contracts`.
+
+## Risks and known limits
+
+- The browser tests use a stand-in for the server; the integration tests hold the real chain (as in 009).
+- The soft-deleted rows stay in the database for ever (owner's choice; HLD §8.4: no cleanup in the MVP).
+- An overwrite reads the latest revision and then saves; a third tab saving between the two gives a new conflict, asked again (FR-018).
+- The autosave timer runs in the page: changes typed less than 2 seconds before the tab is closed are lost if the creator ignores the browser's confirmation (FR-021).
+
+## AC and FR coverage
+
+AC-01 (part: create and edit an exhibition), AC-13 (`domain` tests), AC-14 (HLD §13.3 workflow 1). Every FR has a task in `tasks.md`; the table there maps each task to its FRs and the issue's criteria.
