@@ -5,6 +5,7 @@
   "dependencies": {
     "@fastify/cors": "11.4.3",
     "@musespace/contracts": "workspace:*",
+    "@musespace/domain": "workspace:*",
     "@supabase/auth-js": "2.119.2",
     "drizzle-orm": "0.45.4",
     "fastify": "5.12.8",

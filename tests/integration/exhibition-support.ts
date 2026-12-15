@@ -1,0 +1,111 @@
+import { randomUUID } from "node:crypto";
+
+import { afterEach } from "vitest";
+
+import { creatorStore } from "../../apps/api/src/creators/creators.js";
+import type { Database } from "../../apps/api/src/database/database.js";
+import { exhibitionStore } from "../../apps/api/src/exhibitions/exhibitions.js";
+import {
+  ContentLanguage,
+  type ExhibitionStatus,
+  type NewExhibition,
+  RoomTemplate,
+} from "../../packages/contracts/src/index.js";
+import { trackedUserIds } from "./auth-support.js";
+import { removeUser, type useLocalDatabase } from "./support.js";
+
+// Spec 010: creators with exhibitions on the local database, what a test sets or reads by SQL, and the removal of a
+// test's exhibitions and creator records after it. SQL goes through the server's database module (`tests/` may not
+// import `postgres` or `drizzle-orm`: rule `db-only-api`).
+
+type DatabaseConnection = ReturnType<typeof useLocalDatabase>;
+
+// Postgres' codes for a row that breaks a check constraint and for one that refers to a missing row.
+export const CHECK_VIOLATION_CODE = "23514";
+export const FOREIGN_KEY_VIOLATION_CODE = "23503";
+
+/** An exhibition row as stored, read by SQL; the times in UTC with microseconds, so two of them compare as text. */
+export type StoredExhibitionRow = {
+  id: string;
+  ownerId: string;
+  title: string;
+  description: string;
+  lang: string;
+  template: string;
+  status: string;
+  revision: number;
+  createdAt: string;
+  updatedAt: string;
+  deletedAt: string | null;
+};
+
+export const NEW_EXHIBITION = {
+  title: "Spring light",
+  description: "Paintings of the river at dawn.",
+  lang: ContentLanguage.Vietnamese,
+  template: RoomTemplate.Minimal,
+} satisfies NewExhibition;
+
+const utcTime = (column: string) => `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+// The creators of the tests of one file. `newCreator` records a creator for a new user id, as the first sign-in does
+// (`recordCreator`); `keepCreatorId` tracks an id made otherwise. After each test, the exhibitions of every tracked id
+// are removed, then its creator record (an exhibition's `owner_id` refers to it).
+export function useCreators(connection: DatabaseConnection) {
+  const { keepUserId, takeUsedUserIds } = trackedUserIds();
+  afterEach(async () => {
+    const creatorIds = takeUsedUserIds();
+    try {
+      await Promise.all(
+        creatorIds.map((id) => connection.database.execute(`delete from exhibitions where owner_id = '${id}'`)),
+      );
+    } finally {
+      await Promise.all(creatorIds.map((id) => removeUser(connection.database, id)));
+    }
+  });
+  return {
+    keepCreatorId: keepUserId,
+    newCreator: async () => {
+      const creatorId = keepUserId(randomUUID());
+      await creatorStore(connection.database).recordCreator(creatorId);
+      return creatorId;
+    },
+  };
+}
+
+/** An exhibition of the creator made through the store: `NEW_EXHIBITION` with the title given. */
+export const createExhibition = (database: Database, creatorId: string, title = NEW_EXHIBITION.title) =>
+  exhibitionStore(database).create(creatorId, { ...NEW_EXHIBITION, title });
+
+/** Sets the status by SQL, as publishing (016) will: nothing in this feature sets it. */
+export const setStatus = (database: Database, id: string, status: ExhibitionStatus) =>
+  database.execute(`update exhibitions set status = '${status}' where id = '${id}'`);
+
+/** Marks the exhibition deleted by SQL, without the store. */
+export const markDeleted = (database: Database, id: string) =>
+  database.execute(`update exhibitions set deleted_at = now() where id = '${id}'`);
+
+/** The row with the id as stored, or `undefined`. */
+export async function storedRowOf(database: Database, id: string): Promise<StoredExhibitionRow | undefined> {
+  const rows = await database.execute(
+    `select id::text as id, owner_id::text as owner_id, title, description, lang, template, status, revision,
+       ${utcTime("created_at")} as created_at, ${utcTime("updated_at")} as updated_at,
+       ${utcTime("deleted_at")} as deleted_at
+     from exhibitions where id = '${id}'`,
+  );
+  const row = rows[0];
+  if (row === undefined) return undefined;
+  return {
+    id: String(row.id),
+    ownerId: String(row.owner_id),
+    title: String(row.title),
+    description: String(row.description),
+    lang: String(row.lang),
+    template: String(row.template),
+    status: String(row.status),
+    revision: Number(row.revision),
+    createdAt: String(row.created_at),
+    updatedAt: String(row.updated_at),
+    deletedAt: row.deleted_at === null ? null : String(row.deleted_at),
+  };
+}

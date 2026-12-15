@@ -21,7 +21,7 @@ apps/api/
 ├── drizzle/0002_<name>.sql        # the exhibitions table, made by `pnpm db:generate` (Drizzle Kit)
 └── src/
     ├── settings.ts                # + settingFaultLine(fault) (T001)
-    ├── main.ts                    # settingFaultLine (T001); + exhibitionStore wired into buildServer (T003)
+    ├── main.ts                    # settingFaultLine (T001); + exhibitionStore wired into buildServer (T004)
     ├── invitations-command.ts     # settingFaultLine (T001)
     ├── server.ts                  # + exhibitions option, the exhibition routes, CORS methods and headers, error handler
     ├── database/schema.ts         # + exhibitions

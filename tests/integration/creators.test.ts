@@ -6,6 +6,7 @@ import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { InvitationOutcome } from "../../apps/api/src/enums/index.js";
 import { Role } from "../../packages/contracts/src/index.js";
 import { trackedEmails, trackedUserIds } from "./auth-support.js";
+import { CHECK_VIOLATION_CODE } from "./exhibition-support.js";
 import { listApplicationTables, removeUser, useLocalDatabase, usersWithId } from "./support.js";
 
 // Spec 009 T002: the invitation list and the creator records on the local database. The list is compared without
@@ -14,8 +15,6 @@ import { listApplicationTables, removeUser, useLocalDatabase, usersWithId } from
 // the ones the lockdown tests check (FR-018). Every email and id is new to this run, and its rows are removed after
 // the test. SQL goes through the server's database module (`tests/` may not import `postgres` or `drizzle-orm`).
 
-// Postgres' code for a row that breaks a check constraint.
-const CHECK_VIOLATION_CODE = "23514";
 const CONCURRENT_CALLS = 5;
 
 const connection = useLocalDatabase();

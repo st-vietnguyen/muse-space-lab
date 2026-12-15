@@ -34,7 +34,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
   Files: `packages/domain/package.json`, `packages/domain/src/index.ts`, `packages/domain/src/exhibitions.ts`, `packages/contracts/src/exhibitions.ts`, `packages/contracts/src/index.ts`, `packages/contracts/src/enums/exhibition-status.ts`, `content-language.ts`, `room-template.ts`, `exhibition-fault.ts`, `packages/contracts/src/enums/index.ts`, `pnpm-lock.yaml`, `tests/domain/exhibitions.test.ts`
   FR-004 (the revision rule), FR-006, FR-007, FR-008, FR-010 · AC-13
 
-- [ ] **T003** `logic` The exhibitions table and the exhibition store. Security-sensitive (permissions, a migration).
+- [x] **T003** `logic` The exhibitions table and the exhibition store. Security-sensitive (permissions, a migration).
   Tests (`tests/integration/exhibition-store.test.ts`, `useLocalDatabase`; helpers in `tests/integration/exhibition-support.ts`: a creator record for a new user id, exhibitions made through the store, a status or `deleted_at` set by SQL, the removal of a test's exhibitions and creator records after it):
   - `create` stores a draft of revision 1 owned by the creator, with the title, description, `lang` and template given, and answers every field.
   - `list` holds the creator's exhibitions only, not deleted, most recently changed first (a change moves one to the top), as `{ id, title, status, updatedAt }`.
@@ -43,7 +43,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
   - `remove` of a draft and of an unpublished row sets `deleted_at` and keeps the row (read by SQL); a second `remove` is `NotFound`; a published row is `Published` and unchanged; another creator's row is `NotFound` and unchanged.
   - The database refuses a row with `lang` `fr`, template `dark@1`, status `archived` or revision 0, written by SQL, and a row whose `owner_id` has no creator record.
   - The lockdown tests (`tests/integration/lockdown.test.ts`, unchanged) pass with `exhibitions` in their list; the migration test (`tests/integration/migrations.test.ts`, unchanged) passes with the new journal entry.
-  Files: `apps/api/src/database/schema.ts`, `apps/api/drizzle/0002_<name>.sql`, `apps/api/drizzle/meta/`, `apps/api/src/exhibitions/exhibitions.ts`, `apps/api/package.json` (`@musespace/domain`), `pnpm-lock.yaml`, `tests/integration/exhibition-support.ts`, `tests/integration/exhibition-store.test.ts`
+  Files: `apps/api/src/database/schema.ts`, `apps/api/drizzle/0002_<name>.sql`, `apps/api/drizzle/meta/`, `apps/api/src/exhibitions/exhibitions.ts`, `apps/api/package.json` (`@musespace/domain`), `pnpm-lock.yaml`, `tests/integration/exhibition-support.ts`, `tests/integration/exhibition-store.test.ts`, `tests/integration/creators.test.ts` (imports `CHECK_VIOLATION_CODE` from `exhibition-support.ts`; nothing else changes)
   `users_role_check` uses the new `sqlValuesOf` helper of `schema.ts` (plan, "The table"); the generated migration holds no change to `users`.
   FR-001 to FR-008 (the stored side), FR-012 · AC-01 (part)
 
