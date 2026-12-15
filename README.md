@@ -65,12 +65,13 @@ Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard 
 
 ## Checks
 
-Run from the repo root; they cover every package under `packages/` and `apps/`. CI runs the first four on every push.
+Run from the repo root; they cover every package under `packages/` and `apps/`. CI runs the first five on every push, together with the integration tests, the tests of the shell guards, a dependency audit and three security scans: secrets in the whole history (gitleaks), static analysis (Semgrep) and packages with known vulnerabilities that the commit adds against `main` (Dependency Review).
 
 ```sh
 pnpm lint        # formatting (Prettier), common mistakes (ESLint) and architecture boundaries (.dependency-cruiser.mjs)
 pnpm typecheck   # strict TypeScript
 pnpm test        # unit tests
+pnpm build       # production build of the web app
 pnpm test:e2e    # browser tests in tests/e2e/ (Playwright, Chromium)
 pnpm format      # fix formatting
 pnpm lint:fix    # apply ESLint autofixes (import and export order), then fix formatting

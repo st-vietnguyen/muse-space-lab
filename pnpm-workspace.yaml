@@ -2,8 +2,16 @@ packages:
   - packages/*
   - apps/*
 
-# Install only versions published at least 21 days ago (minutes); Dependabot's npm cooldown matches it.
+# Install only versions published at least 21 days ago (minutes); Dependabot's cooldowns and min-release-age in
+# .npmrc match it.
 minimumReleaseAge: 30240
+
+# A dependency of a dependency comes only from the registry, never from a git repository or a tarball URL.
+blockExoticSubdeps: true
+
+# Refuse a version published with weaker evidence of where it came from than an earlier version of the same package
+# (for example without provenance after versions with it): a sign of a stolen publish token.
+trustPolicy: no-downgrade
 
 # Advisories the dependency audit skips. Each entry says why, and when it goes.
 # GHSA-ghv9-86vm-4v8m (critical), GHSA-m6qr-m48x-3xhh (high) and GHSA-w3gc-668g-rf8f (high, published 2026-12-04):

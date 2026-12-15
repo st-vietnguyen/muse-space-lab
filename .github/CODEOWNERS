@@ -54,7 +54,7 @@ binding.gyp                      @st-vietnguyen @vietnguyen1404
 .gitmodules                      @st-vietnguyen @vietnguyen1404
 
 # Ignore files of the security scanners (files may not exist yet)
-/.semgrepignore                  @st-vietnguyen @vietnguyen1404
+.semgrepignore                   @st-vietnguyen @vietnguyen1404
 /.gitleaks.toml                  @st-vietnguyen @vietnguyen1404
 /.gitleaksignore                 @st-vietnguyen @vietnguyen1404
 /osv-scanner.toml                @st-vietnguyen @vietnguyen1404
