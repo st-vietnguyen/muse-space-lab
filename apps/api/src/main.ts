@@ -3,13 +3,12 @@ import { authenticate } from "./creators/authenticate.js";
 import { creatorStore } from "./creators/creators.js";
 import { connectDatabase } from "./database/database.js";
 import { buildServer } from "./server.js";
-import { readSettings } from "./settings.js";
+import { readSettings, settingFaultLine } from "./settings.js";
 
 const result = readSettings(process.env);
 
 if ("fault" in result) {
-  // The name of the setting and a code, never a value (FR-007).
-  process.stderr.write(`Setting ${result.setting}: ${result.fault}\n`);
+  process.stderr.write(settingFaultLine(result));
   process.exit(1);
 }
 

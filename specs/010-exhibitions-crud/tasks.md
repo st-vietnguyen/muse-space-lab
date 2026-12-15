@@ -17,7 +17,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
 
 ## Older code brought in line
 
-- [ ] **T001** `logic` One formatter for the refused-setting line. No behaviour changes.
+- [x] **T001** `logic` One formatter for the refused-setting line. No behaviour changes.
   `settingFaultLine({ setting, fault })` in `apps/api/src/settings.ts`, next to `faultOf`, gives `Setting <name>: <code>\n`; `main.ts` and `invitations-command.ts` write it instead of their own template literals (009 "Outside this feature"; `.claude/rules/code-conventions.md`, one helper per behaviour).
   Tests (`tests/api/settings.test.ts`, unit): `settingFaultLine` gives exactly `Setting DATABASE_URL: missing\n` for a missing and `Setting PORT: invalid\n` for an invalid setting (values from the enums); it fails now because the export does not exist. The line as the processes write it stays pinned by `tests/api/main.test.ts` (lines 37, 55, 73) and `tests/integration/invitations-command.test.ts` (line 157), which pass before and after (both run a child process, which the coverage report does not measure).
   Files: `apps/api/src/settings.ts`, `apps/api/src/main.ts`, `apps/api/src/invitations-command.ts`, `tests/api/settings.test.ts`

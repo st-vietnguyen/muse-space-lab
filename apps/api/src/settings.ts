@@ -53,6 +53,9 @@ function faultOf(error: z.ZodError, environment: Environment): SettingFaultResul
   return { fault: isMissing ? SettingFault.Missing : SettingFault.Invalid, setting };
 }
 
+/** The line a process writes for a refused setting. */
+export const settingFaultLine = ({ setting, fault }: SettingFaultResult) => `Setting ${setting}: ${fault}\n`;
+
 /** Checks the environment; a fault holds the setting's name and a code, never a value (FR-007). */
 export function readSettings(environment: Environment): SettingsResult {
   const result = settingsSchema.safeParse(environment);

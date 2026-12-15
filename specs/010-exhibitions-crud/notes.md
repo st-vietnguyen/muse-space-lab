@@ -8,6 +8,9 @@ Tokens and minutes are per agent run, where the tool reports them.
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 6 / 0 / 0 / 6 | None rejected; all 6 should-fix and 6 nits taken (the conflict is an alert region, not a `<dialog>`: Chromium closes a modal dialog on the third Escape even with `cancel` prevented, the reviewer's probe) | reviewer 153 417 · 5.9 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open | reviewer 176 967 (continued) · 0.6 |
+| T001 tests | 1 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blob: settings.test `ea5b0ed` | implementer 55 589 · 1.2; reviewer 34 557 · 0.5 |
+| T001 simplify | – | 1 applied | – | `settings.ts`: the helper's doc comment no longer repeats FR-007's sentence (twice in the file already). Not applied: the `\n` at the call sites (the reviewed test pins it in the line); a `function` declaration like the older ones (`.claude/rules/`: implicit return) | 4 Explore agents 76 567 · 0.3 |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 1 | Nit taken here: `settings.ts` lines 37, 67–68 (`readDatabaseUrl`) are not run by the unit tests; the command's integration tests run them in a child process (009 notes, "Deviations", T005) | implementer 65 967 (continued) · 3.1; reviewer 40 695 · 0.8 |
 
 ## Owner's answers
 
