@@ -39,8 +39,9 @@ export const NOT_INVITED_MESSAGE = "This email has no invitation.";
 export const SIGN_IN_URL = /\/sign-in$/;
 export const STUDIO_URL = /\/studio$/;
 
-/** A request a stand-in was sent: its path, query, JSON body and `Authorization` header. */
+/** A request a stand-in was sent: its method, path, query, JSON body and `Authorization` header. */
 export type StandInCall = {
+  method: string;
   path: string;
   search: string;
   body: Record<string, unknown>;
@@ -85,16 +86,18 @@ function fakeAccessToken(email: string, sessionNumber: number) {
   );
 }
 
-async function callOf(route: Route): Promise<StandInCall> {
+/** The request a stand-in got through `route`, as it records it. */
+export async function callOf(route: Route): Promise<StandInCall> {
   const request = route.request();
   const url = new URL(request.url());
   const parsed: unknown = request.postDataJSON();
   const body = typeof parsed === "object" && parsed !== null ? Object.fromEntries(Object.entries(parsed)) : {};
   const authorization = (await request.headerValue("authorization")) ?? undefined;
-  return { path: url.pathname, search: url.search, body, authorization };
+  return { method: request.method(), path: url.pathname, search: url.search, body, authorization };
 }
 
-function answer(route: Route, status: number, body: unknown = {}) {
+/** A stand-in's JSON answer, which the website's origin may read. */
+export function answer(route: Route, status: number, body: unknown = {}) {
   return route.fulfill({ status, headers: CORS_HEADERS, contentType: "application/json", body: JSON.stringify(body) });
 }
 
@@ -181,10 +184,36 @@ export async function fakeAuth(
   return standIn;
 }
 
+/** What the server makes of a request's `Authorization`: the session of an invited email, or the refusal it answers. */
+export type SignInCheck = { session: IssuedSession } | { status: number; refused: { error: string } };
+
 /**
- * The server's `/me`: a session the sign-in stand-in gave, sent as `Bearer <token>`, is the creator when its email is in
- * `invitedEmails` and `not-invited` otherwise; anything else, or a token the stand-in's fields refuse, is
- * `not-signed-in`. Records every request it gets.
+ * The server's sign-in check, the same for `/me` and every exhibition request (spec 009 FR-010 to FR-012): a session the
+ * sign-in stand-in gave, sent as `Bearer <token>`, passes when its email is in the server stand-in's `invitedEmails` and
+ * is `not-invited` (403) otherwise; anything else, or a token the server stand-in's fields refuse, is `not-signed-in`
+ * (401).
+ */
+export function signInCheckOf({
+  auth,
+  api,
+  authorization,
+}: {
+  auth: AuthStandIn;
+  api: ApiStandIn;
+  authorization: string | undefined;
+}): SignInCheck {
+  const session = auth.sessions.find(({ accessToken }) => authorization === `Bearer ${accessToken}`);
+  if (session === undefined || api.isEveryTokenRefused || api.refusedTokens.includes(session.accessToken)) {
+    return { status: 401, refused: { error: "not-signed-in" } };
+  }
+  if (!api.invitedEmails.includes(session.email)) return { status: 403, refused: { error: "not-invited" } };
+  return { session };
+}
+
+/**
+ * The server's `/me`: the creator of a request that passes the sign-in check (`signInCheckOf`), or the check's refusal.
+ * Any other path is answered 404; the exhibition routes are `fakeExhibitions`'s (`exhibition-support.ts`), registered
+ * after this one. Records every request it gets.
  */
 export async function fakeApi(
   page: Page,
@@ -200,23 +229,25 @@ export async function fakeApi(
     const call = await callOf(route);
     standIn.calls.push(call);
     if (call.path !== "/me") return answer(route, 404);
-    const session = auth.sessions.find(({ accessToken }) => call.authorization === `Bearer ${accessToken}`);
-    if (session === undefined || standIn.isEveryTokenRefused || standIn.refusedTokens.includes(session.accessToken)) {
-      return answer(route, 401, { error: "not-signed-in" });
-    }
-    if (!standIn.invitedEmails.includes(session.email)) return answer(route, 403, { error: "not-invited" });
-    return answer(route, 200, { userId: CREATOR_ID, email: session.email, role: "creator" });
+    const check = signInCheckOf({ auth, api: standIn, authorization: call.authorization });
+    if ("refused" in check) return answer(route, check.status, check.refused);
+    return answer(route, 200, { userId: CREATOR_ID, email: check.session.email, role: "creator" });
   });
   return standIn;
 }
 
 /**
- * Makes the server's `/me` fail, before the server stand-in sees it, until the returned function is called: a 500, or
- * with `isUnreachable` no answer at all (FR-008).
+ * Makes the server's `path` (`/me`, `/exhibitions`) fail for every method, before the server's stand-ins see it, until
+ * the returned function is called: a 500 by default, `status` with `body`, or with `isUnreachable` no answer at all
+ * (spec 009 FR-008, spec 010 FR-020).
  */
-export async function failMe(page: Page, { isUnreachable = false } = {}): Promise<() => Promise<void>> {
-  const url = `${API_ORIGIN}/me`;
-  const fail = (route: Route) => (isUnreachable ? route.abort("connectionrefused") : answer(route, 500));
+export async function failApi(
+  page: Page,
+  path: string,
+  { isUnreachable = false, status = 500, body = {} }: { isUnreachable?: boolean; status?: number; body?: unknown } = {},
+): Promise<() => Promise<void>> {
+  const url = `${API_ORIGIN}${path}`;
+  const fail = (route: Route) => (isUnreachable ? route.abort("connectionrefused") : answer(route, status, body));
   await page.route(url, fail);
   return () => page.unroute(url, fail);
 }
@@ -228,9 +259,9 @@ export function sessionOf(auth: AuthStandIn, number = 1): IssuedSession {
   return session;
 }
 
-/** The calls a stand-in got on `path`. */
-export function callsTo(standIn: AuthStandIn | ApiStandIn, path: string): StandInCall[] {
-  return standIn.calls.filter((call) => call.path === path);
+/** The calls a stand-in got on `path`, with `method` only when one is given. */
+export function callsTo(standIn: { calls: StandInCall[] }, path: string, method?: string): StandInCall[] {
+  return standIn.calls.filter((call) => call.path === path && (method === undefined || call.method === method));
 }
 
 export function emailFieldOf(page: Page): Locator {

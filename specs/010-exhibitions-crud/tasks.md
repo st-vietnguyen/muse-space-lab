@@ -57,7 +57,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
 
 ## US1 — Manage my exhibitions
 
-- [ ] **T005** `logic` The dashboard and the creation form.
+- [x] **T005** `logic` The dashboard and the creation form.
   `exhibitions-api.ts` shares with `api.ts` the token lookup, `UNAVAILABLE`, `NOT_SIGNED_IN` and the reading of a refusal (plan, "The website"); `fetchMe`'s results and `tests/web/api.test.ts` do not change, and pass.
   Tests (`tests/web/page.test.ts`, `tests/web/studio-view.test.ts`, unit): `/studio`, `/studio/new`, `/studio/exhibitions/<uuid>` are the creator pages with their views and id; `/studio/exhibitions/1`, `/studio/other`, `/studio/exhibitions/<uuid>/x` stay visitor addresses; `exhibitionPathOf(id)` gives the editor's address.
   Tests (`tests/web/exhibitions-api.test.ts`, unit, `stubFetch`): `listExhibitions` and `createExhibition` send the token and the body, and give the data; a fault only with its own status; a refusal as `fetchMe` reads one; a wrong shape, another status, or no answer is unavailable. `readExhibition`, `saveExhibition`, `deleteExhibition` the same way (used by T006, T007).
@@ -72,7 +72,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
   - The title field takes at most 120 characters and the description 2000: typing more leaves the field at the limit (FR-005).
   - The dashboard's link of an exhibition opens its editor's address (FR-013).
   - The existing `studio.spec.ts` and `sign-in.spec.ts` pass with the dashboard in the creator area (they get the exhibition stand-in where they reach `/studio`).
-  Files: `apps/web/src/page.ts`, `apps/web/src/enums/studio-view.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/creator-studio/studio-view.ts`, `exhibitions-api.ts`, `CreatorArea.tsx`, `Dashboard.tsx`, `NewExhibitionPage.tsx`, `ExhibitionFields.tsx`, `apps/web/src/locales/en.json`, `tests/web/page.test.ts`, `tests/web/studio-view.test.ts`, `tests/web/exhibitions-api.test.ts`, `apps/web/src/creator-studio/api.ts`, `tests/web/api.test.ts` (unchanged; pins `fetchMe`), `tests/e2e/exhibition-support.ts`, `tests/e2e/auth-support.ts`, `tests/e2e/dashboard.spec.ts`, `tests/e2e/studio.spec.ts`, `tests/e2e/sign-in.spec.ts`
+  Files: `apps/web/src/page.ts`, `apps/web/src/enums/studio-view.ts`, `apps/web/src/enums/creation-failure.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/creator-studio/studio-view.ts`, `exhibitions-api.ts`, `CreatorArea.tsx`, `Dashboard.tsx`, `NewExhibitionPage.tsx`, `new-exhibition.ts`, `useNewExhibition.ts`, `ExhibitionFields.tsx`, `apps/web/src/locales/en.json`, `tests/web/page.test.ts`, `tests/web/studio-view.test.ts`, `tests/web/exhibitions-api.test.ts`, `tests/web/new-exhibition.test.ts` (written after the code, T005 code review), `apps/web/src/creator-studio/api.ts`, `tests/web/api.test.ts` (unchanged; pins `fetchMe`), `tests/e2e/exhibition-support.ts`, `tests/e2e/auth-support.ts`, `tests/e2e/dashboard.spec.ts`, `tests/e2e/studio.spec.ts`, `tests/e2e/sign-in.spec.ts`
   FR-013, FR-014, FR-020, FR-023, FR-024 · US1 1–3, US3 4 · AC-01 (part), AC-14
 
 - [ ] **T006** `logic` The editor: autosave, save state, conflict.

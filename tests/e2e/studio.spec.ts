@@ -5,7 +5,7 @@ import {
   CODE_REQUEST_PATH,
   emailFieldOf,
   expectNoSessionStored,
-  failMe,
+  failApi,
   fakeApi,
   fakeAuth,
   INVITED_EMAIL,
@@ -19,6 +19,7 @@ import {
   STUDIO_URL,
   VERIFY_PATH,
 } from "./auth-support.js";
+import { fakeExhibitions } from "./exhibition-support.js";
 import { expectFocusOutline, switchOf, tabTo } from "./support.js";
 
 // Spec 009 FR-004 to FR-008 (US1 scenarios 2 and 3, "Edge cases"): the creator area at /studio, with stand-ins for the
@@ -59,6 +60,7 @@ test.describe("the creator area", () => {
   test("should still show the signed-in email after a reload, without a new code", async ({ page }) => {
     const auth = await fakeAuth(page);
     const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
 
     await page.reload();
@@ -74,7 +76,8 @@ test.describe("the creator area", () => {
     page,
   }) => {
     const auth = await fakeAuth(page);
-    await fakeApi(page, { auth });
+    const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
     const { accessToken } = sessionOf(auth);
 
@@ -94,6 +97,7 @@ test.describe("the creator area", () => {
   test("should renew a sign-in the server refuses as not signed in once, and show the email", async ({ page }) => {
     const auth = await fakeAuth(page);
     const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
     await expect(page.getByText(INVITED_EMAIL)).toBeVisible();
     const first = sessionOf(auth);
@@ -113,6 +117,7 @@ test.describe("the creator area", () => {
     test(`should renew once, then leave no session and show the sign-in page when ${situation}`, async ({ page }) => {
       const auth = await fakeAuth(page, { isRenewalRefused });
       const api = await fakeApi(page, { auth });
+      await fakeExhibitions(page, { auth, api });
       await signInThroughPage(page);
       await expect(page.getByText(INVITED_EMAIL)).toBeVisible();
       api.refusedTokens.push(sessionOf(auth).accessToken);
@@ -130,6 +135,7 @@ test.describe("the creator area", () => {
   test("should show the refusal and leave no session when the server stops inviting the email", async ({ page }) => {
     const auth = await fakeAuth(page);
     const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
     await expect(page.getByText(INVITED_EMAIL)).toBeVisible();
     const { accessToken } = sessionOf(auth);
@@ -150,10 +156,11 @@ test.describe("the creator area", () => {
     }) => {
       const auth = await fakeAuth(page);
       const api = await fakeApi(page, { auth });
+      await fakeExhibitions(page, { auth, api });
       await signInThroughPage(page);
       await expect(page.getByText(INVITED_EMAIL)).toBeVisible();
       const { accessToken } = sessionOf(auth);
-      const restore = await failMe(page, { isUnreachable });
+      const restore = await failApi(page, "/me", { isUnreachable });
 
       await page.reload();
 
@@ -172,13 +179,14 @@ test.describe("the creator area", () => {
 
   test("should let Sign out and Try again be reached with Tab and show the focus outline", async ({ page }) => {
     const auth = await fakeAuth(page);
-    await fakeApi(page, { auth });
+    const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
     const signOut = switchOf(page, SIGN_OUT);
     await tabTo(page, signOut);
     await expectFocusOutline(signOut);
 
-    await failMe(page);
+    await failApi(page, "/me");
     await page.reload();
 
     const tryAgain = switchOf(page, TRY_AGAIN);
@@ -193,6 +201,7 @@ test.describe("the creator area", () => {
     const refetchWindowMs = 1000;
     const auth = await fakeAuth(page);
     const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
     await expect(page.getByText(INVITED_EMAIL)).toBeVisible();
     const { accessToken } = sessionOf(auth);

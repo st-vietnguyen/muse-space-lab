@@ -30,6 +30,7 @@ import {
   VERIFY_PATH,
   WRONG_CODE,
 } from "./auth-support.js";
+import { fakeExhibitions } from "./exhibition-support.js";
 import { collectRequests, expectFocusOutline, holdBack, nextFrames, openPage, switchOf, tabTo } from "./support.js";
 
 // Spec 009 FR-001 to FR-005, FR-009 (US1 scenarios 1 and 4, US2 scenarios 1 and 2), with stand-ins for the sign-in
@@ -64,6 +65,7 @@ test.describe("the sign-in page", () => {
   test("should sign an invited email in with its code and land on /studio showing the email", async ({ page }) => {
     const auth = await fakeAuth(page);
     const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await page.goto("/sign-in");
 
     await requestCode(page, INVITED_EMAIL);
@@ -89,6 +91,7 @@ test.describe("the sign-in page", () => {
   }) => {
     const auth = await fakeAuth(page);
     const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await page.goto("/sign-in");
     await requestCode(page, INVITED_EMAIL);
 
@@ -203,7 +206,8 @@ test.describe("the sign-in page", () => {
 
   test("should send a signed-in creator from /sign-in to /studio", async ({ page }) => {
     const auth = await fakeAuth(page);
-    await fakeApi(page, { auth });
+    const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await signInThroughPage(page);
 
     await page.goto("/sign-in");
@@ -483,7 +487,8 @@ test.describe("the sign-in page while a request runs and when its step changes",
     page,
   }) => {
     const auth = await fakeAuth(page);
-    await fakeApi(page, { auth });
+    const api = await fakeApi(page, { auth });
+    await fakeExhibitions(page, { auth, api });
     await page.goto("/sign-in");
     await requestCode(page, INVITED_EMAIL);
     const heldChecks = await holdRequests(page, VERIFY_PATH);

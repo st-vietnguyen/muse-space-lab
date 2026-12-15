@@ -137,9 +137,42 @@
     "backToSignIn": "Back to sign-in",
     "cannotBeLoaded": "The creator area cannot be loaded.",
     "tryAgain": "Try again",
-    "notInvited": "This email has no invitation."
+    "notInvited": "This email has no invitation.",
+    "dashboard": {
+      "title": "Your exhibitions",
+      "newExhibition": "New exhibition",
+      "empty": "You have no exhibitions yet.",
+      "cannotBeLoaded": "Your exhibitions cannot be loaded."
+    },
+    "newExhibition": {
+      "title": "New exhibition",
+      "create": "Create",
+      "failed": "The exhibition could not be created. Try again.",
+      "refused": "The exhibition could not be created. Check the title, description and language."
+    },
+    "fields": {
+      "title": "Title",
+      "description": "Description",
+      "language": "Language",
+      "chooseLanguage": "Choose a language",
+      "room": "Room",
+      "titleRequired": "A title is required.",
+      "languageRequired": "A language is required."
+    }
   },
   "creatorPages": {
     "notAvailable": "Sign-in is not available."
+  },
+  "exhibitionStatus": {
+    "draft": "Draft",
+    "published": "Published",
+    "unpublished": "Unpublished"
+  },
+  "contentLanguage": {
+    "english": "English",
+    "vietnamese": "Vietnamese"
+  },
+  "roomTemplate": {
+    "minimal": "Minimal"
   }
 }

@@ -32,15 +32,18 @@ apps/api/
         └── routes.ts              # exhibitionRoutes(store): the five routes as a Fastify plugin
 apps/web/src/
 ├── page.ts                        # pageOf: /studio, /studio/new, /studio/exhibitions/<uuid> → AppPage.Studio
-├── enums/                         # + StudioView, SaveState
+├── enums/                         # + StudioView, CreationFailure, SaveState
 ├── creator-studio/
-│   ├── studio-view.ts             # studioViewOf(pathname), NEW_EXHIBITION_PATH, exhibitionPathOf(id)
-│   ├── exhibitions-api.ts         # the five requests with Zod checks; their query options
+│   ├── studio-view.ts             # STUDIO_PATH, NEW_EXHIBITION_PATH, studioViewOf(pathname), exhibitionPathOf(id)
+│   ├── api.ts                     # + what /me and the exhibition requests share (askServer, codeOf, refusalOf, …)
+│   ├── exhibitions-api.ts         # the five requests with Zod checks; the list's query and the creation's mutation
 │   ├── autosave.ts                # autosaveStepOf(state, event): the editor's save state, pure (FR-016 to FR-018)
 │   ├── useAutosave.ts             # the 2-second timer, the save, the conflict, beforeunload (FR-016 to FR-021)
 │   ├── CreatorArea.tsx            # the Show step renders the studio view under the signed-in header
 │   ├── Dashboard.tsx              # FR-013
 │   ├── NewExhibitionPage.tsx      # FR-014
+│   ├── new-exhibition.ts          # newExhibitionOf(fields), failureOf(result): the form's pure rules
+│   ├── useNewExhibition.ts        # the form's fields, its submit and the creation
 │   ├── ExhibitionFields.tsx       # the title, description, language and room fields, shared by both forms
 │   ├── ExhibitionEditor.tsx       # FR-015, FR-019, FR-022
 │   ├── SaveStatus.tsx             # FR-017
@@ -55,7 +58,7 @@ tests/
 │   ├── exhibition-support.ts      # creators with exhibitions, removal after a test, a status set by SQL
 │   ├── exhibition-store.test.ts   # the store on the local database
 │   └── exhibitions.test.ts        # the routes in-process with the real token check (US3)
-├── web/                           # unit: studio-view, exhibitions-api (stub fetch), autosave, page
+├── web/                           # unit: studio-view, exhibitions-api (stub fetch), new-exhibition, autosave, page
 └── e2e/
     ├── exhibition-support.ts      # fakeExhibitions(page, …): the exhibition routes of the server stand-in
     ├── dashboard.spec.ts          # US1 1–3, FR-013, FR-014, FR-023; the browser test that creates an exhibition
@@ -113,12 +116,12 @@ tests/
 
 ### The website (FR-013 to FR-024)
 
-- `pageOf` maps `/studio`, `/studio/new` and `/studio/exhibitions/<uuid>` to `AppPage.Studio` (the lazy creator pages, spec 009 FR-009); any other `/studio/…` stays a visitor address, as today. `studioViewOf(pathname)` gives `{ view: StudioView.Dashboard }`, `{ view: StudioView.NewExhibition }` or `{ view: StudioView.Exhibition, exhibitionId }`. Moves are links and `location.assign` (no router library; HLD §11 has none), as in 009.
+- `pageOf` maps `/studio`, `/studio/new` and `/studio/exhibitions/<uuid>` to `AppPage.Studio` (the lazy creator pages, spec 009 FR-009); any other `/studio/…` stays a visitor address, as today. `studioViewOf(pathname)` gives `{ view: StudioView.Dashboard }`, `{ view: StudioView.NewExhibition }` or `{ view: StudioView.Exhibition, exhibitionId }`. Moves are links and `location.assign` (no router library; HLD §11 has none), as in 009. The creator area's addresses live in `studio-view.ts` (`STUDIO_PATH` moved there from `page.ts`, which re-exports it): `pageOf` asks `studioViewOf`, so the two never disagree, and `studio-view.ts` imports nothing of `page.ts` (no import cycle).
 - `CreatorArea`: the `Show` step renders a header with the signed-in email and the sign-out (009), then the view's component; the other steps are 009's, unchanged.
-- `exhibitions-api.ts`: `listExhibitions`, `createExhibition`, `readExhibition`, `saveExhibition`, `deleteExhibition`, each `(session, …)`, checking the answer with Zod schemas built from the contracts (`satisfies z.ZodType<…>`). What `/me` and these requests share stays in `api.ts`, written once: the token lookup (no token: not signed in), `UNAVAILABLE`, `NOT_SIGNED_IN`, and reading a refusal against `REFUSAL_STATUS_CODES` (a helper `fetchMe` and the new requests both call; `fetchMe`'s results do not change). Each gives the data, `{ fault: ExhibitionFault }` (only with its own status), `{ refusal: ApiRefusal }` (as `fetchMe` reads one), or `{ isUnavailable: true }` (anything else, no answer included). Query options for the list (`["exhibitions"]`) and one exhibition (`["exhibitions", id]`), with the `/me` query's settings (no refetch on focus or reconnect); the create, save and delete calls are mutations.
-- A refusal of any of these requests invalidates the `/me` query (`["me"]`), so `useCreator` renews once or ends the sign-in, or shows the refusal, as spec 009 says (FR-020); the request itself shows its own failure.
+- `exhibitions-api.ts`: `listExhibitions`, `createExhibition`, `readExhibition`, `saveExhibition`, `deleteExhibition`, each `(session, …)`, checking the answer with Zod schemas built from the contracts (`satisfies z.ZodType<…>`). What `/me` and these requests share stays in `api.ts`, written once: the token lookup (`withAccessToken`; no token: not signed in), `UNAVAILABLE`, `NOT_SIGNED_IN`, the request with its status and JSON body (`askServer`; a JSON content type only with a body), and reading a code against a status table (`codeOf(answer, statusCodes)`, for `REFUSAL_STATUS_CODES` through `refusalOf` and for `EXHIBITION_FAULT_STATUS_CODES`). `fetchMe` calls them; its results do not change, except that a success is a 200 only (it took any 2xx), as the exhibition requests take only their own success status; the server answers `/me` with nothing else. Each gives the data, `{ fault: ExhibitionFault }` (only with its own status), `{ refusal: ApiRefusal }` (as `fetchMe` reads one), or `{ isUnavailable: true }` (anything else, no answer included). Query options for the list (`["exhibitions"]`; one exhibition's, `["exhibitions", id]`, come with the editor), with the `/me` query's settings (no refetch on focus or reconnect); the create, save and delete calls are mutations (`mutationOptions`).
+- A refusal of any of these requests invalidates the `/me` query (`ME_QUERY_KEY`, `["me"]`), inside the query's or the mutation's function through the client TanStack Query passes it, so `useCreator` renews once or ends the sign-in, or shows the refusal, as spec 009 says (FR-020); the request itself shows its own failure.
 - `Dashboard`: the list query; each exhibition a link to its editor with its title and its status word (`exhibitionStatus.*`); the empty text and the "New exhibition" link; "cannot be loaded" with "Try again" when unavailable.
-- `NewExhibitionPage`: `ExhibitionFields` in a form; the language `<select>` with a first, empty "Choose a language" option, the room `<select>` with "Minimal" alone and chosen; `required` and `maxLength` on the fields; on submit the title's spaces are checked (`trim()` empty → the "required" message, nothing sent); on success `location.assign(exhibitionPathOf(id))`; a fault `invalid` or unavailable shows a message and keeps the form.
+- `NewExhibitionPage`: `ExhibitionFields` in a form; the language `<select>` with a first, empty "Choose a language" option, the room `<select>` with "Minimal" alone and chosen; `required` and `maxLength` on the fields, and `noValidate` on the form, so the page names a missing title or language with its own text (`.claude/rules/i18n.md`) instead of the browser's bubble; on submit a title of spaces only, or no language, names what is missing and sends nothing; the failure's text from `CreationFailure` (`Unavailable`, `Invalid`) through a lookup of keys; on success `location.assign(exhibitionPathOf(id))`; a fault `invalid` or unavailable shows a message and keeps the form.
 - `ExhibitionEditor`: the exhibition query; `ExhibitionFields` with the room shown but disabled, the status word, `SaveStatus`, the delete control, `ConflictNotice`, `DeleteDialog`. Not found (on load, save or delete) → "This exhibition no longer exists" with a link to the dashboard.
 - `autosave.ts` (pure, unit-tested): `autosaveStepOf(state, event)`. State: the fields on the page, the revision last received, and a `SaveState` (`Saved`, `Waiting` — a change not saved yet, `Saving`, `Failed`, `Conflict`, `Invalid` — the title is empty, `Gone` — the exhibition no longer exists, which ends the editing). Events: a change (fields), the timer's end, a save's answer (the new revision, or a fault or unavailable), "try again", "load latest" (the latest exhibition), "overwrite" (the latest revision). Rules: a change during `Saving` keeps the fields and is saved after the answer, with the answer's revision; an answer never replaces the fields; `Conflict` holds the save until a choice; an empty title is `Invalid` and no save starts.
 - `useAutosave`: the 2-second timer (one `setTimeout`, restarted by each change: a debounce, not a timeline, CLAUDE.md §3 rule 8 is about the story clock); the save mutation; on `RevisionChanged` the `Conflict` state; "load latest" reads the exhibition again and puts it in the form; "overwrite" reads it again and saves the page's fields with its revision; a `beforeunload` listener while the state is not `Saved` (FR-021), removed on unmount.
