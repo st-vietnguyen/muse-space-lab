@@ -2,6 +2,10 @@ import { spawn } from "node:child_process";
 import { createServer, type Server, type Socket } from "node:net";
 import { fileURLToPath } from "node:url";
 
+import { vi } from "vitest";
+
+import { SettingName } from "../../apps/api/src/enums/index.js";
+
 export const ROOT = fileURLToPath(new URL("../../", import.meta.url));
 // The binary of the `tsx` package (a root devDependency). Its cli starts a child node process that runs the file, in
 // the same process group; killing the group is what ends that process.
@@ -19,6 +23,14 @@ type ProcessResult = {
 export const MAIN_FILE = "apps/api/src/main.ts";
 export const MAIN_START_LIMIT_MS = 10_000;
 export const MAIN_TEST_LIMIT_MS = MAIN_START_LIMIT_MS * 2;
+
+// The parent's environment without the server's settings, then `settings`: the dev container may set DATABASE_URL.
+export function environmentWith(settings: Record<string, string>) {
+  const inherited = Object.fromEntries(
+    Object.entries(process.env).filter(([name]) => !Object.values<string>(SettingName).includes(name)),
+  );
+  return { ...inherited, ...settings };
+}
 
 // The port a listening server holds.
 export function portOf(server: Server) {
@@ -70,6 +82,43 @@ export function startTsx({ args, env, timeLimitMs }: TsxOptions) {
 // Runs `tsx <args>` in the repo root and waits for it to end by itself. At the time limit the whole process group is
 // killed and the result says so, so a hanging process never outlives the test.
 export const runTsx = (options: TsxOptions) => startTsx(options).result;
+
+const MAIN_POLL_MS = 100;
+
+// Starts main.ts with `env` on 127.0.0.1 and a port that was just free, and waits up to MAIN_START_LIMIT_MS until its
+// /health answers `healthStatus`. Gives the process (the caller stops it), its address and that answer's body; a
+// process that never answers so is stopped here, and the last reason is thrown.
+export async function startMainServer({
+  env,
+  healthStatus,
+}: {
+  env: Record<string, string | undefined>;
+  healthStatus: number;
+}) {
+  const held = await holdPort();
+  await held.close();
+  const main = startTsx({
+    args: [MAIN_FILE],
+    env: { ...env, PORT: String(held.port), HOST: "127.0.0.1" },
+    timeLimitMs: MAIN_TEST_LIMIT_MS,
+  });
+  const baseUrl = `http://127.0.0.1:${held.port}`;
+  try {
+    const healthBody = await vi.waitFor(
+      async () => {
+        const response = await fetch(`${baseUrl}/health`);
+        if (response.status !== healthStatus) throw new Error(`/health answered ${response.status}`);
+        const body: unknown = await response.json();
+        return body;
+      },
+      { timeout: MAIN_START_LIMIT_MS, interval: MAIN_POLL_MS },
+    );
+    return { main, baseUrl, healthBody };
+  } catch (error) {
+    main.stop();
+    throw error;
+  }
+}
 
 // The sockets of a test server: `track` follows one until it closes, `destroyAll` ends those still open.
 export function trackSockets() {

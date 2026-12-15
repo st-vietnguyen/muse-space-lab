@@ -75,7 +75,7 @@ pnpm format      # fix formatting
 pnpm lint:fix    # apply ESLint autofixes (import and export order), then fix formatting
 ```
 
-To start the web app, run `pnpm -C apps/web dev`; the sample exhibition is at `/e/sample-exhibition`, which opens in its 3D room after the intro and lists the artworks under "Grid view" (the grid alone where the browser cannot draw 3D), and the same story with its narration and transcript at `/e/sample-narrated`. `pnpm test:e2e` builds the app and serves it on port 4173 by itself.
+To start the web app, run `pnpm -C apps/web dev`; the sample exhibition is at `/e/sample-exhibition`, which opens in its 3D room after the intro and lists the artworks under "Grid view" (the grid alone where the browser cannot draw 3D), and the same story with its narration and transcript at `/e/sample-narrated`. Started this way, the creator pages (`/sign-in`, `/studio`) only say that sign-in is not available; to sign in, start it with `pnpm web:dev` (see [Creator sign-in](#creator-sign-in)). `pnpm test:e2e` builds the app and serves it on port 4173 by itself.
 
 `tests/e2e/visit.spec.ts` walks through one whole visit of the sample in a single test (HLD §13.3, workflows 7 to 11): the intro, a story started in the 3D room and closed back into it, the grid view with a story played to its end, and the page's Reduced Motion back in the room, with every request of the visit a GET to the page's own site. Each step has its own detailed tests in the other `visit-*.spec.ts` and `story-*.spec.ts` files, which tell more when the scenario fails. Run it alone with `pnpm test:e2e tests/e2e/visit.spec.ts`.
 
@@ -99,6 +99,8 @@ pnpm exec supabase stop               # keeps the data; --no-backup deletes it
 
 The local keys are public demo values, the same on every machine. Tests and scripts read them from `supabase status -o env` when they run, never from a `.env` file. `supabase/config.toml` turns off what the MVP does not use (Realtime, Edge Functions, the log analytics) and the CLI's own migrations and seed: migrations come from Drizzle Kit (HLD §9.1), demo data from `pnpm seed` (HLD §9.6). The images and the data stay in the container's Docker storage volume (see "Rebuild and clean up" above).
 
+**After a change to `supabase/config.toml`**, restart the local Supabase: it reads the file only when it starts. Run `pnpm exec supabase stop`, then `pnpm exec supabase start`, from the checkout whose file you want. Every checkout of the repo, a worktree included, shares the same containers (one `project_id` in the file), so the file of the last start holds for all of them.
+
 The local services have fixed keys, the same for everyone, and Studio has no sign-in, so whoever reaches their ports has the local database and Storage. VS Code therefore does not forward ports 54320–54329 to the host by itself (`portsAttributes` in `.devcontainer/devcontainer.json`); to open Studio in the host's browser, forward port 54323 by hand in the Ports view, and remove it when you are done.
 
 The Supabase CLI sends usage data to Supabase unless `DO_NOT_TRACK` is `1`, and looks for a newer version of itself unless `SUPABASE_NO_UPDATE_NOTIFIER` is set; the dev container (`containerEnv`) and the CI job `integration` set both. On another machine, set them yourself, or run `pnpm exec supabase telemetry disable` once.
@@ -114,7 +116,12 @@ pnpm api:dev                          # starts the API and restarts it when a fi
 curl http://127.0.0.1:3001/health     # answers 200 when the database answers, 503 when it does not
 ```
 
-`db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file (Drizzle Kit still reads an `apps/api/.env` file if one exists: the address from `supabase status` wins over a `DATABASE_URL` in it, but its other variables are added to the process). The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`).
+`db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file (Drizzle Kit still reads an `apps/api/.env` file if one exists: the address from `supabase status` wins over a `DATABASE_URL` in it, but its other variables are added to the process). The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`). Two more settings concern sign-in, both in the same file:
+
+- `SUPABASE_URL` (required): the sign-in service, whose public keys check the creators' tokens. `api:dev` takes the local one from `supabase status`, like the database address.
+- `WEB_ORIGIN`: the one origin whose pages may read the API's answers in a browser. Its default is the address the web app's development server opens; a page opened at another origin (`127.0.0.1` for `localhost`, or another port) gets no answer from the API. To allow it, set the variable when starting the API, e.g. `WEB_ORIGIN=<origin> pnpm api:dev`.
+
+A missing or refused setting stops the API with the line `Setting <name>: missing` or `Setting <name>: invalid`, never its value.
 
 **A change file.** Edit the table definitions in `apps/api/src/database/schema.ts`, then `pnpm db:generate` writes the SQL. For SQL that Drizzle cannot express, `pnpm db:generate --custom --name <short-name>` writes an empty file for you to fill in. Then run `pnpm format`, so the generated files pass `pnpm lint`. A change file that was applied is never edited: make a new one.
 
@@ -146,3 +153,42 @@ SQL
 ```
 
 **A server left running.** The integration test starts `apps/api/src/main.ts` in a process group of its own. If you interrupt `pnpm test:integration` (Ctrl-C), that server keeps its port and its database connections. Stop it with `pkill -f apps/api/src/main.ts`.
+
+## Creator sign-in
+
+Creators sign in on `/sign-in` with a 6-digit code sent to their email, and only an email on the invitation list gets in (spec 009). Locally, the emails never leave the machine: Mailpit, part of the local Supabase, keeps them.
+
+```sh
+pnpm exec supabase start                  # see "Local Supabase"
+pnpm db:migrate                           # see "API and database"
+pnpm invitations:local add <email>        # put your email on the local invitation list
+pnpm api:dev                              # in one terminal
+pnpm web:dev                              # in another; then open /sign-in at the address it prints
+```
+
+Type the email, then the code from the email "Your MuseSpace sign-in code" in Mailpit, and the website opens the creator area (`/studio`). Mailpit's address is `MAILPIT_URL` in `pnpm exec supabase status -o env` (its port is set under `[local_smtp]` in `supabase/config.toml`); it shows every email the local sign-in service sends, whatever the address. An email that is not on the list gets a refusal message on `/sign-in` and stays signed out. A code works once, for the time set by `otp_expiry` in `supabase/config.toml`.
+
+`pnpm web:dev` starts the web app with the local sign-in service's address and public key from `supabase status`, and with the API's default address (written in the script, in the root `package.json`). So it finds only an API started with the default `HOST` and `PORT`, as `pnpm api:dev` does. Opened with the address Vite prints, the page's origin is the API's default `WEB_ORIGIN` (see "API and database").
+
+From the host's browser: VS Code does not forward the local Supabase's ports (see "Local Supabase"), and the page itself talks to the sign-in service. Forward by hand, in the Ports view, the port of the local Supabase's API (`[api]` in `supabase/config.toml`) and Mailpit's port, check there that the web app's and the API's ports are forwarded too, and remove the hand-made forwards when you are done.
+
+**The invitation list.** The owner keeps it with one command; a change holds from the API's next request, with no restart and no change of code.
+
+```sh
+pnpm invitations:local add <email>        # the local database, from supabase status
+pnpm invitations:local remove <email>
+pnpm invitations:local list
+pnpm invitations list                     # the database DATABASE_URL names, e.g. the demo's
+```
+
+An email is stored in lower case, without surrounding spaces. Adding an email that is on the list says it was already invited; removing one that is not says it was not invited; an argument that is not an email is refused (exit code 1). Once an email is removed, the API refuses that creator's next request.
+
+`pnpm invitations` uses the `DATABASE_URL` of your shell. Set it without writing it into the shell history, and unset it afterwards:
+
+```sh
+read -rs DATABASE_URL && export DATABASE_URL   # paste the address; it is not shown
+pnpm invitations list
+unset DATABASE_URL
+```
+
+The command never prints the address: when it is missing, or the database cannot be reached, the message names the setting only.

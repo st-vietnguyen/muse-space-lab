@@ -32,6 +32,9 @@
     "db:migrate": "tsx scripts/with-local-supabase.ts pnpm --dir apps/api exec drizzle-kit migrate",
     "db:generate": "pnpm --dir apps/api exec drizzle-kit generate",
     "api:dev": "tsx scripts/with-local-supabase.ts tsx watch apps/api/src/main.ts",
+    "web:dev": "VITE_API_URL=http://127.0.0.1:3001 tsx scripts/with-local-supabase.ts pnpm --dir apps/web dev",
+    "invitations": "tsx apps/api/src/invitations-command.ts",
+    "invitations:local": "tsx scripts/with-local-supabase.ts tsx apps/api/src/invitations-command.ts",
     "format": "prettier --write .",
     "lint:fix": "eslint --fix . && prettier --write .",
     "prepare": "git rev-parse --git-dir >/dev/null 2>&1 || exit 0; lefthook install"

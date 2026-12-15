@@ -6,13 +6,13 @@ import { afterAll, afterEach, describe, expect, inject, test } from "vitest";
 import { connectDatabase } from "../../apps/api/src/database/database.js";
 import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
+import { ApiRefusal } from "../../packages/contracts/src/index.js";
 import {
   holdPort,
-  MAIN_FILE,
-  MAIN_START_LIMIT_MS,
   MAIN_TEST_LIMIT_MS,
   portOf,
-  startTsx,
+  startMainServer,
+  type startTsx,
   trackSockets,
 } from "../support/processes.js";
 
@@ -21,8 +21,8 @@ import {
 // Literals on purpose, as in tests/api/server.test.ts: the JSON on the wire is checked, so a changed enum value fails.
 const OK_BODY = { status: "ok", database: "ok" };
 const UNAVAILABLE_BODY = { status: "unavailable", database: "unavailable" };
+const WEB_ORIGIN = "http://localhost:5173";
 const NOTHING_LISTENS_URL = "postgresql://postgres:postgres@127.0.0.1:1/postgres";
-const MAIN_POLL_MS = 100;
 // An outage of the database that lasts through many failed connection attempts, checked at this interval.
 const OUTAGE_CHECK_INTERVAL_MS = 300;
 const OUTAGE_CHECK_COUNT = 17;
@@ -39,7 +39,12 @@ const closers: Array<() => Promise<unknown>> = [];
 // A server over a pool, both closed after the test.
 function serverFor(databaseUrl: string) {
   const connection = connectDatabase(databaseUrl);
-  const server = buildServer({ pingDatabase: connection.ping });
+  // Spec 009: every server has a sign-in check; /health is open, so one that refuses changes nothing here.
+  const server = buildServer({
+    pingDatabase: connection.ping,
+    authenticate: () => Promise.resolve({ refusal: ApiRefusal.NotSignedIn }),
+    webOrigin: WEB_ORIGIN,
+  });
   closers.push(
     () => server.close(),
     () => connection.close(),
@@ -192,26 +197,14 @@ describe("main.ts started for real", () => {
     await Promise.all(started.map((main) => main.result));
   });
 
-  // Starts main.ts with the given database address on a free port and polls its /health until it answers `expected`.
+  // Starts main.ts with the given database address on a free port and waits until its /health answers `expected`.
   async function expectHealthAnswer(databaseUrl: string, expected: { status: number; body: unknown }) {
-    const held = await holdPort();
-    await held.close();
-    started.push(
-      startTsx({
-        args: [MAIN_FILE],
-        env: { ...process.env, DATABASE_URL: databaseUrl, PORT: String(held.port), HOST: "127.0.0.1" },
-        timeLimitMs: MAIN_TEST_LIMIT_MS,
-      }),
-    );
-    await expect
-      .poll(
-        async () => {
-          const response = await fetch(`http://127.0.0.1:${held.port}/health`).catch(() => undefined);
-          return response === undefined ? "not listening" : { status: response.status, body: await response.json() };
-        },
-        { timeout: MAIN_START_LIMIT_MS, interval: MAIN_POLL_MS },
-      )
-      .toEqual(expected);
+    const { main, healthBody } = await startMainServer({
+      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: inject("localSupabase").apiUrl },
+      healthStatus: expected.status,
+    });
+    started.push(main);
+    expect(healthBody).toEqual(expected.body);
   }
 
   test(

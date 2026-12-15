@@ -26,6 +26,7 @@ const STATUS = {
   S3_PROTOCOL_ACCESS_KEY_SECRET: "made-up-s3-secret",
   JWT_SECRET: "made-up-jwt-secret",
   API_URL: "http://127.0.0.1:54321",
+  MAILPIT_URL: "http://127.0.0.1:54324",
 };
 const STATUS_FIELDS = [
   "DB_URL",
@@ -35,6 +36,8 @@ const STATUS_FIELDS = [
   "SECRET_KEY",
   "S3_PROTOCOL_ACCESS_KEY_SECRET",
   "JWT_SECRET",
+  "API_URL",
+  "MAILPIT_URL",
 ] as const;
 const SECRET_VALUES = [
   STATUS.SERVICE_ROLE_KEY,
@@ -72,6 +75,14 @@ describe("readLocalSupabase", () => {
     expect(result.restUrl).toBe(STATUS.REST_URL);
     expect(result.anonKey).toBe(STATUS.ANON_KEY);
     expect([...result.secretValues].sort()).toEqual([...SECRET_VALUES].sort());
+  });
+
+  test("should return the API url, the mail url and the service role key of the status", () => {
+    const result = readLocalSupabase(answer(0, JSON.stringify(STATUS)));
+
+    expect(result.apiUrl).toBe(STATUS.API_URL);
+    expect(result.mailUrl).toBe(STATUS.MAILPIT_URL);
+    expect(result.serviceRoleKey).toBe(STATUS.SERVICE_ROLE_KEY);
   });
 
   test.each([
@@ -141,6 +152,44 @@ describe("with-local-supabase", () => {
       expect(result.stdout.trim()).toBe(STATUS.DB_URL);
       expect(result.exitCode).toBe(0);
       expect(result.hasTimedOut).toBe(false);
+      expectNoSecret(result.stderr);
+    },
+  );
+
+  // Spec 009 T004: the server's and the website's sign-in settings; nothing else of the status, which holds keys.
+  test(
+    "should give the command SUPABASE_URL and VITE_SUPABASE_URL equal to API_URL and VITE_SUPABASE_ANON_KEY equal to ANON_KEY next to DATABASE_URL, also over the caller's, and no other value of the status",
+    { timeout: TEST_TIME_LIMIT_MS },
+    async () => {
+      const bin = tempDir("local-supabase-bin-");
+      workingStub(bin);
+      const statusValues = Object.values(STATUS);
+      const holdsStatusValue = (value: string | undefined) =>
+        statusValues.some((statusValue) => value?.includes(statusValue) === true);
+      // The caller's environment without any value of the status, so every one the command sees came from the script.
+      const callerEnvironment = Object.fromEntries(
+        Object.entries(localSupabaseEnvironment(bin)).filter(([, value]) => !holdsStatusValue(value)),
+      );
+
+      const result = await runScript(["node", "-e", "console.log(JSON.stringify(process.env))"], {
+        ...callerEnvironment,
+        SUPABASE_URL: "http://other-host:1",
+        VITE_SUPABASE_URL: "http://other-host:2",
+        VITE_SUPABASE_ANON_KEY: "other-anon-key",
+      });
+      const commandEnvironment: Record<string, string> = JSON.parse(result.stdout);
+
+      expect(result.exitCode).toBe(0);
+      expect(commandEnvironment.DATABASE_URL).toBe(STATUS.DB_URL);
+      expect(commandEnvironment.SUPABASE_URL).toBe(STATUS.API_URL);
+      expect(commandEnvironment.VITE_SUPABASE_URL).toBe(STATUS.API_URL);
+      expect(commandEnvironment.VITE_SUPABASE_ANON_KEY).toBe(STATUS.ANON_KEY);
+      expect(
+        Object.entries(commandEnvironment)
+          .filter(([, value]) => holdsStatusValue(value))
+          .map(([name]) => name)
+          .sort(),
+      ).toEqual(["DATABASE_URL", "SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_SUPABASE_URL"]);
       expectNoSecret(result.stderr);
     },
   );
