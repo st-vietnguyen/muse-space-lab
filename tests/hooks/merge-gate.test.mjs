@@ -38,6 +38,10 @@ const PROTECTED_PATHS_FILE = ".claude/hooks/protected-paths.txt";
 const GATE_FILES = [GATE, ".claude/skills/review-round/merge-gate-rules.mjs", PROTECTED_PATHS_FILE];
 const REAL_LIST = readFileSync(join(REAL_REPO, PROTECTED_PATHS_FILE), "utf8");
 const REPO_URL = "https://github.com/owner/repo";
+// What the owner imports to hold main (.claude/process/github-flow.md step 6).
+const RULESET = JSON.parse(readFileSync(join(REAL_REPO, ".github/rulesets/main-protection.json"), "utf8"));
+// The id of the GitHub Actions app, whose check runs the gate counts (CI_APP in merge-gate-rules.mjs goes by its name).
+const GITHUB_ACTIONS_APP_ID = 15368;
 const PULL_REQUEST = "7";
 const ISSUE = 18;
 const BRANCH = "005-player-audio";
@@ -1006,5 +1010,25 @@ describe("merge-gate-rules.mjs REQUIRED_CI_JOBS", () => {
 
     expect(jobs.length).toBeGreaterThan(0);
     expect(REQUIRED_CI_JOBS.toSorted()).toEqual(jobs.toSorted());
+  });
+
+  // A job of ci.yml the ruleset leaves out is one GitHub lets a merge skip.
+  test("should be exactly the checks the ruleset requires, each from GitHub Actions", () => {
+    const rules = RULESET.rules.filter((rule) => rule.type === "required_status_checks");
+    const byName = ([first], [second]) => first.localeCompare(second);
+
+    expect(rules).toHaveLength(1);
+    expect(
+      rules[0].parameters.required_status_checks.map((check) => [check.context, check.integration_id]).toSorted(byName),
+    ).toEqual(REQUIRED_CI_JOBS.map((job) => [job, GITHUB_ACTIONS_APP_ID]).toSorted(byName));
+  });
+});
+
+describe("the ruleset main-protection", () => {
+  test("should allow the merge commit the gate makes", () => {
+    const rules = RULESET.rules.filter((rule) => rule.type === "pull_request");
+
+    expect(rules).toHaveLength(1);
+    expect(rules[0].parameters.allowed_merge_methods).toContain("merge");
   });
 });
