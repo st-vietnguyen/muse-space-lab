@@ -25,7 +25,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
 
 ## US3 — The rules and the server
 
-- [ ] **T002** `logic` The exhibition contracts and the domain rules. Security-sensitive (permissions).
+- [x] **T002** `logic` The exhibition contracts and the domain rules. Security-sensitive (permissions).
   Tests (`tests/domain/exhibitions.test.ts`, unit, written first; `deepFreeze` on the inputs):
   - `decideRead`: allowed for the owner's row not deleted, in each status; `NotFound` for no row, another owner's row (also an id that differs only in letter case, and an empty creator id), and the owner's deleted row.
   - `decideChange`: allowed with the stored revision; `RevisionChanged` with a lower, a higher, 0 and a negative revision; `NotFound` (never `RevisionChanged`) for another owner's row with the right revision and for a deleted row; a published row with the right revision allowed.

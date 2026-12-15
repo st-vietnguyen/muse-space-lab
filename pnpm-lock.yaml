@@ -133,6 +133,12 @@ importers:
 
   packages/contracts: {}
 
+  packages/domain:
+    dependencies:
+      '@musespace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
+
   packages/gallery-engine:
     dependencies:
       '@musespace/gallery-layout':
