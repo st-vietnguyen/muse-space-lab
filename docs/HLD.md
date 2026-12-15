@@ -447,7 +447,7 @@ Only `apps/api` and the sign-in part of `apps/web` (`apps/web/src/auth/`) may im
 | Lint | ESLint + typescript-eslint (approved by the owner 2026-11-20, feature 000); import and export order with `eslint-plugin-simple-import-sort` (approved by the owner 2026-11-30) |
 | Boundaries | dependency-cruiser (approved by the owner 2026-11-20, feature 001) |
 | Format | Prettier (approved by the owner 2026-11-20) |
-| Git hooks | Lefthook: pre-commit gitleaks + format + lint, pre-push typecheck; gitleaks is a per-machine binary (approved by the owner 2026-11-20) |
+| Git hooks | Lefthook: pre-commit gitleaks (with `--ignore-gitleaks-allow`, no config from the environment) + format + lint + boundaries, pre-push typecheck + unit tests; gitleaks is a per-machine binary (approved by the owner 2026-11-20; unit tests and `--ignore-gitleaks-allow` 2026-12-15, Level 5) |
 | Monorepo / CI | pnpm workspaces / GitHub Actions |
 
 ---
