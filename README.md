@@ -9,6 +9,7 @@ Requires the Node.js version in `.nvmrc` (or newer), Corepack (ships with Node.j
 The AI-agent workflow (`CLAUDE.md`) runs in the dev container (see [Sandbox](#sandbox-dev-container)) and also needs:
 
 - [Claude Code](https://claude.com/claude-code): it runs the agent hooks in `.claude/settings.json` and the workflow skills in `.claude/skills/`. Other agents only read `CLAUDE.md` and the skill files as plain instructions; the hooks do not run for them.
+- [jq](https://jqlang.org/): the agent guards `.claude/hooks/guard-bash.sh` and `guard-files.sh` read their input with it, and block every call when it is missing. The dev container's image has it.
 - [GitHub CLI](https://cli.github.com/) (`gh`). The agent uses it in the container, signed in with the repo-scoped token. On the host, `gh` is for the owner's own actions only.
 - For the Claude review on pull requests: the Claude GitHub App installed on the repository and the repository secret `CLAUDE_CODE_OAUTH_TOKEN`.
 
@@ -64,12 +65,13 @@ Only the owner edits `.devcontainer/` and `.devcontainer.json`. The agent guard 
 
 ## Checks
 
-Run from the repo root; they cover every package under `packages/` and `apps/`. CI runs the first four on every push.
+Run from the repo root; they cover every package under `packages/` and `apps/`. CI runs the first five on every push, together with the integration tests, the tests of the shell guards, a dependency audit and three security scans: secrets in the whole history (gitleaks), static analysis (Semgrep) and packages with known vulnerabilities that the commit adds against `main` (Dependency Review).
 
 ```sh
 pnpm lint        # formatting (Prettier), common mistakes (ESLint) and architecture boundaries (.dependency-cruiser.mjs)
 pnpm typecheck   # strict TypeScript
 pnpm test        # unit tests
+pnpm build       # production build of the web app
 pnpm test:e2e    # browser tests in tests/e2e/ (Playwright, Chromium)
 pnpm format      # fix formatting
 pnpm lint:fix    # apply ESLint autofixes (import and export order), then fix formatting
@@ -83,9 +85,9 @@ The timing check (spec 005, FR-023 to FR-027, FR-031) measures whether the narra
 
 `pnpm test:e2e` downloads the Chromium of the installed Playwright version on its first run. The system libraries Chromium needs are part of the dev container image (`.devcontainer/Dockerfile`); on another Linux machine, `pnpm exec playwright install-deps chromium` installs them.
 
-Git hooks run before code leaves your machine: `pre-commit` scans staged files for secrets (gitleaks), formats, lints and checks boundaries; `pre-push` runs the type check. Do not skip them (`--no-verify`): a secret that reaches GitHub must be treated as leaked and rotated. Partial staging (`git add -p`) is safe: Lefthook hides unstaged changes while Prettier fixes and re-stages files (checked with Lefthook 2.2.2).
+Git hooks run before code leaves your machine: `pre-commit` scans staged files for secrets (gitleaks, which ignores `gitleaks:allow` comments and any config passed in through the environment), formats, lints and checks boundaries; `pre-push` runs the type check and the unit tests. Do not skip them (`--no-verify`): a secret that reaches GitHub must be treated as leaked and rotated. Partial staging (`git add -p`) is safe: Lefthook hides unstaged changes while Prettier fixes and re-stages files (checked with Lefthook 2.2.2).
 
-AI agents (Claude Code) also run the hooks in `.claude/settings.json`: destructive commands, skipping git hooks, editing the hook files, git config files and the dev container config (listed in `.claude/hooks/rules.mjs`; the scripts in `.claude/hooks/` are reviewed in PRs like other code), merging PRs by a command of the agent's own, pushing to `main`, adding the `ready` label and reading `.env` files are blocked, and every file the agent writes is formatted and linted. The guard fails closed: if it errors, the call is blocked. It matches command text, so it is a safety net, not a security boundary; the `package.json` scripts (e.g. `prepare`) are not protected because agents edit that file routinely. Git hooks and CI remain the gates. The lead agent of the feature lane merges a clean PR labelled `feature` or `bug` only by running the merge gate, `.claude/skills/review-round/merge-gate.mjs` (CLAUDE.md §2.1 step 6); every other PR, and everything labelled `needs-owner`, is merged by the owner. The gate, like the guard, catches mistakes; it is not a security boundary.
+AI agents (Claude Code) also run the hooks in `.claude/settings.json`: destructive commands, skipping git hooks, editing the hook files, git config files and the dev container config (listed in `.claude/hooks/rules.mjs`; the scripts in `.claude/hooks/` are reviewed in PRs like other code), merging PRs by a command of the agent's own, pushing to `main`, adding the `ready` label and reading `.env` files are blocked, and every file the agent writes is formatted and linted. The guard fails closed: if it errors, the call is blocked. Two shell guards of the Level 5 standard run next to it, `.claude/hooks/guard-bash.sh` (Bash: also `find -delete`, `git checkout .`, `git restore .`, dropping stashes, pruning history, writing git config) and `guard-files.sh` (Read and Grep: `.env` files); `bash .claude/hooks/test-guards.sh` tests both. The `permissions` in the same file deny reading other secrets (SSH and cloud keys, `*.pem`, gh's token and Claude Code's credentials, at their default paths and under `~/.sign-ins/` in the dev container), printing the environment, `gh auth`, `git credential`, `sudo`, `gh pr merge` and editing `.claude/settings.local.json` or git's own config and hooks; they ask the user first before an edit to `.claude/hooks/`, `.mcp.json` or `.github/`, and before `gh release`, `gh secret`, `gh variable`, `gh repo delete`, a publish, `ssh`, `scp` and `sftp` (their ask rules for `.claude/settings.json` and `lefthook.yml` never fire, because the Node guard blocks those edits outright). `disableAllHooks: false` and `disableBypassPermissionsMode` keep a user setting or `--dangerously-skip-permissions` from turning them off. These guards match command text, so they are a safety net, not a security boundary; the `package.json` scripts (e.g. `prepare`) are not protected because agents edit that file routinely. Git hooks and CI remain the gates. The lead agent of the feature lane merges a clean PR labelled `feature` or `bug` only by running the merge gate, `.claude/skills/review-round/merge-gate.mjs` (CLAUDE.md §2.1 step 6); every other PR, and everything labelled `needs-owner`, is merged by the owner. The gate, like the guard, catches mistakes; it is not a security boundary.
 
 ## Local Supabase
 

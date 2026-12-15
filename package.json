@@ -2,7 +2,7 @@
   "name": "musespace",
   "private": true,
   "type": "module",
-  "packageManager": "pnpm@10.23.0",
+  "packageManager": "pnpm@10.34.9",
   "engines": {
     "node": ">=24.22.1"
   },
@@ -23,11 +23,12 @@
     "vitest": "^5.0.5"
   },
   "scripts": {
-    "lint": "prettier --check . && eslint . && depcruise --config .dependency-cruiser.mjs --output-type err .",
+    "lint": "prettier --check . && eslint . --max-warnings 0 && depcruise --config .dependency-cruiser.mjs --output-type err .",
     "typecheck": "tsc",
-    "test": "vitest run --project unit --passWithNoTests",
+    "test": "vitest run --project unit",
     "test:integration": "pnpm db:migrate && vitest run --project integration",
-    "test:coverage": "vitest run --project unit --passWithNoTests --coverage",
+    "test:coverage": "vitest run --project unit --coverage",
+    "build": "pnpm --dir apps/web exec vite build",
     "test:e2e": "playwright install --only-shell chromium && playwright test",
     "db:migrate": "tsx scripts/with-local-supabase.ts pnpm --dir apps/api exec drizzle-kit migrate",
     "db:generate": "pnpm --dir apps/api exec drizzle-kit generate",

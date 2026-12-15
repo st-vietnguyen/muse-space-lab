@@ -1,0 +1,71 @@
+# Files that set the rules for code checks.
+# The main-protection ruleset requires a code owner's approval for any PR that changes them.
+# A line with several owners needs one approval from any of them, and an author cannot
+# approve their own PR, so with two owners each one reviews the other's changes.
+# Owners must have write access to the repo, or GitHub ignores them.
+# The list follows CHECK_CONFIG_PATHS in .claude/skills/review-round/merge-gate-rules.mjs.
+# A name without a leading / counts at any depth: ESLint and Prettier use the config
+# nearest to each file.
+
+# Lint, type, format, test, build and runtime config
+eslint.config.*                  @st-vietnguyen @vietnguyen1404
+.dependency-cruiser.*            @st-vietnguyen @vietnguyen1404
+.prettierrc*                     @st-vietnguyen @vietnguyen1404
+prettier.config.*                @st-vietnguyen @vietnguyen1404
+.prettierignore                  @st-vietnguyen @vietnguyen1404
+.editorconfig                    @st-vietnguyen @vietnguyen1404
+tsconfig*.json                   @st-vietnguyen @vietnguyen1404
+vitest.config.*                  @st-vietnguyen @vietnguyen1404
+playwright.config.*              @st-vietnguyen @vietnguyen1404
+/apps/web/vite.config.*          @st-vietnguyen @vietnguyen1404
+/package.json                    @st-vietnguyen @vietnguyen1404
+package.yaml                     @st-vietnguyen @vietnguyen1404
+package.yml                      @st-vietnguyen @vietnguyen1404
+package.json5                    @st-vietnguyen @vietnguyen1404
+.nvmrc                           @st-vietnguyen @vietnguyen1404
+.vscode/                         @st-vietnguyen @vietnguyen1404
+
+# The tests of the guards, the merge gate and the boundary rules
+/tests/hooks/                    @st-vietnguyen @vietnguyen1404
+/tests/boundaries/               @st-vietnguyen @vietnguyen1404
+/tests/fixtures/boundaries/      @st-vietnguyen @vietnguyen1404
+
+# What lint, the tests or the boundary rules skip: dist, node_modules, code among the fixtures
+dist/                            @st-vietnguyen @vietnguyen1404
+*node_modules*                   @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.js          @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.cjs         @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.mjs         @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.jsx         @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.ts          @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.cts         @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.mts         @st-vietnguyen @vietnguyen1404
+/tests/fixtures/**/*.tsx         @st-vietnguyen @vietnguyen1404
+
+# Install rules of the package manager, and code that runs on install
+/pnpm-workspace.yaml             @st-vietnguyen @vietnguyen1404
+/.npmrc                          @st-vietnguyen @vietnguyen1404
+.pnpmfile.cjs                    @st-vietnguyen @vietnguyen1404
+binding.gyp                      @st-vietnguyen @vietnguyen1404
+
+# git: what is ignored, how files are diffed and merged, nested repositories
+.gitignore                       @st-vietnguyen @vietnguyen1404
+.gitattributes                   @st-vietnguyen @vietnguyen1404
+.gitmodules                      @st-vietnguyen @vietnguyen1404
+
+# Ignore files of the security scanners (files may not exist yet)
+.semgrepignore                   @st-vietnguyen @vietnguyen1404
+/.gitleaks.toml                  @st-vietnguyen @vietnguyen1404
+/.gitleaksignore                 @st-vietnguyen @vietnguyen1404
+/osv-scanner.toml                @st-vietnguyen @vietnguyen1404
+
+# Agent hooks, git hooks, CI, the dev container, MCP servers (.mcp.json may not exist yet)
+/.claude/                        @st-vietnguyen @vietnguyen1404
+/lefthook.yml                    @st-vietnguyen @vietnguyen1404
+/.github/                        @st-vietnguyen @vietnguyen1404
+/.devcontainer/                  @st-vietnguyen @vietnguyen1404
+/.mcp.json                       @st-vietnguyen @vietnguyen1404
+
+# Instructions that steer the agents (AGENTS.md may not exist yet)
+/CLAUDE.md                       @st-vietnguyen @vietnguyen1404
+/AGENTS.md                       @st-vietnguyen @vietnguyen1404

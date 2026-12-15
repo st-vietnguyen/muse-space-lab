@@ -59,4 +59,18 @@ export default defineConfig(
   },
   // Claude Code hook scripts run on Node.js.
   { files: [".claude/hooks/**"], languageOptions: { globals: { process: "readonly" } } },
+  // Comments in source files can't switch rules off or reconfigure them: ESLint
+  // ignores them and reports each one, so `--max-warnings 0` fails.
+  { linterOptions: { noInlineConfig: true } },
+  // TypeScript directive comments switch type checking off: ban all of them, even an
+  // expect-error directive with a description (the rule allows that by default). No `files`: with
+  // checkJs in tsconfig.json the JavaScript files are type-checked too.
+  {
+    rules: {
+      "@typescript-eslint/ban-ts-comment": [
+        "error",
+        { "ts-expect-error": true, "ts-ignore": true, "ts-nocheck": true },
+      ],
+    },
+  },
 );

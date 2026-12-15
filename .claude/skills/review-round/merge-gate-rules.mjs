@@ -55,7 +55,7 @@
 /** @typedef {{ code: string, detail: string }} RefusalReason */
 
 // The jobs of .github/workflows/ci.yml; tests/hooks/merge-gate.test.mjs fails when the two differ.
-export const REQUIRED_CI_JOBS = ["checks", "e2e", "integration", "secrets"];
+export const REQUIRED_CI_JOBS = ["checks", "e2e", "integration", "secrets", "semgrep", "dependency-review"];
 
 export const Refusal = Object.freeze({
   GateNotOnMain: "gate-not-on-main",
@@ -119,6 +119,11 @@ const CHECK_CONFIG_PATHS = [
   /(^|\/)\.editorconfig$/i,
   /(^|\/)vitest\.config\.[cm]?[jt]s$/i,
   /(^|\/)playwright\.config\.[cm]?[jt]s$/i,
+  // The config of the app that CI builds and the browser tests serve (Vite reads a .js or .mjs config before a .ts one).
+  /(^|\/)vite\.config\.[cm]?[jt]s$/i,
+  // What the Semgrep job skips: a `*` in it leaves the scan nothing to scan, and the job passes. A file it pulls in
+  // with `:include` needs a rule here too.
+  /(^|\/)\.semgrepignore$/i,
   // The tests of the guard, of agent-check.sh and of this gate; the tests of the boundary rules and their fixtures.
   /^tests\/(hooks|boundaries|fixtures\/boundaries)(\/|$)/i,
   /(^|\/)tsconfig[^/]*\.json$/i,
