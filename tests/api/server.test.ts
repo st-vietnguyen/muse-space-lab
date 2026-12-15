@@ -3,11 +3,13 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ApiRefusal, type Me, type RefusalResult, Role } from "../../packages/contracts/src/index.js";
-import { SIGNED_IN_USER_ID } from "./support.js";
+import { authenticateGiving, exhibitionStoreWith, SIGNED_IN_USER_ID } from "./support.js";
 
 // Spec 008 T002: GET /health through Fastify's inject.
 // Spec 009 T004: the sign-in hook on every route but /health, GET /me, and CORS for the website's origin only
 // (FR-010, FR-012, FR-014 to FR-016). `authenticate` is a stub; the real one is in tests/integration/me.test.ts.
+// Spec 010 T004: the preflight of the website's exhibition requests (FR-011); every server gets a stub exhibition
+// store that no test here reaches.
 
 const OK_BODY = { status: "ok", database: "ok" };
 const UNAVAILABLE_BODY = { status: "unavailable", database: "unavailable" };
@@ -34,10 +36,6 @@ const NOT_INVITED: RefusalResult = { refusal: ApiRefusal.NotInvited };
 const NOT_SIGNED_IN_BODY = { error: "not-signed-in" };
 const NOT_INVITED_BODY = { error: "not-invited" };
 
-// A stub of the sign-in check that gives `result` for any header.
-const authenticateGiving = (result: Me | RefusalResult) =>
-  vi.fn<(authorization: string | undefined) => Promise<Me | RefusalResult>>(() => Promise.resolve(result));
-
 // The sign-in options of a server: the stub check and the website's origin.
 const signInGiving = (result: Me | RefusalResult) => ({
   authenticate: authenticateGiving(result),
@@ -46,14 +44,37 @@ const signInGiving = (result: Me | RefusalResult) => ({
 
 // A server whose health check always answers ok, with the given sign-in check.
 const serverWith = (authenticate: (authorization: string | undefined) => Promise<Me | RefusalResult>) =>
-  buildServer({ pingDatabase: () => Promise.resolve(), authenticate, webOrigin: WEB_ORIGIN });
+  buildServer({
+    pingDatabase: () => Promise.resolve(),
+    authenticate,
+    webOrigin: WEB_ORIGIN,
+    exhibitions: exhibitionStoreWith(),
+  });
 
-// The browser's preflight before a GET with the sign-in header.
-const preflightFrom = (origin: string) => ({
+// The browser's preflight before a request from the origin; by default a GET of /me with the sign-in header.
+const preflightFrom = (
+  origin: string,
+  { method = "GET", url = "/me", headers = "authorization" }: { method?: string; url?: string; headers?: string } = {},
+) => ({
   method: "OPTIONS" as const,
-  url: "/me",
-  headers: { origin, "access-control-request-method": "GET", "access-control-request-headers": "authorization" },
+  url,
+  headers: { origin, "access-control-request-method": method, "access-control-request-headers": headers },
 });
+
+// The names a CORS header lists, in lower case.
+const namesListedIn = (header: string | number | string[] | undefined) =>
+  String(header)
+    .toLowerCase()
+    .split(",")
+    .map((name) => name.trim());
+
+const EXHIBITION_URL = "/exhibitions/3b241101-e2bb-4255-8caf-4136c566a962";
+// The website's exhibition requests a browser asks about first: each sends the sign-in and a JSON body's content type.
+const EXHIBITION_PREFLIGHTS = [
+  { route: "POST /exhibitions", method: "POST", url: "/exhibitions", headers: "authorization,content-type" },
+  { route: "PUT /exhibitions/:id", method: "PUT", url: EXHIBITION_URL, headers: "authorization,content-type" },
+  { route: "DELETE /exhibitions/:id", method: "DELETE", url: EXHIBITION_URL, headers: "authorization,content-type" },
+];
 
 describe("buildServer", () => {
   test("should answer GET /health with 200, the ok body and a JSON content type when the ping resolves", async () => {
@@ -61,6 +82,7 @@ describe("buildServer", () => {
       pingDatabase: () => Promise.resolve(),
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
+      exhibitions: exhibitionStoreWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -76,6 +98,7 @@ describe("buildServer", () => {
       pingDatabase: () => Promise.reject(new Error("connection refused secret-host")),
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
+      exhibitions: exhibitionStoreWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -92,6 +115,7 @@ describe("buildServer", () => {
       pingDatabase: () => new Promise<void>(() => {}),
       healthTimeoutMs: 50,
       ...signInGiving(NOT_SIGNED_IN),
+      exhibitions: exhibitionStoreWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -109,7 +133,11 @@ describe("buildServer", () => {
 
     test("should give no answer at 2999 ms and the 503 unavailable body at 3000 ms when the ping never settles", async () => {
       vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
-      const server = buildServer({ pingDatabase: () => new Promise<void>(() => {}), ...signInGiving(NOT_SIGNED_IN) });
+      const server = buildServer({
+        pingDatabase: () => new Promise<void>(() => {}),
+        ...signInGiving(NOT_SIGNED_IN),
+        exhibitions: exhibitionStoreWith(),
+      });
       let isAnswered = false;
       const pending = server.inject({ method: "GET", url: "/health" }).finally(() => {
         isAnswered = true;
@@ -135,6 +163,7 @@ describe("buildServer", () => {
       pingDatabase: () => (isDatabaseUp ? Promise.resolve() : Promise.reject(new Error("down"))),
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
+      exhibitions: exhibitionStoreWith(),
     });
 
     expect((await server.inject({ method: "GET", url: "/health" })).statusCode).toBe(503);
@@ -149,6 +178,7 @@ describe("buildServer", () => {
       pingDatabase: () => Promise.resolve(),
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(ME),
+      exhibitions: exhibitionStoreWith(),
     });
 
     expect((await server.inject({ method: "GET", url: "/unknown" })).statusCode).toBe(404);
@@ -161,6 +191,7 @@ describe("buildServer", () => {
       pingDatabase: () => Promise.resolve(),
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(ME),
+      exhibitions: exhibitionStoreWith(),
     });
 
     expect([404, 405]).toContain((await server.inject({ method, url: "/health" })).statusCode);
@@ -174,6 +205,7 @@ describe("buildServer", () => {
       },
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
+      exhibitions: exhibitionStoreWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -402,6 +434,40 @@ describe("CORS", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.headers["access-control-allow-origin"]).toBeUndefined();
+    await server.close();
+  });
+});
+
+describe("CORS for the exhibition requests", () => {
+  test.each(EXHIBITION_PREFLIGHTS)(
+    "should allow the website's preflight for $route with its origin, the method and both headers, without calling authenticate",
+    async (preflight) => {
+      const authenticate = authenticateGiving(NOT_SIGNED_IN);
+      const server = serverWith(authenticate);
+
+      const response = await server.inject(preflightFrom(WEB_ORIGIN, preflight));
+
+      expect([200, 204]).toContain(response.statusCode);
+      expect(response.headers["access-control-allow-origin"]).toBe(WEB_ORIGIN);
+      expect(namesListedIn(response.headers["access-control-allow-methods"])).toContain(preflight.method.toLowerCase());
+      expect(namesListedIn(response.headers["access-control-allow-headers"])).toEqual(
+        expect.arrayContaining(["authorization", "content-type"]),
+      );
+      expect(authenticate).not.toHaveBeenCalled();
+      await server.close();
+    },
+  );
+
+  // Only what the requests need (FR-011): @fastify/cors without its lists allows PATCH and echoes any header asked for.
+  test("should list neither PATCH nor a header the website does not send in the website's preflight", async () => {
+    const server = serverWith(authenticateGiving(NOT_SIGNED_IN));
+
+    const response = await server.inject(
+      preflightFrom(WEB_ORIGIN, { method: "PATCH", url: EXHIBITION_URL, headers: "authorization,x-creator-id" }),
+    );
+
+    expect(namesListedIn(response.headers["access-control-allow-methods"])).not.toContain("patch");
+    expect(namesListedIn(response.headers["access-control-allow-headers"])).not.toContain("x-creator-id");
     await server.close();
   });
 });

@@ -11,7 +11,7 @@ import {
   type NewExhibition,
   RoomTemplate,
 } from "../../packages/contracts/src/index.js";
-import { trackedUserIds } from "./auth-support.js";
+import { codeToken, type SignedInUser, trackedEmails, trackedUserIds } from "./auth-support.js";
 import { removeUser, type useLocalDatabase } from "./support.js";
 
 // Spec 010: creators with exhibitions on the local database, what a test sets or reads by SQL, and the removal of a
@@ -107,5 +107,34 @@ export async function storedRowOf(database: Database, id: string): Promise<Store
     createdAt: String(row.created_at),
     updatedAt: String(row.updated_at),
     deletedAt: row.deleted_at === null ? null : String(row.deleted_at),
+  };
+}
+
+// Spec 010 T004: creators signed in through the local sign-in service, for the routes on the server in-process.
+// `invitedEmail` puts a new address on the invitation list; `signedIn` keeps the user id of a sign-in, so its creator
+// record and exhibitions, if any, are removed after the test; `invitedCreator` does both for a code sign-in, as the
+// website signs in. The invitations a test made are removed after it.
+export function useSignedInCreators(connection: DatabaseConnection) {
+  const { keepCreatorId } = useCreators(connection);
+  const { newEmail, takeUsedEmails } = trackedEmails();
+  afterEach(async () => {
+    const store = creatorStore(connection.database);
+    await Promise.all(takeUsedEmails().map((email) => store.removeInvitation(email)));
+  });
+
+  const invitedEmail = async (label: string) => {
+    const email = newEmail(label);
+    await creatorStore(connection.database).addInvitation(email);
+    return email;
+  };
+  const signedIn = async (signIn: Promise<SignedInUser>) => {
+    const { accessToken, userId } = await signIn;
+    keepCreatorId(userId);
+    return { userId, authorization: `Bearer ${accessToken}` };
+  };
+  return {
+    invitedEmail,
+    signedIn,
+    invitedCreator: async (label: string) => signedIn(codeToken(await invitedEmail(label))),
   };
 }

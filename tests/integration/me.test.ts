@@ -4,6 +4,7 @@ import { createTokenVerifier } from "../../apps/api/src/auth/token.js";
 import { authenticate } from "../../apps/api/src/creators/authenticate.js";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { buildServer } from "../../apps/api/src/server.js";
+import { exhibitionStoreWith } from "../api/support.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
 import {
   claimsOf,
@@ -43,6 +44,7 @@ beforeAll(() => {
       store: creatorStore(connection.database),
     }),
     webOrigin: WEB_ORIGIN,
+    exhibitions: exhibitionStoreWith(),
   });
 });
 

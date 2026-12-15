@@ -24,6 +24,7 @@ apps/api/
     ├── main.ts                    # settingFaultLine (T001); + exhibitionStore wired into buildServer (T004)
     ├── invitations-command.ts     # settingFaultLine (T001)
     ├── server.ts                  # + exhibitions option, the exhibition routes, CORS methods and headers, error handler
+    ├── refusal.ts                 # sendRefusal(reply, statusCodes, { error }): the one refusal reply, sign-in and exhibitions (T004)
     ├── database/schema.ts         # + exhibitions
     └── exhibitions/
         ├── exhibition-schemas.ts  # newExhibitionSchema, exhibitionChangeSchema, exhibitionIdSchema (FR-005, FR-008)
@@ -99,9 +100,10 @@ tests/
   - `PUT /exhibitions/:id` → 200 `Exhibition`; the body through `exhibitionChangeSchema`.
   - `DELETE /exhibitions/:id` → 204.
   - A fault answers `EXHIBITION_FAULT_STATUS_CODES[fault]` with `{ error: fault }` (`satisfies ExhibitionRefused`). An `:id` that is not a UUID → `NotFound` without asking the store (FR-008).
-- `exhibition-schemas.ts`: strict Zod objects built from the contracts' enums and limits (`z.enum(ContentLanguage)`, `z.literal(RoomTemplate.Minimal)`); the title `z.string().trim().min(1).max(TITLE_MAX_LENGTH)`; the description `z.string().max(DESCRIPTION_MAX_LENGTH)`; the revision `z.int().min(1)`. Lengths are UTF-16 code units on both sides (Zod's `max`, the field's `maxLength`).
+- `exhibition-schemas.ts`: strict Zod objects built from the contracts' enums and limits (`z.enum(ContentLanguage)`, `z.literal(RoomTemplate.Minimal)`); the title `z.string().trim().min(1).max(TITLE_MAX_LENGTH)`; the description `z.string().max(DESCRIPTION_MAX_LENGTH)`; both refuse U+0000, which Postgres `text` cannot store; the revision `z.int().min(1)`. Lengths are UTF-16 code units on both sides (Zod's `max`, the field's `maxLength`).
 - `buildServer` gains a required `exhibitions` option (no server without it, as for `authenticate` in 009). The existing callers (`tests/api/server.test.ts`, `tests/integration/health.test.ts`, `tests/integration/me.test.ts`) get a stub store from `tests/api/support.ts` that fails any call; nothing else in them changes.
 - An error handler: a body Fastify cannot read is answered 400 `{ error: "invalid" }`: Fastify's content-type parser errors, by their codes (`FST_ERR_CTP_*`: an empty JSON body, broken JSON, a body over the size limit, which Fastify gives 413, a content type it does not parse, 415), and its JSON parse errors (status 400); any other error is a 500 without detail, as the sign-in hook's.
+- `frameworkErrors` (Fastify option): a path the router refuses before any route (not URL-decodable, `FST_ERR_BAD_URL`; a parameter over `maxParamLength`, `FST_ERR_MAX_PARAM_LENGTH`) gets the same sign-in check as the hook (one function), then `NotFound` (FR-008, FR-009); any other framework error is a 500 without detail.
 - CORS (`@fastify/cors`, as in 009): methods `GET`, `POST`, `PUT`, `DELETE`; allowed headers `authorization`, `content-type`; the origin still compared exactly with `webOrigin`.
 - `main.ts` builds `exhibitionStore(connection.database)` and passes it.
 
