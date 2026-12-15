@@ -1,10 +1,11 @@
 import { ApiRefusal } from "@musespace/contracts";
 import { useQueryClient } from "@tanstack/react-query";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 
 import { meQueryOf } from "../creator-studio/api.js";
 import { SignInMessage, SignInStep } from "../enums/index.js";
 import { STUDIO_PATH } from "../page.js";
+import { createPageState } from "./page-state.js";
 import type { Session } from "./session.js";
 
 // Spec 009 FR-001 to FR-005: the sign-in page's steps. A code is asked for any valid email and answered the same way
@@ -17,42 +18,17 @@ export const useSignIn = (session: Session) => {
   const [email, setEmail] = useState("");
   const [code, setCode] = useState("");
   const [message, setMessage] = useState<SignInMessage | null>(null);
-  // Counts the changes of the step and of the email: an answer applies only to the page state it was asked from.
-  const pageStateRef = useRef(0);
-  // The page state a code request, or a check of a code, runs for; null while none runs.
-  const sendingForRef = useRef<number | null>(null);
-  const checkingForRef = useRef<number | null>(null);
-
-  const changePageState = () => {
-    pageStateRef.current += 1;
-  };
+  // Changes with the step and the email: an answer applies only to the page state it was asked from.
+  const [pageState] = useState(createPageState);
 
   const moveTo = (nextStep: SignInStep) => {
     if (nextStep === step) return;
-    changePageState();
+    pageState.change();
     setStep(nextStep);
   };
 
-  /**
-   * Runs `work` for the page state of now. A call while the same work runs for the same state does nothing, as it
-   * would ask the same again: its answer could replace the first one's, as the service's refusal of a code asked too
-   * soon would (FR-001), or end a right code as wrong (FR-003). `work` gets `isCurrent`, which says whether the page
-   * is still in that state, so an answer that comes after the step or the email changed applies to nothing.
-   */
-  const onceForPageState =
-    (runningForRef: RefObject<number | null>, work: (isCurrent: () => boolean) => Promise<void>) => async () => {
-      const startedFor = pageStateRef.current;
-      if (runningForRef.current === startedFor) return;
-      runningForRef.current = startedFor;
-      try {
-        await work(() => pageStateRef.current === startedFor);
-      } finally {
-        if (runningForRef.current === startedFor) runningForRef.current = null;
-      }
-    };
-
   const handleEmailChange = (nextEmail: string) => {
-    changePageState();
+    pageState.change();
     setEmail(nextEmail);
   };
 
@@ -91,8 +67,8 @@ export const useSignIn = (session: Session) => {
     setMessage(SignInMessage.NotInvited);
   };
 
-  const handleSendCode = onceForPageState(sendingForRef, sendCode);
-  const handleSignIn = onceForPageState(checkingForRef, checkCode);
+  const handleSendCode = () => pageState.runSend(sendCode);
+  const handleSignIn = () => pageState.runCheck(checkCode);
 
   useEffect(() => {
     void session.accessToken().then((token) => {

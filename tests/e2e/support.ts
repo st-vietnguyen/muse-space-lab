@@ -86,6 +86,13 @@ export async function holdBack(
   return release;
 }
 
+/** Waits until the page has drawn two more animation frames, so it has acted on what came before. */
+export async function nextFrames(page: Page): Promise<void> {
+  await page.evaluate(async () => {
+    for (const frame of [1, 2]) await new Promise((resolve) => requestAnimationFrame(() => resolve(frame)));
+  });
+}
+
 /** Every request the page makes from now on. */
 export function collectRequests(page: Page): Request[] {
   const requests: Request[] = [];

@@ -12,6 +12,7 @@ import {
   type SignedInUser,
   trackedEmails,
   trackedUserIds,
+  uniqueEmail,
   withSignatureOf,
 } from "./auth-support.js";
 import { removeUser, useLocalDatabase, usersWithId } from "./support.js";
@@ -93,7 +94,7 @@ describe("GET /me with a sign-in that is refused", () => {
     await invite(invitedEmail);
     const [invited, other] = await Promise.all([
       tracked(codeToken(invitedEmail)),
-      tracked(codeToken(newEmail("me-forged-other"))),
+      tracked(codeToken(uniqueEmail("me-forged-other"))),
     ]);
     const answer = await getMe(`Bearer ${withSignatureOf(invited.accessToken, other.accessToken)}`);
 
@@ -126,7 +127,7 @@ describe("GET /me with a sign-in that is refused", () => {
   });
 
   test("should answer 403 not-invited, and record no creator, for the code token of an email not on the list", async () => {
-    const { accessToken, userId } = await tracked(codeToken(newEmail("me-not-invited")));
+    const { accessToken, userId } = await tracked(codeToken(uniqueEmail("me-not-invited")));
 
     expect(await getMe(`Bearer ${accessToken}`)).toStrictEqual({ statusCode: 403, body: NOT_INVITED_BODY });
     expect(await usersWithId(connection.database, userId)).toEqual([]);

@@ -75,6 +75,7 @@ The owner adds and removes invited emails without changing code.
 - The website was built without the sign-in service's address or public key, or without the server's address: the sign-in page and the creator area say that sign-in is not available; the visitor pages work as before.
 - An invited creator removed from the list while the creator area is open: the next answer of the server refuses them; the creator area ends the sign-in and shows the refusal message.
 - A browser page from another origin than the website calls the server: the browser is not allowed to read the answer.
+- An answer to a code request or a code check that arrives after the person changed the email or the step changes nothing on the page; a refusal still ends the sign-in (FR-004), and a right code still opens the creator area (FR-005).
 
 ## Functional requirements
 
