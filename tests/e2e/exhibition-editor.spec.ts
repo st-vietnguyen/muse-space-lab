@@ -517,6 +517,24 @@ test.describe("the editor and a renewal of the sign-in", () => {
     ]);
   });
 
+  test("should show no editor and send no exhibition request while the first /me at the editor's address is unavailable, and load the editor once with Try again", async ({
+    page,
+  }) => {
+    const { exhibitions } = await signInWithExhibitions(page, [EXHIBITION]);
+    const restoreMe = await failApi(page, "/me");
+
+    await page.goto(editorPathOf(EXHIBITION.id));
+
+    await expect(alertOf(page).filter({ hasText: CREATOR_AREA_UNAVAILABLE })).toBeVisible();
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+    expect(callsTo(exhibitions, EXHIBITION_PATH)).toHaveLength(0);
+    await expect(titleFieldOf(page)).toHaveCount(0);
+    await restoreMe();
+    await switchOf(page, TRY_AGAIN).click();
+    await expect(titleFieldOf(page)).toHaveValue(EXHIBITION.title);
+    expect(callsTo(exhibitions, EXHIBITION_PATH).map(({ method }) => method)).toEqual(["GET"]);
+  });
+
   test("should keep the editor and what was typed while the creator area cannot reach the server after a renewal, and save it after Try again", async ({
     page,
   }) => {
