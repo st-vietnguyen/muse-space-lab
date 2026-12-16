@@ -17,14 +17,14 @@ const FAILURE_KEYS = {
 // Spec 010 FR-014, FR-020: the creation form at /studio/new.
 export const NewExhibitionPage = ({ session }: NewExhibitionPageProps) => {
   const { t } = useTranslation();
-  const { fields, isSubmitted, isPending, failure, setFields, handleSubmit } = useNewExhibition(session);
+  const { fields, isSubmitted, isCreating, failure, setFields, handleSubmit } = useNewExhibition(session);
 
   return (
     <form noValidate onSubmit={handleSubmit}>
       <h2>{t("studio.newExhibition.title")}</h2>
       <ExhibitionFields fields={fields} shouldNameMissing={isSubmitted} onFieldsChange={setFields} />
       {failure !== undefined && <p role="alert">{t(FAILURE_KEYS[failure])}</p>}
-      <button type="submit" disabled={isPending}>
+      <button type="submit" disabled={isCreating}>
         {t("studio.newExhibition.create")}
       </button>
     </form>

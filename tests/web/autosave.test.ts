@@ -231,6 +231,27 @@ describe("autosaveStepOf, a conflict", () => {
     expect(savesOf(events).at(-1)).toStrictEqual({ ...FIRST_FIELDS, revision: 6 });
     expectNoSave(lastStepOf(events), { saveState: SaveState.Saved, fields: FIRST_FIELDS, revision: 7 });
   });
+
+  // Both choices stay on the page while a choice reads the latest version, so the second one's read may come back
+  // after the first one's save has started.
+  test.each([
+    ["load latest", LOAD_LATEST],
+    ["a second overwrite", overwrite(6)],
+  ])("should keep saving the overwrite, starting no save, on %s after the overwrite started", (_name, event) => {
+    expectNoSave(lastStepOf([...IN_CONFLICT, overwrite(5), event]), {
+      saveState: SaveState.Saving,
+      fields: FIRST_FIELDS,
+      revision: 5,
+    });
+  });
+
+  test("should be saved with the fields on the page when the overwrite is answered after a late load latest", () => {
+    expectNoSave(lastStepOf([...IN_CONFLICT, overwrite(5), LOAD_LATEST, savedAt(6)]), {
+      saveState: SaveState.Saved,
+      fields: FIRST_FIELDS,
+      revision: 6,
+    });
+  });
 });
 
 describe("autosaveStepOf, a failed save", () => {

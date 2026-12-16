@@ -23,7 +23,8 @@ import {
   TITLE_LIMIT,
   titleFieldOf,
 } from "./exhibition-support.js";
-import { expectNoScriptRan, MARKUP, switchOf } from "./support.js";
+import { NOTHING_HAPPENS_MS } from "./gallery-support.js";
+import { expectNoScriptRan, holdBack, MARKUP, switchOf } from "./support.js";
 
 // Spec 010 T005: the dashboard at /studio and the creation form at /studio/new (US1 scenarios 1 to 3, US3 scenario 4,
 // FR-005, FR-013, FR-014, FR-020, FR-023, SC-001), with stand-ins for the sign-in service and the server
@@ -48,6 +49,8 @@ const CREATION_FAILED = "The exhibition could not be created. Try again.";
 const CREATION_REFUSED = "The exhibition could not be created. Check the title, description and language.";
 const NEW_EXHIBITION_URL = /\/studio\/new$/;
 const EDITOR_URL = /\/studio\/exhibitions\/[0-9a-f-]{36}$/;
+/** The editor pages, as the website serves them (not the server's exhibition paths). */
+const EDITOR_PAGES = "**/studio/exhibitions/*";
 
 const TITLE = "Spring light";
 const DESCRIPTION = "Paintings of the river at dawn.";
@@ -374,6 +377,34 @@ test.describe("the creation form", () => {
 
     await expect(page).toHaveURL(EDITOR_URL);
     expect(callsTo(exhibitions, EXHIBITIONS_PATH, "POST").map(({ body }) => body.title)).toEqual([TITLE]);
+  });
+
+  // Added after the code (branch self-review before the PR).
+  test("should send one creation when Create is clicked again after the creation is answered, while the editor loads", async ({
+    page,
+  }) => {
+    const { exhibitions } = await signInWithExhibitions(page);
+    await openNewExhibitionForm(page);
+    await fillForm(page);
+    // Where "Create" is: while the editor page is held back, the locators and page.evaluate wait for it to load; a person
+    // sees the old page and clicks it.
+    const createBox = await switchOf(page, CREATE).boundingBox();
+    if (createBox === null) throw new Error("Create is not shown");
+    const releaseEditor = await holdBack(page, EDITOR_PAGES);
+    const editorRequest = page.waitForRequest(EDITOR_PAGES);
+
+    await switchOf(page, CREATE).click();
+    await editorRequest;
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+    await page.mouse.click(createBox.x + createBox.width / 2, createBox.y + createBox.height / 2);
+
+    await page.waitForTimeout(NOTHING_HAPPENS_MS);
+    expect(callsTo(exhibitions, EXHIBITIONS_PATH, "POST")).toHaveLength(1);
+    releaseEditor();
+    await expect(page).toHaveURL(EDITOR_URL);
+    await expect(titleFieldOf(page)).toHaveValue(TITLE);
+    expect(callsTo(exhibitions, EXHIBITIONS_PATH, "POST")).toHaveLength(1);
+    expect(exhibitions.stored).toHaveLength(1);
   });
 
   test("should keep the title at 120 and the description at 2000 characters when more is typed", async ({ page }) => {

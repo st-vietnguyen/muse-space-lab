@@ -579,6 +579,36 @@ test.describe("the editor and a renewal of the sign-in", () => {
       body: { title: MY_TITLE, ...UNCHANGED, revision: 4 },
     });
   });
+
+  // Added after the code (the owner's answer to the hand-over on #23: "renew once" is once per refusal).
+  test("should renew again, keep the sign-in and save with the newest sign-in when a later save is refused as not signed in after a renewal ended", async ({
+    page,
+  }) => {
+    const { auth, exhibitions } = await openEditor(page, EXHIBITION);
+    exhibitions.nextRequestEnds = "sign-in";
+    await typeTitleAndWait(page, "Spring light at");
+    await expect.poll(() => savesTo(exhibitions).length).toBe(2);
+    await expect(saveStatusOf(page)).toHaveText(SAVED);
+    expect(callsTo(auth, RENEWAL_PATH)).toHaveLength(1);
+    exhibitions.nextRequestEnds = "sign-in";
+
+    await typeTitleAndWait(page, MY_TITLE);
+
+    await expect.poll(() => callsTo(auth, RENEWAL_PATH).length).toBe(2);
+    await expect.poll(() => savesTo(exhibitions).length).toBe(4);
+    await expect(saveStatusOf(page)).toHaveText(SAVED);
+    await expect(titleFieldOf(page)).toHaveValue(MY_TITLE);
+    expect(callsTo(auth, SIGN_OUT_PATH)).toHaveLength(0);
+    expect(callsTo(auth, RENEWAL_PATH).map(({ body }) => body.refresh_token)).toEqual([
+      sessionOf(auth).refreshToken,
+      sessionOf(auth, 2).refreshToken,
+    ]);
+    expect(savesTo(exhibitions).at(-1)).toMatchObject({
+      authorization: `Bearer ${sessionOf(auth, 3).accessToken}`,
+      body: { title: MY_TITLE, ...UNCHANGED, revision: 5 },
+    });
+    expect(storedOf(exhibitions)).toMatchObject({ title: MY_TITLE, revision: 6 });
+  });
 });
 
 test.describe("leaving the editor", () => {

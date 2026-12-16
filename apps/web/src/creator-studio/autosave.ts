@@ -81,7 +81,10 @@ const answeredStateOf = (state: AutosaveState, result: ExhibitionResult<Exhibiti
   return { ...answered, saveState: isHeld && saveState !== SaveState.Gone ? SaveState.Invalid : saveState };
 };
 
-/** Spec 010 FR-016 to FR-018: what `event` does to the editor's changes `state`, and the save it starts, if any. */
+/**
+ * Spec 010 FR-016 to FR-018: what `event` does to the editor's changes `state`, and the save it starts, if any. A choice
+ * of a conflict counts only in the conflict: the other choice's read may come back after the first one was applied.
+ */
 export const autosaveStepOf = (state: AutosaveState, event: AutosaveEvent): AutosaveStep => {
   if (state.saveState === SaveState.Gone) return stepTo(state);
   switch (event.kind) {
@@ -94,7 +97,7 @@ export const autosaveStepOf = (state: AutosaveState, event: AutosaveEvent): Auto
     case AutosaveEventKind.TryAgain:
       return state.saveState === SaveState.Failed ? saveWith(state, state.revision) : stepTo(state);
     case AutosaveEventKind.LoadLatest:
-      return stepTo(autosaveStateOf(event.exhibition));
+      return stepTo(state.saveState === SaveState.Conflict ? autosaveStateOf(event.exhibition) : state);
     case AutosaveEventKind.Overwrite:
       return state.saveState === SaveState.Conflict ? saveWith(state, event.revision) : stepTo(state);
   }
