@@ -2,6 +2,8 @@ import { ImageFailure, ImageType, ImageVariant, VARIANT_LONG_EDGES } from "@muse
 import { checkOriginal, copySizeOf } from "@musespace/domain";
 import sharp, { type FormatEnum, type SharpOptions } from "sharp";
 
+import { MS_PER_SECOND } from "../time.js";
+
 // Memory (FR-015): libvips works on one thread and keeps no decoded image between calls.
 sharp.concurrency(1);
 sharp.cache(false);
@@ -11,8 +13,6 @@ sharp.cache(false);
 const READ_OPTIONS = { limitInputPixels: false, failOn: "error", animated: false } as const satisfies SharpOptions;
 
 const WEBP_QUALITY = 82;
-
-const MS_PER_SECOND = 1000;
 
 /**
  * Sharp stops a copy once the whole seconds it has run reach its timeout, so it may give up to this long before the

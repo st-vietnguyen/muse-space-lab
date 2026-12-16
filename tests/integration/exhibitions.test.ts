@@ -11,7 +11,7 @@ import { ExhibitionStatus } from "../../packages/contracts/src/index.js";
 import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
 import { codeToken, passwordToken, uniqueEmail } from "./auth-support.js";
-import { setStatus, storedRowOf, useSignedInCreators } from "./exhibition-support.js";
+import { setStatus, storedRowOf, useSignedInCreators, UUID_PATTERN } from "./exhibition-support.js";
 import { useLocalDatabase } from "./support.js";
 
 // Spec 010 T004: the exhibition routes on the server in-process, with the real token check on the local sign-in
@@ -23,7 +23,6 @@ import { useLocalDatabase } from "./support.js";
 // removed after it.
 
 const WEB_ORIGIN = "http://localhost:5173";
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const EXHIBITION_REQUEST_COUNT = 5;
 

@@ -22,9 +22,12 @@ apps/api/
 └── src/
     ├── settings.ts                 # + the five storage settings
     ├── enums/setting-name.ts       # + their names
+    ├── enums/media-kind.ts         # MediaKind (the `kind` column), exported through enums/index.ts
+    ├── time.ts                     # MS_PER_SECOND, shared by media.ts and process-image.ts
     ├── main.ts                     # + storage, queue and media store wired into buildServer
     ├── server.ts                   # + media option, the media routes
     ├── database/schema.ts          # + mediaAssets
+    ├── database/rows.ts            # Executor and foundRow, shared by the exhibitions and media stores (exhibitions/exhibitions.ts imports them)
     └── media/
         ├── storage.ts              # MediaStorage: upload address, size, read, write a copy, public address (S3 API)
         ├── process-image.ts        # processImage({ original, declaredType, usedBytesOthers, timeLeftMs }): the checks of the file and the three copies (sharp)
@@ -90,7 +93,7 @@ tests/
 - `oneAtATime()`: a promise chain; `run(task)` waits for the tasks before it, runs `task`, and passes on its result or error without breaking the chain (FR-014). One per server process, made in `main.ts`.
 - One clock: the API's (`now()` given to `mediaRoutes`, passed into every store call and every domain rule). The database's `now()` is never compared with it; `processing_started_at` and `upload_expires_at` are written from the API's time.
 - The confirm route, in this order: `read` (ownership, FR-011); a pending image: `sizeOf(originalKey)` before anything changes: no object and the upload not over (`isUploadOver`) → `not-uploaded`, nothing changed; no object and the upload over → `settle` marks it failed `not-uploaded` and the route answers it; then the store's `beginProcessing` (in a transaction: row `for update`, `decideProcessing`, then `status = processing`, `attempt = attempt + 1`, `processing_started_at = now`, and on a confirm `size` = the size `sizeOf` just measured, so a confirmed original counts its real size from the confirm on, FR-008), then `queue.run(...)`. The retry route: `beginProcessing` with `isRetry`, then `queue.run(...)`.
-- The attempt has one deadline, `processing_started_at + PROCESSING_TIMEOUT_MS` (the wait in the queue counts, FR-014). Inside `queue.run`: no time left → `finish` with `processing-failed` at once; else an `AbortSignal.timeout(remaining)` given to every storage call (the SDK's `abortSignal`) and to `processImage` a `timeLeftMs` from the same deadline (it sets sharp's timeout before each step, above); the attempt reads the original, runs `processImage`, writes the three copies under `images/<random uuid>/<variant>.webp` in `media-public`, then the store's `finish(id, attempt, result, now)`: one `update … where id and attempt and status = 'processing' and processing_started_at > now - PROCESSING_TIMEOUT_MS` (a late or replaced attempt changes nothing, FR-006). Any throw or abort inside → `finish` with `processing-failed`. So no attempt holds the queue past its own deadline. The route answers the image as the store then reads it (`statusAt`).
+- The attempt has one deadline, `processing_started_at + PROCESSING_TIMEOUT_MS` (the wait in the queue counts, FR-014). Inside `queue.run`: no time left → `finish` with `processing-failed` at once; else an `AbortSignal.timeout(remaining)` given to every storage call (the SDK's `abortSignal`) and to `processImage` a `timeLeftMs` from the same deadline (it sets sharp's timeout before each step, above); the attempt reads the original, runs `processImage`, writes the three copies under `images/<random uuid>/<variant>.webp` in `media-public`, then the store's `finish({ id, attempt, result, now })`: one `update … where id and attempt and status = 'processing' and processing_started_at >= now - PROCESSING_TIMEOUT_MS` (a late or replaced attempt changes nothing, FR-006; at exactly 10 minutes the image is still answered processing by `statusAt`, so its result is stored). Any throw or abort inside → `finish` with `processing-failed`. So no attempt holds the queue past its own deadline. The route answers the image as the store then reads it (`statusAt`).
 - Memory (FR-015): `tests/integration/image-memory.test.ts` starts a child Node process (`tsx`) that builds a 50,000,000-pixel JPEG of 15 to 20 MiB in memory (gaussian noise of spread 28 around grey, about 17.6 MiB: a smooth gradient compresses far below 15 MiB, full noise is 29 MB), then runs `processImage` on it as the server does, sampling `process.memoryUsage().rss` every 20 ms, and prints the peak; the test fails over 350 MB and writes the peak into its output. The trial while planning (sharp 0.35.5, Node 24.22.1, noise JPEG of 29 MB, 3 WebP copies): 287 MB peak. In `pnpm test:integration` (not the pre-push unit run: about 10 s and 300 MB).
 
 ### Storage (FR-002, FR-016)
@@ -114,14 +117,14 @@ tests/
 
 ### The store (FR-006 to FR-011)
 
-`mediaStore(database)`, every function given the creator's id first:
+`mediaStore(database)`, every function given the creator's id first. It answers an image as `StoredMediaImage`: `MediaImage` with each copy's storage `key` in place of its `url` (the store stays free of storage); the routes (T006) map each key to its address with `publicUrlOf`.
 
-- `list(creatorId, now)`: the creator's images, `created_at desc, id`, as `MediaImage[]` through `statusAt`, and `usedBytes` (`usedBytesOf`).
+- `list(creatorId, now)`: the creator's images, `created_at desc, id`, as `StoredMediaImage[]` through `statusAt`, and `usedBytes` (`usedBytesOf`).
 - `read(creatorId, id, now)`: `decideImageRead`, then the image.
-- `pendingOver(creatorId, now)`: the creator's pending images with `isUploadOver`; `settle(id, now)`: marks a pending image whose upload is over failed `not-uploaded` (conditional on both). The upload route first settles: for each image of `pendingOver`, `sizeOf`; no object → `settle`; an object → left pending (FR-008).
+- `pendingOver(creatorId, now)`: the creator's pending images with `isUploadOver`; `settle(creatorId, id, now)`: marks the creator's pending image whose upload is over failed `not-uploaded` (conditional on owner, state and time). The upload route first settles: for each image of `pendingOver`, `sizeOf`; no object → `settle`; an object → left pending (FR-008).
 - `requestUpload(creatorId, request, now)`: one transaction that locks the creator's `users` row `for update` (so two requests of one creator run one after the other, FR-009), counts `usedBytesOf`, asks `decideUploadRequest`, inserts the pending image with `upload_expires_at = now + 15 min`; answers the stored image or `{ fault }`.
-- `beginProcessing(creatorId, id, { isRetry, now })`: the row `for update`, `decideProcessing`, then the update above; answers `{ attempt, declaredType, originalKey, usedBytesOthers }` or `{ fault }` (`usedBytesOthers` counted under the same lock on the user row).
-- `finish(id, attempt, result, now)`: the conditional update (compared with `now`, above); ready sets `size`, `width`, `height`, `is_soft`, `variants`, `variants_size`; failed sets `failure` (and `size` when known).
+- `beginProcessing(creatorId, id, { isRetry, now, size? })` (`size`: the original's real size, given on a confirm and stored; a retry keeps the stored size): the row `for update`, `decideProcessing`, then the update above; answers `{ attempt, declaredType, originalKey, usedBytesOthers }` or `{ fault }` (`usedBytesOthers` counted under the same lock on the user row).
+- `finish({ id, attempt, result, now })` (one object, `.claude/rules/code-conventions.md`): the conditional update (compared with `now`, above); ready sets `size`, `width`, `height`, `is_soft`, `variants`, `variants_size`; failed sets `failure` (the size stays the one the confirm stored).
 - Values reach it only through the route schemas; ids are checked as UUIDs first.
 
 ### The routes (FR-001 to FR-017)

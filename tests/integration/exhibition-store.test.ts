@@ -13,11 +13,13 @@ import {
   CHECK_VIOLATION_CODE,
   createExhibition,
   FOREIGN_KEY_VIOLATION_CODE,
+  isoTimeOf,
   markDeleted,
   NEW_EXHIBITION,
   setStatus,
   storedRowOf,
   useCreators,
+  UUID_PATTERN,
 } from "./exhibition-support.js";
 import { listApplicationTables, useLocalDatabase } from "./support.js";
 
@@ -29,9 +31,6 @@ import { listApplicationTables, useLocalDatabase } from "./support.js";
 // is new to this run; their exhibitions and records are removed after each test.
 
 const CONCURRENT_CHANGES = 5;
-// "YYYY-MM-DDTHH:MM:SS.mmm": the part of a stored time that a JavaScript date keeps.
-const ISO_TIME_TO_MILLISECONDS_LENGTH = 23;
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const NOT_FOUND = { fault: ExhibitionFault.NotFound };
 const REVISION_CHANGED = { fault: ExhibitionFault.RevisionChanged };
 
@@ -51,9 +50,6 @@ const connection = useLocalDatabase();
 const { keepCreatorId, newCreator } = useCreators(connection);
 
 const store = () => exhibitionStore(connection.database);
-
-// The list's time of a row: its stored `updated_at` in ISO form, cut to the millisecond as a JavaScript date is.
-const isoTimeOf = (storedTime: string) => `${storedTime.slice(0, ISO_TIME_TO_MILLISECONDS_LENGTH)}Z`;
 
 async function storedRow(id: string) {
   const row = await storedRowOf(connection.database, id);

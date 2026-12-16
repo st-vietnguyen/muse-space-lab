@@ -18,11 +18,17 @@ import { removeUser, type useLocalDatabase } from "./support.js";
 // test's exhibitions and creator records after it. SQL goes through the server's database module (`tests/` may not
 // import `postgres` or `drizzle-orm`: rule `db-only-api`).
 
-type DatabaseConnection = ReturnType<typeof useLocalDatabase>;
+export type DatabaseConnection = ReturnType<typeof useLocalDatabase>;
 
 // Postgres' codes for a row that breaks a check constraint and for one that refers to a missing row.
 export const CHECK_VIOLATION_CODE = "23514";
 export const FOREIGN_KEY_VIOLATION_CODE = "23503";
+
+/** The form of a row id the database makes (`gen_random_uuid()`). */
+export const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
+
+/** "YYYY-MM-DDTHH:MM:SS.mmm": the part of a stored time that a JavaScript date keeps. */
+export const ISO_TIME_TO_MILLISECONDS_LENGTH = 23;
 
 /** An exhibition row as stored, read by SQL; the times in UTC with microseconds, so two of them compare as text. */
 export type StoredExhibitionRow = {
@@ -46,7 +52,11 @@ export const NEW_EXHIBITION = {
   template: RoomTemplate.Minimal,
 } satisfies NewExhibition;
 
-const utcTime = (column: string) => `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+/** The SQL that reads a time column in UTC with microseconds, so two stored times compare as text. */
+export const utcTime = (column: string) => `to_char(${column} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+
+/** A time an answer gives, from its stored form (`utcTime`): in ISO form, cut to the millisecond as a JavaScript date is. */
+export const isoTimeOf = (storedTime: string) => `${storedTime.slice(0, ISO_TIME_TO_MILLISECONDS_LENGTH)}Z`;
 
 // The creators of the tests of one file. `newCreator` records a creator for a new user id, as the first sign-in does
 // (`recordCreator`); `keepCreatorId` tracks an id made otherwise. After each test, the exhibitions of every tracked id

@@ -60,7 +60,7 @@ No file this feature changes is on the list of older code that differs from `.cl
   Files: `apps/api/package.json` (`@aws-sdk/client-s3`, `@aws-sdk/s3-request-presigner`, exactly 3.1177.0), `pnpm-lock.yaml`, `package.json` (`api:dev` with `--with-storage`), `apps/api/src/media/storage.ts`, `apps/api/src/media/buckets.ts` (the two bucket names, also read by `scripts/local-supabase.ts` without loading the S3 client; code review of T004), `apps/api/src/settings.ts`, `apps/api/src/enums/setting-name.ts`, `scripts/local-supabase.ts`, `scripts/with-local-supabase.ts`, `supabase/config.toml`, `tests/integration/global-setup.ts` (the storage values and the bucket check), `tests/api/settings.test.ts`, `tests/integration/health.test.ts`, `tests/integration/me.test.ts`, `tests/integration/exhibitions.test.ts`, `tests/scripts/local-supabase.test.ts`, `tests/integration/storage.test.ts`, `tests/api/storage.test.ts`
   FR-002, FR-016 · AC-01 (part)
 
-- [ ] **T005** `logic` The media table and the media store. Security-sensitive (permissions, quota, a migration).
+- [x] **T005** `logic` The media table and the media store. Security-sensitive (permissions, quota, a migration).
   Tests (`tests/integration/media-store.test.ts`, `useLocalDatabase`; `tests/integration/media-support.ts`, new: images made through the store, a state, start time or expiry set by SQL, removal after a test):
   - `requestUpload` stores a pending image owned by the creator with the declared values and an expiry 15 minutes later; refused `OverQuota` with nothing stored when the count would pass 200 MB; two requests at once that each fit but not together: one stored, one `OverQuota`.
   - `list` gives the creator's images only, newest first, and `usedBytes` as FR-008 (a pending image counted before and after its expiry, until it is settled; a settled one, failed `not-uploaded`, counts 0).
@@ -70,7 +70,7 @@ No file this feature changes is on the list of older code that differs from `.cl
   - Every time compared is the `now` given (a `now` 10 minutes and 1 ms after the start makes `finish` change nothing, whatever the database's clock).
   - Another owner's image: `read`, `beginProcessing`, `settle` answer `NotFound` or change nothing; the row unchanged.
   - The table's checks refuse a ready row without copies, a processing row without `processing_started_at` (it would never time out), an unknown status and a declared size over 20 MB (`CHECK_VIOLATION_CODE`); the lockdown tests cover the new table unchanged.
-  Files: `apps/api/src/database/schema.ts`, `apps/api/drizzle/0003_<name>.sql`, `apps/api/drizzle/meta/*`, `apps/api/src/media/media.ts`, `tests/integration/media-support.ts`, `tests/integration/media-store.test.ts`
+  Files: `apps/api/src/database/schema.ts`, `apps/api/drizzle/0003_<name>.sql`, `apps/api/drizzle/meta/*`, `apps/api/src/media/media.ts`, `tests/integration/media-support.ts`, `tests/integration/media-store.test.ts`; `tests/integration/exhibition-support.ts`, `exhibition-store.test.ts`, `exhibitions.test.ts` (the shared time and id helpers moved into `exhibition-support.ts`, test review of T005); `apps/api/src/enums/media-kind.ts`, `apps/api/src/enums/index.ts`; `apps/api/src/database/rows.ts`, `apps/api/src/time.ts`, `apps/api/src/exhibitions/exhibitions.ts`, `apps/api/src/media/process-image.ts` (`foundRow`, `Executor` and `MS_PER_SECOND` written once)
   FR-006 to FR-011, FR-013 · AC-01 (part)
 
 - [ ] **T006** `logic` The media routes, wired into the server. Security-sensitive (permissions).
