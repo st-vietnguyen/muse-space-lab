@@ -9,6 +9,10 @@ Tokens and minutes are per agent run, where the tool reports them.
 | spec | 1 | CHANGES | 0 / 9 / 1 / 0 / 10 | None rejected; 9 should-fix and 10 nits fixed in the drafts (quota counts a pending image until it is confirmed or found never uploaded; the confirm looks for the file before anything changes; one deadline per attempt that bounds storage calls and sharp; one clock, the API's; T004 lists the reviewed tests it changes and `--with-storage`; a pure `image-upload.ts`). Open: [needs-owner] the `media_assets` table and `not-found` for another creator's image; with it the original's overwrite through a second `PUT` (storage ignores `If-None-Match`, trial): handed over on #24 | reviewer 132 288 · 6.2 |
 | spec | 2 | CHANGES | 0 / 2 / 0 / 1 / 2 | Round 1 all closed. New, from the fixes: T005 line on `usedBytes` still had the old rule; FR-007 named no answer for a confirm of a `not-uploaded` image; [question] confirmed: a slow `PUT` or a storage clock behind the API's could land a file after the image was settled, uncounted; 2 nits (old wording in plan.md, `finish` without `now`). All fixed in the drafts by the lead (a settle margin of 15 minutes after the expiry, `isUploadOver`); handed to the owner as round-2 findings | reviewer 172 681 (continued) · 1.7 |
 | spec | 3 (the owner's "B") | CHANGES | 0 / 1 / 0 / 0 / 2 | Round-2 fixes all hold. New, wording only: FR-003 and the first edge case did not name the confirm with no file between the expiry and 15 minutes after it (the plan and T006 did); plan.md line on `settle` and the Assumptions line kept old wording. Fixed by the lead to match the reviewed plan and tasks; no rule changed; committed as the owner's answer says ("one more reviewer pass over these fixes only, then commit") | reviewer 183 932 (continued) · 0.5 |
+| T001 tests | 1 | CHANGES | 0 / 1 / 0 / 1 / 1 | None rejected; all closed in round 2 (the question confirmed: a confirmed image with no stored size counted 0; answered first in plan.md and tasks.md T001/T005) | implementer 96 846 · 6.8; reviewer 75 598 · 2.1 |
+| T001 tests | 2 | PASS | 0 / 0 / 0 / 0 / 1 | Nit kept here: no case pins `Unreadable` after the pixel and long-edge checks (`processImage` maps a sharp throw to it first). Staged blob: tests/domain/media.test `c6212ad` | implementer 110 571 (continued) · 1.5; reviewer (continued) |
+| T001 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | None rejected; closed in round 2. Nits moved to later tasks: T002 (metadata without width or height → `Unreadable`), T005 (a check: `processing_started_at` set when processing). Lead's run: lint, typecheck, unit 3535 passed, coverage 100% on the changed domain and contracts files | implementer 139 938 (continued) · 4.1; reviewer 80 886 · 1.7 |
+| T001 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Lead's run after the fix: lint, typecheck, unit 3535 passed | implementer 159 003 (continued) · 2.9; reviewer (continued) |
 
 ## Decisions taken while drafting
 
@@ -50,4 +54,8 @@ In the scratchpad, with the repo's `pnpm-workspace.yaml` and `.npmrc` copied in:
 
 ## Deviations
 
+- T001: the owner check is one helper, `packages/domain/src/ownership.ts`, used by `exhibitions.ts` and `media.ts` (code review of T001, `.claude/rules/code-conventions.md` "one helper per behaviour"); `exhibitions.ts` and the new file joined T001's file list.
+
 ## Outside this feature
+
+- `tests/domain/media.test.ts` copies `NOT_THE_OWNER` and the creator ids of `tests/domain/exhibitions.test.ts`; `tests/domain/` has no support file (moving them changes a reviewed test of 010).
