@@ -13,6 +13,9 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T001 tests | 2 | PASS | 0 / 0 / 0 / 0 / 1 | Nit kept here: no case pins `Unreadable` after the pixel and long-edge checks (`processImage` maps a sharp throw to it first). Staged blob: tests/domain/media.test `c6212ad` | implementer 110 571 (continued) · 1.5; reviewer (continued) |
 | T001 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | None rejected; closed in round 2. Nits moved to later tasks: T002 (metadata without width or height → `Unreadable`), T005 (a check: `processing_started_at` set when processing). Lead's run: lint, typecheck, unit 3535 passed, coverage 100% on the changed domain and contracts files | implementer 139 938 (continued) · 4.1; reviewer 80 886 · 1.7 |
 | T001 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Lead's run after the fix: lint, typecheck, unit 3535 passed | implementer 159 003 (continued) · 2.9; reviewer (continued) |
+| T002 tests | 1 | CHANGES | 0 / 3 / 0 / 0 / 2 | None rejected; all closed in round 2. Plan and tasks.md changed by the lead: a copy's throw is thrown on below 1,000 ms left (sharp's timeout counts whole seconds); the timeout is set on the copies only (sharp ignores it on `metadata()`) | implementer 135 964 · 9.4, 150 928 (continued) · 2.2; reviewer 96 585 · 4.1 |
+| T002 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | None open. Staged blobs: tests/images.ts `483d8e7`, tests/api/process-image.test.ts `3641111`, tests/api/one-at-a-time.test.ts `f919ead` | implementer 167 024 (continued) · 1.8; reviewer 109 575 (continued) · 0.6 |
+| T002 code | 1 | PASS | 0 / 0 / 0 / 0 / 2 | 1 nit fixed (the queue passed the previous result to a task and held the last result; checked by the lead: only `run`'s two lines in one-at-a-time.ts changed, tests unchanged). Kept: `.toColourspace("srgb")` has no visible effect (sharp writes sRGB anyway); plan.md names it. Lead's run after the fix: lint, typecheck, unit 3567 passed, coverage 100% on both new files | implementer 182 146 (continued) · 3.1, 183 457 (continued) · 0.4; reviewer 75 754 · 2.4 |
 
 ## Decisions taken while drafting
 
@@ -52,9 +55,13 @@ In the scratchpad, with the repo's `pnpm-workspace.yaml` and `.npmrc` copied in:
 - 2026-12-16, on issue #24 (comment 7762320127), after the spec review's [needs-owner]: (1) the `media_assets` table as planned, with the quota checked under a lock on the creator's `users` row; (2) another creator's image answered `not-found`; (3) a ready image's original stays replaceable through its upload address until it expires, since storage ignores `If-None-Match` (options: (a) accept and say so in the spec, (b) copy the original at confirm, (c) refuse the confirm until the address expires). The owner's answer, in the lead's session, word for word: "1. OK" / "2. OK" / "3. A". Spec FR-013, "Constraints and decisions" and "Clarifications" updated.
 - 2026-12-16, on issue #24 (comment 7762532203), after round 2 of the spec review: the lead fixed its 2 should-fix, the confirmed question (a settle margin of 15 minutes after the expiry) and 2 nits in the drafts; options: (a) accept the fixes as checked by the lead, (b) one more reviewer pass over these fixes only. The owner's answer, in the lead's session, word for word: "B".
 
+- 2026-12-16, in the lead's session for T002: the label `in-progress` on #24 was removed at 07:57:58 UTC by the owner's account, not by this session; asked whether to go on, the owner answered "Tiếp tục T002" (go on with T002). The label was added again.
+
 ## Deviations
 
 - T001: the owner check is one helper, `packages/domain/src/ownership.ts`, used by `exhibitions.ts` and `media.ts` (code review of T001, `.claude/rules/code-conventions.md` "one helper per behaviour"); `exhibitions.ts` and the new file joined T001's file list.
+- T002, decided by the lead while the tests were written: `processImage` takes one object `{ original, declaredType, usedBytesOthers, timeLeftMs }`. `checkOriginal` needs `usedBytesOthers` (FR-003 ends with the quota), and the deadline inside processing (sharp's timeout before each step, plan "Processing") can only be set inside `process-image.ts`, which no later task lists. So the deadline's tests moved into T002, and a timeout is thrown on (retryable, `processing-failed`) instead of read as `Unreadable`. plan.md and tasks.md T002 updated.
+- T002: the copies' target size is the domain's `copySizeOf` (plan.md did not name where it comes from), so FR-004's size rule is written once; the result types are `ProcessedImage`, `ImageCopyFile`, and the queue's `OneAtATime`. `tests/images.ts` also takes `isTransparent` (the PNG with transparency of tasks.md).
 
 ## Outside this feature
 
