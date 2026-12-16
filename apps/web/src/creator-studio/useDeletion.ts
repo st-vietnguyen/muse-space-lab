@@ -15,13 +15,6 @@ const FAULT_OUTCOMES = {
   [ExhibitionFault.Invalid]: DeletionOutcome.Failed,
 } as const satisfies Record<ExhibitionFault, DeletionOutcome>;
 
-/** Whether the confirmation stays open after each outcome, if it still was: only to try again (FR-020). */
-const KEEPS_DIALOG_OPEN = {
-  [DeletionOutcome.Failed]: true,
-  [DeletionOutcome.RefusedAsPublished]: false,
-  [DeletionOutcome.Gone]: false,
-} as const satisfies Record<DeletionOutcome, boolean>;
-
 type DeletionOptions = {
   session: Session;
   exhibition: Exhibition;
@@ -30,9 +23,10 @@ type DeletionOptions = {
 // Spec 010 FR-019, FR-020, FR-022: deleting the exhibition from its editor, after a confirmation. Done, the dashboard
 // opens; refused as published, the confirmation closes and the editor says to unpublish first; answered not found, the
 // editing ends. Not done right now (the server cannot be reached, or the sign-in is refused, which the creator area
-// handles), the confirmation stays open and its "Delete" tries again; deleting cannot be undone, so nothing sends it
-// again by itself. Whether a delete is on its way belongs to the request, not to the confirmation, which Escape can
-// close meanwhile; it is set in the click's handler, so the editor stops saving before the request leaves.
+// handles), the confirmation stays open, or opens again when Escape closed it meanwhile, and its "Delete" tries again;
+// deleting cannot be undone, so nothing sends it again by itself. Whether a delete is on its way belongs to the
+// request, not to the confirmation, which Escape can close meanwhile; it is set in the click's handler, so the editor
+// stops saving before the request leaves.
 export const useDeletion = ({ session, exhibition }: DeletionOptions) => {
   const { mutateAsync } = useMutation(exhibitionDeletionOf(session, exhibition.id));
   const [isDialogOpen, setIsDialogOpen] = useState(false);
@@ -56,7 +50,8 @@ export const useDeletion = ({ session, exhibition }: DeletionOptions) => {
     const next = "fault" in result ? FAULT_OUTCOMES[result.fault] : DeletionOutcome.Failed;
     setIsDeleting(false);
     setOutcome(next);
-    setIsDialogOpen((isOpen) => isOpen && KEEPS_DIALOG_OPEN[next]);
+    // Only to try again (FR-020): refused as published or answered not found, the editor itself says so.
+    setIsDialogOpen(next === DeletionOutcome.Failed);
   };
 
   return {

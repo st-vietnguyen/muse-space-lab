@@ -283,6 +283,29 @@ test.describe("the delete's failures", () => {
     expect(methodsToDraft(requests)).toEqual(["DELETE", "DELETE"]);
   });
 
+  // Added after the code (the owner's answer to the hand-over on #23, T007).
+  test("should open the confirmation again saying the exhibition cannot be deleted right now when a delete left on its way by Escape cannot reach the server, and delete it with Delete once the server is back", async ({
+    page,
+  }) => {
+    await openEditor(page, DRAFT, [OTHER]);
+    const requests = collectRequests(page);
+    const draftUrl = `${API_ORIGIN}${DRAFT_PATH}`;
+    const releaseDelete = await holdBack(page, draftUrl, (route) => route.abort("connectionrefused"));
+    await deleteThroughDialog(page);
+    await expect.poll(() => methodsToDraft(requests)).toEqual(["DELETE"]);
+    await page.keyboard.press("Escape");
+    await expect(dialogOf(page)).toHaveCount(0);
+
+    releaseDelete();
+
+    await expect(dialogOf(page)).toBeVisible();
+    await expect(dialogOf(page)).toContainText(CANNOT_DELETE);
+    await page.unroute(draftUrl);
+    await confirmOf(page).click();
+    await expectDashboardWithout(page, DRAFT);
+    expect(methodsToDraft(requests)).toEqual(["DELETE", "DELETE"]);
+  });
+
   test("should renew a sign-in the server refuses at the delete, send the delete no second time by itself, and send it with the renewed sign-in with Delete", async ({
     page,
   }) => {
