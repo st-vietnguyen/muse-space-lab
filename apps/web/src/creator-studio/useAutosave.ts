@@ -41,8 +41,9 @@ type AutosaveOptions = {
 // The timer is a debounce restarted by each change, not a timeline (CLAUDE.md §3 rule 8 concerns the story clock). Each
 // choice of a conflict reads the exhibition again first: "load latest" shows it, "overwrite" saves the page's fields with
 // its revision; a read answered "not found" ends the editing; one that cannot be read keeps the choices, which try it
-// again, and says so (FR-020); a refused one is the creator area's to handle. While changes are not saved, the browser
-// asks before the page is left, unless the editing has ended outside the saves.
+// again, and says so (FR-020); a refused one is the creator area's to handle. A read that answers once the conflict has
+// ended (the other choice was applied meanwhile) is ignored, unless it is "not found". While changes are not saved, the
+// browser asks before the page is left, unless the editing has ended outside the saves.
 export const useAutosave = ({ session, exhibition, isSignedIn, hasEndedEditing }: AutosaveOptions) => {
   const client = useQueryClient();
   const { mutateAsync } = useMutation(exhibitionSavingOf(session, exhibition.id));
@@ -71,11 +72,14 @@ export const useAutosave = ({ session, exhibition, isSignedIn, hasEndedEditing }
 
   const chooseWithLatest = async (eventOf: (latest: Exhibition) => AutosaveEvent) => {
     const latest = await latestExhibitionOf(client, session, exhibition.id);
-    setIsLatestUnavailable("isUnavailable" in latest);
-    if ("id" in latest) {
+    // The other choice may have ended the conflict while this read was on its way; then only "not found" counts.
+    const isInConflict = stateRef.current.saveState === SaveState.Conflict;
+    if (isInConflict) setIsLatestUnavailable("isUnavailable" in latest);
+    if ("fault" in latest) dispatch({ kind: AutosaveEventKind.Answer, result: latest });
+    else if ("id" in latest && isInConflict) {
       setStoredTitle(latest.title);
       dispatch(eventOf(latest));
-    } else if ("fault" in latest) dispatch({ kind: AutosaveEventKind.Answer, result: latest });
+    }
   };
 
   // The language select of a stored exhibition offers no empty choice, so a change always has a language.

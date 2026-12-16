@@ -1,13 +1,15 @@
-import { expect, type Page, type Request, test } from "@playwright/test";
+import { expect, type Page, type Request, type Route, test } from "@playwright/test";
 
 import {
   API_ORIGIN,
   AUTH_ORIGIN,
   callsTo,
+  expectNoSessionStored,
   failApi,
   NOT_INVITED_MESSAGE,
   RENEWAL_PATH,
   sessionOf,
+  SIGN_IN_URL,
   SIGN_OUT_PATH,
 } from "./auth-support.js";
 import {
@@ -32,7 +34,7 @@ import {
   titleFieldOf,
 } from "./exhibition-support.js";
 import { NOTHING_HAPPENS_MS } from "./gallery-support.js";
-import { collectRequests, expectNoScriptRan, holdBack, MARKUP, switchOf } from "./support.js";
+import { collectRequests, dialogOf, expectNoScriptRan, holdBack, MARKUP, switchOf } from "./support.js";
 
 // Spec 010 T006: the exhibition's editor at /studio/exhibitions/<id> (US1 scenarios 4 and 5, FR-015 to FR-021, FR-023,
 // SC-002, SC-004), with stand-ins for the sign-in service and the server (`auth-support.ts`, `exhibition-support.ts`).
@@ -58,6 +60,7 @@ const OVERWRITE = "Overwrite with my changes";
 const CANNOT_BE_LOADED = "This exhibition cannot be loaded.";
 const LATEST_UNAVAILABLE = "The latest version cannot be loaded.";
 const CREATOR_AREA_UNAVAILABLE = "The creator area cannot be loaded.";
+const DELETE_EXHIBITION = "Delete exhibition";
 
 /** The creator's draft in English, at a revision other than 1 so the revision sent is the one received. */
 const EXHIBITION = standInExhibition({
@@ -111,6 +114,26 @@ async function saveIntoConflict(page: Page): Promise<ExhibitionStandIn> {
   await typeTitleAndWait(page, MY_TITLE);
   await expect(conflictNoticeOf(page)).toBeVisible();
   return exhibitions;
+}
+
+/**
+ * From a conflict: chooses "Load the latest version" with its read held back, then "Overwrite with my changes", whose
+ * read and save reach the server stand-in, and waits until the page says all is saved. Gives the function that lets the
+ * held read go on, answered by `answerOfHeldRead`.
+ */
+async function overwriteWhileLoadLatestIsHeld(
+  page: Page,
+  answerOfHeldRead: (route: Route) => Promise<void>,
+): Promise<() => void> {
+  const requests = collectRequests(page);
+  const exhibitionUrl = `${API_ORIGIN}${EXHIBITION_PATH}`;
+  const releaseRead = await holdBack(page, exhibitionUrl, answerOfHeldRead);
+  await choiceOf(page, LOAD_LATEST).click();
+  await expect.poll(() => requestsTo(requests, EXHIBITION_PATH).length).toBe(1);
+  await page.unroute(exhibitionUrl);
+  await choiceOf(page, OVERWRITE).click();
+  await expect(saveStatusOf(page)).toHaveText(SAVED);
+  return releaseRead;
 }
 
 /** Holds back the renewal of the sign-in until `release`; `requests` records every request the page makes from now on. */
@@ -366,6 +389,47 @@ test.describe("the editor's conflict", () => {
     await expect(page.getByText(LATEST_UNAVAILABLE)).toHaveCount(0);
     expect(savesTo(exhibitions)).toHaveLength(1);
   });
+
+  // Added after the code (the branch's review: a load latest read that answers once the conflict has ended).
+  test("should not say the latest version cannot be loaded at a later conflict when a load latest read fails after an overwrite ended the conflict", async ({
+    page,
+  }) => {
+    const exhibitions = await saveIntoConflict(page);
+    const releaseRead = await overwriteWhileLoadLatestIsHeld(page, (route) => route.abort("connectionrefused"));
+    const readFailed = page.waitForEvent("requestfailed");
+
+    releaseRead();
+    await readFailed;
+
+    exhibitions.nextSaveMeets = { title: THIRD_TAB_TITLE };
+    await typeTitleAndWait(page, "Spring light at dusk");
+    await expect(conflictNoticeOf(page)).toBeVisible();
+    await expect(page.getByText(LATEST_UNAVAILABLE)).toHaveCount(0);
+    expect(storedOf(exhibitions)).toMatchObject({ title: THIRD_TAB_TITLE });
+  });
+
+  test("should name the overwritten title, not a late load latest read's, in the delete confirmation once the title is cleared", async ({
+    page,
+  }) => {
+    const exhibitions = await saveIntoConflict(page);
+    const releaseRead = await overwriteWhileLoadLatestIsHeld(page, (route) => route.fallback());
+    // Another tab saves a third title before the held read reaches the server, so the read answers it.
+    exhibitions.stored = exhibitions.stored.map((stored) =>
+      stored.id === EXHIBITION.id ? { ...stored, title: THIRD_TAB_TITLE, revision: stored.revision + 1 } : stored,
+    );
+    const lateRead = page.waitForResponse(
+      (response) => response.request().method() === "GET" && new URL(response.url()).pathname === EXHIBITION_PATH,
+    );
+
+    releaseRead();
+    await lateRead;
+
+    await titleFieldOf(page).fill("");
+    await switchOf(page, DELETE_EXHIBITION).click();
+    await expect(dialogOf(page)).toContainText(MY_TITLE);
+    await expect(dialogOf(page)).not.toContainText(THIRD_TAB_TITLE);
+    await expect(titleFieldOf(page)).toHaveValue("");
+  });
 });
 
 test.describe("the editor's failures", () => {
@@ -608,6 +672,26 @@ test.describe("the editor and a renewal of the sign-in", () => {
       body: { title: MY_TITLE, ...UNCHANGED, revision: 5 },
     });
     expect(storedOf(exhibitions)).toMatchObject({ title: MY_TITLE, revision: 6 });
+  });
+
+  // Added after the code (the branch's review: the way around the once-per-refusal renewal).
+  test("should end on the sign-in page after one more renewal, with no session stored, when the server refuses every sign-in after a renewal ended", async ({
+    page,
+  }) => {
+    const { auth, api, exhibitions } = await openEditor(page, EXHIBITION);
+    exhibitions.nextRequestEnds = "sign-in";
+    await typeTitleAndWait(page, "Spring light at");
+    await expect.poll(() => savesTo(exhibitions).length).toBe(2);
+    await expect(saveStatusOf(page)).toHaveText(SAVED);
+    exhibitions.nextRequestEnds = "sign-in";
+    api.isEveryTokenRefused = true;
+
+    await typeTitleAndWait(page, MY_TITLE);
+
+    await expect(page).toHaveURL(SIGN_IN_URL);
+    expect(callsTo(auth, RENEWAL_PATH)).toHaveLength(2);
+    for (const { accessToken } of auth.sessions) await expectNoSessionStored(page, accessToken);
+    expect(auth.sessions).toHaveLength(3);
   });
 });
 
