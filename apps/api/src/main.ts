@@ -2,14 +2,14 @@ import { createTokenVerifier } from "./auth/token.js";
 import { authenticate } from "./creators/authenticate.js";
 import { creatorStore } from "./creators/creators.js";
 import { connectDatabase } from "./database/database.js";
+import { exhibitionStore } from "./exhibitions/exhibitions.js";
 import { buildServer } from "./server.js";
-import { readSettings } from "./settings.js";
+import { readSettings, settingFaultLine } from "./settings.js";
 
 const result = readSettings(process.env);
 
 if ("fault" in result) {
-  // The name of the setting and a code, never a value (FR-007).
-  process.stderr.write(`Setting ${result.setting}: ${result.fault}\n`);
+  process.stderr.write(settingFaultLine(result));
   process.exit(1);
 }
 
@@ -22,6 +22,7 @@ const server = buildServer({
     store: creatorStore(connection.database),
   }),
   webOrigin,
+  exhibitions: exhibitionStore(connection.database),
   shouldLog: true,
 });
 

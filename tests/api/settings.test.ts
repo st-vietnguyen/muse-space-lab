@@ -1,11 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 import { SettingFault, SettingName } from "../../apps/api/src/enums/index.js";
-import { readSettings } from "../../apps/api/src/settings.js";
+import { readSettings, settingFaultLine } from "../../apps/api/src/settings.js";
 import { deepFreeze } from "../deep-freeze.js";
 
 // Spec 008 T001: the server's settings, read from the environment. Spec 009 T004: the sign-in service's address
-// (required) and the website's origin (with a default).
+// (required) and the website's origin (with a default). Spec 010 T001: the line naming a refused setting, which the
+// server and the owner's command both write.
 
 const DATABASE_URL = "postgresql://u:p@h:5432/d";
 const SUPABASE_URL = "http://127.0.0.1:54321";
@@ -136,6 +137,18 @@ describe("readSettings", () => {
       expect(result).toEqual({ fault: SettingFault.Invalid, setting });
       expect(JSON.stringify(result)).not.toContain("secret-password");
       expect(JSON.stringify(result)).not.toContain("secret-value");
+    },
+  );
+});
+
+describe("settingFaultLine", () => {
+  test.each([
+    { setting: SettingName.DatabaseUrl, fault: SettingFault.Missing, line: "Setting DATABASE_URL: missing\n" },
+    { setting: SettingName.Port, fault: SettingFault.Invalid, line: "Setting PORT: invalid\n" },
+  ])(
+    "should give exactly the line 'Setting $setting: $fault' and a line break when $setting is $fault",
+    ({ setting, fault, line }) => {
+      expect(settingFaultLine(deepFreeze({ setting, fault }))).toBe(line);
     },
   );
 });

@@ -59,6 +59,9 @@ importers:
       '@musespace/contracts':
         specifier: workspace:*
         version: link:../../packages/contracts
+      '@musespace/domain':
+        specifier: workspace:*
+        version: link:../../packages/domain
       '@supabase/auth-js':
         specifier: 2.119.2
         version: 2.119.2
@@ -132,6 +135,12 @@ importers:
         version: 8.3.6(@types/node@24.19.2)(esbuild@0.28.2)(tsx@4.23.15)
 
   packages/contracts: {}
+
+  packages/domain:
+    dependencies:
+      '@musespace/contracts':
+        specifier: workspace:*
+        version: link:../contracts
 
   packages/gallery-engine:
     dependencies:

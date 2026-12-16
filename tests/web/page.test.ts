@@ -27,3 +27,24 @@ describe("pageOf", () => {
     },
   );
 });
+
+// Spec 010 T005 (plan, "The website"; spec, "Assumptions"): the creation form at /studio/new and an exhibition's editor
+// at /studio/exhibitions/<id> are creator pages too; any other address under /studio stays with the visitor pages.
+
+const EXHIBITION_ID = "3b241101-e2bb-4255-8caf-4136c566a962";
+
+describe("pageOf for the creator pages of spec 010", () => {
+  test.each(["/studio/new", `/studio/exhibitions/${EXHIBITION_ID}`])("should give the creator area for %j", (path) => {
+    expect(pageOf(path)).toBe(AppPage.Studio);
+  });
+
+  test.each([
+    "/studio/exhibitions/1",
+    `/studio/exhibitions/${EXHIBITION_ID}/x`,
+    `/studio/exhibitions/${EXHIBITION_ID}0`,
+    "/studio/exhibitions/",
+    "/studio/new/x",
+  ])("should give the visitor pages for %j", (path) => {
+    expect(pageOf(path)).toBe(AppPage.Visitor);
+  });
+});

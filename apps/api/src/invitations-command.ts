@@ -4,7 +4,7 @@ import { type CreatorStore, creatorStore } from "./creators/creators.js";
 import { emailSchema } from "./creators/email.js";
 import { connectDatabase } from "./database/database.js";
 import { InvitationAction, InvitationCommandFault, InvitationOutcome, SettingName } from "./enums/index.js";
-import { readDatabaseUrl } from "./settings.js";
+import { readDatabaseUrl, settingFaultLine } from "./settings.js";
 
 // The owner's command for the invitation list (FR-017): `add <email>`, `remove <email>` or `list`, against the database
 // DATABASE_URL names. It connects, does one thing, closes, and exits 0; a refused argument or setting, or a failed
@@ -71,8 +71,7 @@ async function runInvitationCommand(args: readonly string[]) {
   }
   const setting = readDatabaseUrl(process.env);
   if ("fault" in setting) {
-    // The name of the setting and a code, never a value (spec 008 FR-007).
-    process.stderr.write(`Setting ${setting.setting}: ${setting.fault}\n`);
+    process.stderr.write(settingFaultLine(setting));
     return 1;
   }
   const connection = connectDatabase(setting.databaseUrl);

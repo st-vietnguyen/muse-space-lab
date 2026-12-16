@@ -7,6 +7,7 @@ import { connectDatabase } from "../../apps/api/src/database/database.js";
 import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ApiRefusal } from "../../packages/contracts/src/index.js";
+import { exhibitionStoreWith } from "../api/support.js";
 import {
   holdPort,
   MAIN_TEST_LIMIT_MS,
@@ -44,6 +45,7 @@ function serverFor(databaseUrl: string) {
     pingDatabase: connection.ping,
     authenticate: () => Promise.resolve({ refusal: ApiRefusal.NotSignedIn }),
     webOrigin: WEB_ORIGIN,
+    exhibitions: exhibitionStoreWith(),
   });
   closers.push(
     () => server.close(),

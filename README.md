@@ -118,6 +118,8 @@ pnpm api:dev                          # starts the API and restarts it when a fi
 curl http://127.0.0.1:3001/health     # answers 200 when the database answers, 503 when it does not
 ```
 
+The API does not apply the change files itself. After pulling a commit that adds one to `apps/api/drizzle/`, run `pnpm db:migrate` again before `pnpm api:dev`; until then, the routes that use the new tables fail.
+
 `db:migrate` and `api:dev` read the local database address from `supabase status` (`scripts/with-local-supabase.ts`), so they need no `.env` file (Drizzle Kit still reads an `apps/api/.env` file if one exists: the address from `supabase status` wins over a `DATABASE_URL` in it, but its other variables are added to the process). The API listens on `127.0.0.1`, port 3001 by default; `HOST` and `PORT` change it (`apps/api/src/settings.ts`). Two more settings concern sign-in, both in the same file:
 
 - `SUPABASE_URL` (required): the sign-in service, whose public keys check the creators' tokens. `api:dev` takes the local one from `supabase status`, like the database address.
@@ -168,7 +170,7 @@ pnpm api:dev                              # in one terminal
 pnpm web:dev                              # in another; then open /sign-in at the address it prints
 ```
 
-Type the email, then the code from the email "Your MuseSpace sign-in code" in Mailpit, and the website opens the creator area (`/studio`). Mailpit's address is `MAILPIT_URL` in `pnpm exec supabase status -o env` (its port is set under `[local_smtp]` in `supabase/config.toml`); it shows every email the local sign-in service sends, whatever the address. An email that is not on the list gets a refusal message on `/sign-in` and stays signed out. A code works once, for the time set by `otp_expiry` in `supabase/config.toml`.
+Type the email, then the code from the email "Your MuseSpace sign-in code" in Mailpit, and the website opens the creator area (`/studio`): the dashboard of your own exhibitions (spec 010). It lists them with their status, creates one at `/studio/new`, and opens each in its editor at `/studio/exhibitions/<id>`, which saves your changes on its own and offers to delete a draft or an unpublished exhibition. Mailpit's address is `MAILPIT_URL` in `pnpm exec supabase status -o env` (its port is set under `[local_smtp]` in `supabase/config.toml`); it shows every email the local sign-in service sends, whatever the address. An email that is not on the list gets a refusal message on `/sign-in` and stays signed out. A code works once, for the time set by `otp_expiry` in `supabase/config.toml`.
 
 `pnpm web:dev` starts the web app with the local sign-in service's address and public key from `supabase status`, and with the API's default address (written in the script, in the root `package.json`). So it finds only an API started with the default `HOST` and `PORT`, as `pnpm api:dev` does. Opened with the address Vite prints, the page's origin is the API's default `WEB_ORIGIN` (see "API and database").
 
