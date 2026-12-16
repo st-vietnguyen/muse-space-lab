@@ -101,6 +101,11 @@ export function answer(route: Route, status: number, body: unknown = {}) {
   return route.fulfill({ status, headers: CORS_HEADERS, contentType: "application/json", body: JSON.stringify(body) });
 }
 
+/** A stand-in's answer `204 No Content`, which the website's origin may read. */
+export function answerNoContent(route: Route) {
+  return route.fulfill({ status: 204, headers: CORS_HEADERS });
+}
+
 /** Gives `email` a new session and records it. */
 function issueSession(standIn: AuthStandIn, email: string): IssuedSession {
   const sessionNumber = standIn.sessions.length + 1;
@@ -178,7 +183,7 @@ export async function fakeAuth(
       }
       return answer(route, 200, sessionAnswer(issueSession(standIn, renewed.email)));
     }
-    if (call.path === SIGN_OUT_PATH) return route.fulfill({ status: 204, headers: CORS_HEADERS });
+    if (call.path === SIGN_OUT_PATH) return answerNoContent(route);
     return answer(route, 404, { code: 404, error_code: "not_found", msg: "Not found" });
   });
   return standIn;

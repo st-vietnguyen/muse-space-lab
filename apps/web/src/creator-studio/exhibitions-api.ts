@@ -162,3 +162,9 @@ export const exhibitionSavingOf = (session: Session, id: string) =>
     mutationFn: async (change: ExhibitionChange, { client }) =>
       handOverRefusal(client, await saveExhibition(session, id, change)),
   });
+
+/** The deletion of the exhibition `id` (FR-006, FR-007, FR-022). */
+export const exhibitionDeletionOf = (session: Session, id: string) =>
+  mutationOptions({
+    mutationFn: async (_variables: void, { client }) => handOverRefusal(client, await deleteExhibition(session, id)),
+  });

@@ -3,6 +3,7 @@ export * from "./app-page.js";
 export * from "./autosave-event-kind.js";
 export * from "./creation-failure.js";
 export * from "./creator-step.js";
+export * from "./deletion-outcome.js";
 export * from "./load-kind.js";
 export * from "./player-status.js";
 export * from "./route-kind.js";

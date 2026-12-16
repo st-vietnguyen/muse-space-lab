@@ -34,7 +34,8 @@ const FAULT_SAVE_STATES = {
   [ExhibitionFault.Invalid]: SaveState.Failed,
 } as const satisfies Record<ExhibitionFault, SaveState>;
 
-const isTitleMissing = ({ title }: ExhibitionFields) => title.trim() === "";
+/** Whether the title is empty or only spaces, which holds the save (FR-017). */
+export const isTitleMissing = ({ title }: ExhibitionFields) => title.trim() === "";
 
 const stepTo = (state: AutosaveState): AutosaveStep => ({ state, save: undefined });
 

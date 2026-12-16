@@ -4,7 +4,7 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 
 import type { Session } from "../auth/session.js";
 import { AutosaveEventKind, SaveState } from "../enums/index.js";
-import { type AutosaveEvent, autosaveStateOf, autosaveStepOf } from "./autosave.js";
+import { type AutosaveEvent, autosaveStateOf, autosaveStepOf, isTitleMissing } from "./autosave.js";
 import type { FieldValues } from "./ExhibitionFields.js";
 import { exhibitionSavingOf, latestExhibitionOf } from "./exhibitions-api.js";
 
@@ -30,6 +30,11 @@ type AutosaveOptions = {
    * as not signed in is tried again once it has.
    */
   isSignedIn: boolean;
+  /**
+   * Whether the editing has ended outside the saves: a delete is on its way or done, or found the exhibition gone. Then
+   * nothing is saved, and leaving does not ask, as the creator chose to delete the changes (spec 010 FR-021, FR-022).
+   */
+  hasEndedEditing: boolean;
 };
 
 // Spec 010 FR-016 to FR-021: the editor's changes, saved 2 seconds after the last one by the steps of `autosaveStepOf`.
@@ -37,30 +42,40 @@ type AutosaveOptions = {
 // choice of a conflict reads the exhibition again first: "load latest" shows it, "overwrite" saves the page's fields with
 // its revision; a read answered "not found" ends the editing; one that cannot be read keeps the choices, which try it
 // again, and says so (FR-020); a refused one is the creator area's to handle. While changes are not saved, the browser
-// asks before the page is left.
-export const useAutosave = ({ session, exhibition, isSignedIn }: AutosaveOptions) => {
+// asks before the page is left, unless the editing has ended outside the saves.
+export const useAutosave = ({ session, exhibition, isSignedIn, hasEndedEditing }: AutosaveOptions) => {
   const client = useQueryClient();
   const { mutateAsync } = useMutation(exhibitionSavingOf(session, exhibition.id));
   const [state, setState] = useState(() => autosaveStateOf(exhibition));
   // The state the next event steps from: an answer or a timer may come before the page has rendered the last step.
   const stateRef = useRef(state);
   const [isLatestUnavailable, setIsLatestUnavailable] = useState(false);
-  const hasUnsavedChanges = HAS_UNSAVED_CHANGES[state.saveState];
+  // The title the server holds: from the load, and from each save's answer or latest version read since.
+  const [storedTitle, setStoredTitle] = useState(exhibition.title);
+  // What names the exhibition, as the confirmation of a delete does (FR-022): the page's title, or the stored one while
+  // the page's is missing.
+  const exhibitionName = isTitleMissing(state.fields) ? storedTitle : state.fields.title;
+  const shouldAskBeforeLeaving = !hasEndedEditing && HAS_UNSAVED_CHANGES[state.saveState];
 
   const dispatch = (event: AutosaveEvent) => {
     const { state: next, save } = autosaveStepOf(stateRef.current, event);
     stateRef.current = next;
     setState(next);
     if (save !== undefined) {
-      void mutateAsync(save).then((result) => dispatch({ kind: AutosaveEventKind.Answer, result }));
+      void mutateAsync(save).then((result) => {
+        if ("id" in result) setStoredTitle(result.title);
+        dispatch({ kind: AutosaveEventKind.Answer, result });
+      });
     }
   };
 
   const chooseWithLatest = async (eventOf: (latest: Exhibition) => AutosaveEvent) => {
     const latest = await latestExhibitionOf(client, session, exhibition.id);
     setIsLatestUnavailable("isUnavailable" in latest);
-    if ("id" in latest) dispatch(eventOf(latest));
-    else if ("fault" in latest) dispatch({ kind: AutosaveEventKind.Answer, result: latest });
+    if ("id" in latest) {
+      setStoredTitle(latest.title);
+      dispatch(eventOf(latest));
+    } else if ("fault" in latest) dispatch({ kind: AutosaveEventKind.Answer, result: latest });
   };
 
   // The language select of a stored exhibition offers no empty choice, so a change always has a language.
@@ -82,21 +97,29 @@ export const useAutosave = ({ session, exhibition, isSignedIn }: AutosaveOptions
   const retryWhenSignedIn = useEffectEvent(handleTryAgain);
 
   useEffect(() => {
-    if (state.saveState !== SaveState.Waiting) return;
+    if (hasEndedEditing || state.saveState !== SaveState.Waiting) return;
     const timer = setTimeout(endWaiting, SAVE_DELAY_MS);
     return () => clearTimeout(timer);
-  }, [state.saveState, state.fields]);
+  }, [hasEndedEditing, state.saveState, state.fields]);
 
   useEffect(() => {
     if (isSignedIn) retryWhenSignedIn();
   }, [isSignedIn]);
 
   useEffect(() => {
-    if (!hasUnsavedChanges) return;
+    if (!shouldAskBeforeLeaving) return;
     const askBeforeLeaving = (event: BeforeUnloadEvent) => event.preventDefault();
     addEventListener("beforeunload", askBeforeLeaving);
     return () => removeEventListener("beforeunload", askBeforeLeaving);
-  }, [hasUnsavedChanges]);
+  }, [shouldAskBeforeLeaving]);
 
-  return { state, isLatestUnavailable, handleFieldsChange, handleTryAgain, handleLoadLatest, handleOverwrite };
+  return {
+    state,
+    exhibitionName,
+    isLatestUnavailable,
+    handleFieldsChange,
+    handleTryAgain,
+    handleLoadLatest,
+    handleOverwrite,
+  };
 };

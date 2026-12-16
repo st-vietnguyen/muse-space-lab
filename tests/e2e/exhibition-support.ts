@@ -1,7 +1,8 @@
-import { expect, type Locator, type Page, type Route } from "@playwright/test";
+import { expect, type Locator, type Page, type Request, type Route } from "@playwright/test";
 
 import {
   answer,
+  answerNoContent,
   API_ORIGIN,
   type ApiStandIn,
   type AuthStandIn,
@@ -73,7 +74,7 @@ export const EXHIBITIONS_PATH = "/exhibitions";
 const CREATED_STATUS = 201;
 const NOT_FOUND = { error: "not-found" };
 
-/** The server's path of one exhibition: read with `GET`, saved with `PUT`. */
+/** The server's path of one exhibition: read with `GET`, saved with `PUT`, deleted with `DELETE`. */
 export function exhibitionRequestPathOf(id: string): string {
   return `${EXHIBITIONS_PATH}/${id}`;
 }
@@ -142,10 +143,54 @@ function storeChange(
   return changed;
 }
 
+/** A request for one stored exhibition of the signed-in email, as the stand-in answers it. */
+type OneExhibitionRequest = {
+  route: Route;
+  standIn: ExhibitionStandIn;
+  call: StandInCall;
+  exhibition: StandInExhibition;
+};
+
 /**
- * Answers a request for one exhibition of `email` (FR-003, FR-004, FR-008): `GET` reads it; `PUT` stores the body's
- * fields when the body's revision is the stored one, after the change of another tab the test asked for
- * (`nextSaveMeets`). Not one of `email`'s exhibitions, or another method: `not-found`.
+ * Stores the body's fields when the body's revision is the stored one, after the change of another tab the test asked
+ * for (`nextSaveMeets`) (FR-004).
+ */
+function answerSave({ route, standIn, call, exhibition }: OneExhibitionRequest) {
+  const otherTabChange = standIn.nextSaveMeets;
+  standIn.nextSaveMeets = undefined;
+  const current = otherTabChange === undefined ? exhibition : storeChange(standIn, exhibition, otherTabChange);
+  if (call.body.revision !== current.revision) return answer(route, 409, { error: "revision-changed" });
+  const saved = storeChange(standIn, current, {
+    title: textOf(call.body.title),
+    description: textOf(call.body.description),
+    lang: textOf(call.body.lang),
+  });
+  return answer(route, 200, exhibitionOf(saved));
+}
+
+/**
+ * Deletes a draft or unpublished exhibition: it is no longer stored, so every later request for it is `not-found`, as
+ * the server's soft delete answers (FR-006); a published one is refused with `published` and kept (FR-007).
+ */
+function answerDeletion({ route, standIn, exhibition }: OneExhibitionRequest) {
+  if (exhibition.status === "published") return answer(route, 409, { error: "published" });
+  standIn.stored = standIn.stored.filter(({ id }) => id !== exhibition.id);
+  return answerNoContent(route);
+}
+
+/** How the stand-in answers each method on one exhibition's path. */
+const ONE_EXHIBITION_ANSWERS = {
+  GET: ({ route, exhibition }: OneExhibitionRequest) => answer(route, 200, exhibitionOf(exhibition)),
+  PUT: answerSave,
+  DELETE: answerDeletion,
+} satisfies Record<string, (request: OneExhibitionRequest) => Promise<void>>;
+
+const isOneExhibitionMethod = (method: string): method is keyof typeof ONE_EXHIBITION_ANSWERS =>
+  Object.hasOwn(ONE_EXHIBITION_ANSWERS, method);
+
+/**
+ * Answers a request for one exhibition of `email` (FR-003, FR-004, FR-006 to FR-008) by its method
+ * (`ONE_EXHIBITION_ANSWERS`). Not one of `email`'s exhibitions, or another method: `not-found`.
  */
 function answerOneExhibition({
   route,
@@ -161,18 +206,8 @@ function answerOneExhibition({
   const exhibition = standIn.stored.find(
     ({ id, ownerEmail }) => exhibitionRequestPathOf(id) === call.path && ownerEmail === email,
   );
-  if (exhibition === undefined || !["GET", "PUT"].includes(call.method)) return answer(route, 404, NOT_FOUND);
-  if (call.method === "GET") return answer(route, 200, exhibitionOf(exhibition));
-  const otherTabChange = standIn.nextSaveMeets;
-  standIn.nextSaveMeets = undefined;
-  const current = otherTabChange === undefined ? exhibition : storeChange(standIn, exhibition, otherTabChange);
-  if (call.body.revision !== current.revision) return answer(route, 409, { error: "revision-changed" });
-  const saved = storeChange(standIn, current, {
-    title: textOf(call.body.title),
-    description: textOf(call.body.description),
-    lang: textOf(call.body.lang),
-  });
-  return answer(route, 200, exhibitionOf(saved));
+  if (exhibition === undefined || !isOneExhibitionMethod(call.method)) return answer(route, 404, NOT_FOUND);
+  return ONE_EXHIBITION_ANSWERS[call.method]({ route, standIn, call, exhibition });
 }
 
 /**
@@ -180,7 +215,8 @@ function answerOneExhibition({
  * signed-in email's exhibitions, `POST /exhibitions` stores a draft of revision 1 from the body's fields and answers it;
  * `GET /exhibitions/<id>` answers one of the signed-in email's exhibitions, `PUT /exhibitions/<id>` stores the body's
  * title, description and language when the body's revision is the stored one (409 `revision-changed` otherwise) and
- * answers the exhibition with its revision one more; any other exhibition, or another method, is 404 `not-found`.
+ * answers the exhibition with its revision one more, `DELETE /exhibitions/<id>` removes a draft or unpublished one (204)
+ * and refuses a published one (409 `published`); any other exhibition, or another method, is 404 `not-found`.
  * Records every request it gets. Registered after `fakeApi`, so it answers the exhibition paths before it.
  */
 export async function fakeExhibitions(
@@ -236,14 +272,15 @@ export async function signInWithExhibitions(
 }
 
 /**
- * Puts the stand-ins in place with `exhibition` stored, signs the invited email in, opens the exhibition's editor and
- * waits until it shows the exhibition's title.
+ * Puts the stand-ins in place with `exhibition` and `others` stored, signs the invited email in, opens the exhibition's
+ * editor and waits until it shows the exhibition's title.
  */
 export async function openEditor(
   page: Page,
   exhibition: StandInExhibition,
+  others: readonly StandInExhibition[] = [],
 ): Promise<{ auth: AuthStandIn; api: ApiStandIn; exhibitions: ExhibitionStandIn }> {
-  const standIns = await signInWithExhibitions(page, [exhibition]);
+  const standIns = await signInWithExhibitions(page, [exhibition, ...others]);
   await page.goto(editorPathOf(exhibition.id));
   await expect(titleFieldOf(page)).toHaveValue(exhibition.title);
   return standIns;
@@ -263,6 +300,33 @@ export function languageFieldOf(page: Page): Locator {
 
 export function roomFieldOf(page: Page): Locator {
   return page.getByRole("combobox", { name: ROOM_LABEL, exact: true });
+}
+
+/** What the editor says when the exhibition no longer exists, and its link to the dashboard (spec 010 FR-019). */
+export const GONE = "This exhibition no longer exists.";
+export const BACK_TO_DASHBOARD = "Back to your exhibitions";
+
+/** The editor saves this long after the last change (FR-016). */
+export const SAVE_DELAY_MS = 2000;
+
+/** Stops the page's clock a moment from now; it moves on only with `runFor`, until `resume`. */
+export async function stopClock(page: Page): Promise<void> {
+  const now = await page.evaluate(() => Date.now());
+  await page.clock.pauseAt(now + 100);
+}
+
+/** The requests among `requests` to the path `path`, of either stand-in. */
+export const requestsTo = (requests: readonly Request[], path: string) =>
+  requests.filter((request) => new URL(request.url()).pathname === path);
+
+/** The type of each dialog the browser asks from now on (`beforeunload` when leaving), each accepted. */
+export function browserDialogsOf(page: Page): string[] {
+  const dialogs: string[] = [];
+  page.on("dialog", (dialog) => {
+    dialogs.push(dialog.type());
+    void dialog.accept();
+  });
+  return dialogs;
 }
 
 /** The option a select field shows as chosen. */

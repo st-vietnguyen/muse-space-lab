@@ -168,6 +168,14 @@
       "overwrite": "Overwrite with my changes",
       "latestUnavailable": "The latest version cannot be loaded."
     },
+    "delete": {
+      "open": "Delete exhibition",
+      "question": "Delete “{{title}}”? This cannot be undone.",
+      "cancel": "Cancel",
+      "delete": "Delete",
+      "cannotDeleteNow": "This exhibition cannot be deleted right now.",
+      "unpublishFirst": "Unpublish this exhibition before deleting it."
+    },
     "fields": {
       "title": "Title",
       "description": "Description",

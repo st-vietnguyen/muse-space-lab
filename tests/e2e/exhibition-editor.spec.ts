@@ -11,17 +11,23 @@ import {
   SIGN_OUT_PATH,
 } from "./auth-support.js";
 import {
+  BACK_TO_DASHBOARD,
+  browserDialogsOf,
   chosenOptionOf,
   DESCRIPTION_LIMIT,
   descriptionFieldOf,
   editorPathOf,
   exhibitionRequestPathOf,
   type ExhibitionStandIn,
+  GONE,
   languageFieldOf,
   openEditor,
+  requestsTo,
   roomFieldOf,
+  SAVE_DELAY_MS,
   signInWithExhibitions,
   standInExhibition,
+  stopClock,
   TITLE_LIMIT,
   titleFieldOf,
 } from "./exhibition-support.js";
@@ -49,14 +55,9 @@ const TITLE_REQUIRED = "A title is required.";
 const CONFLICT = "This exhibition was changed in another tab.";
 const LOAD_LATEST = "Load the latest version";
 const OVERWRITE = "Overwrite with my changes";
-const GONE = "This exhibition no longer exists.";
-const BACK_TO_DASHBOARD = "Back to your exhibitions";
 const CANNOT_BE_LOADED = "This exhibition cannot be loaded.";
 const LATEST_UNAVAILABLE = "The latest version cannot be loaded.";
 const CREATOR_AREA_UNAVAILABLE = "The creator area cannot be loaded.";
-
-/** The editor saves this long after the last change (FR-016). */
-const SAVE_DELAY_MS = 2000;
 
 /** The creator's draft in English, at a revision other than 1 so the revision sent is the one received. */
 const EXHIBITION = standInExhibition({
@@ -83,18 +84,8 @@ const savesTo = (exhibitions: ExhibitionStandIn) => callsTo(exhibitions, EXHIBIT
 /** The saves among the requests the page made, also those a test holds back before the stand-in sees them. */
 const savesIn = (requests: readonly Request[]) => requests.filter((request) => request.method() === "PUT");
 
-/** The requests among `requests` to the path `path`, of either stand-in. */
-const requestsTo = (requests: readonly Request[], path: string) =>
-  requests.filter((request) => new URL(request.url()).pathname === path);
-
 /** `EXHIBITION` as the server stand-in keeps it now. */
 const storedOf = (exhibitions: ExhibitionStandIn) => exhibitions.stored.find(({ id }) => id === EXHIBITION.id);
-
-/** Stops the page's clock a moment from now; it moves on only with `runFor`, until `resume`. */
-async function stopClock(page: Page): Promise<void> {
-  const now = await page.evaluate(() => Date.now());
-  await page.clock.pauseAt(now + 100);
-}
 
 /** Types `title` into the editor's title and lets the 2 seconds pass, then lets the clock run again. */
 async function typeTitleAndWait(page: Page, title: string): Promise<void> {
@@ -130,11 +121,7 @@ async function holdRenewal(page: Page): Promise<{ requests: Request[]; release: 
 
 /** Closes the page as a person leaving it would, and gives the type of each dialog the browser asked, accepting it. */
 async function dialogsOnLeaving(page: Page): Promise<string[]> {
-  const dialogs: string[] = [];
-  page.on("dialog", (dialog) => {
-    dialogs.push(dialog.type());
-    void dialog.accept();
-  });
+  const dialogs = browserDialogsOf(page);
   const closed = page.waitForEvent("close");
   await page.close({ runBeforeUnload: true });
   await closed;
