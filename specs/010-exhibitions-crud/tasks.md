@@ -90,7 +90,7 @@ Nothing yet serves exhibitions. A helper this feature writes for more than one t
 
 ## Docs
 
-- [ ] **T008** `config/docs` README: the creator area is the dashboard of one's exhibitions; `pnpm db:migrate` before `pnpm api:dev` after pulling a new migration.
+- [x] **T008** `config/docs` README: the creator area is the dashboard of one's exhibitions; `pnpm db:migrate` before `pnpm api:dev` after pulling a new migration.
   Files: `README.md`
 
 ## Mapping
