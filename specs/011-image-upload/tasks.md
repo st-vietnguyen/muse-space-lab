@@ -44,7 +44,7 @@ No file this feature changes is on the list of older code that differs from `.cl
   Files: `apps/api/package.json`, `package.json` (root `devDependencies`), `pnpm-lock.yaml`, `apps/api/src/media/process-image.ts`, `apps/api/src/media/one-at-a-time.ts`, `tests/images.ts`, `tests/api/process-image.test.ts`, `tests/api/one-at-a-time.test.ts`
   FR-003, FR-004, FR-005, FR-006 (the deadline inside processing), FR-014 · AC-01 (part)
 
-- [ ] **T003** `logic` The memory measurement of a 50-megapixel image.
+- [x] **T003** `logic` The memory measurement of a 50-megapixel image.
   Tests (`tests/integration/image-memory.test.ts`; the child started with `runTsx` of `tests/support/processes.ts`): a child process builds a 50,000,000-pixel JPEG of 15 to 20 MB (checked by the test) and runs `processImage` on it; the test reads the peak RSS and the time it prints, writes both to the test's output, and fails over 350 MB (FR-015) or when the image is not ready within 10 minutes (SC-001). It fails now because the child's script does not exist. If the peak is over 350 MB: hand over (OQ-11 and HLD §9.2 change).
   Files: `tests/integration/image-memory.test.ts`, `tests/integration/measure-image-memory.ts` (the child's script)
   FR-015 · SC-001, SC-002
