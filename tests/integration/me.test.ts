@@ -4,6 +4,7 @@ import { createTokenVerifier } from "../../apps/api/src/auth/token.js";
 import { authenticate } from "../../apps/api/src/creators/authenticate.js";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { buildServer } from "../../apps/api/src/server.js";
+import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
 import { exhibitionStoreWith } from "../api/support.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
 import {
@@ -179,9 +180,15 @@ describe("the real main.ts", () => {
   let started: Awaited<ReturnType<typeof startMainServer>> | undefined;
 
   beforeAll(async () => {
-    const { databaseUrl, apiUrl } = inject("localSupabase");
+    const { databaseUrl, apiUrl, storage } = inject("localSupabase");
     started = await startMainServer({
-      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: apiUrl, WEB_ORIGIN: MAIN_WEB_ORIGIN },
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        SUPABASE_URL: apiUrl,
+        WEB_ORIGIN: MAIN_WEB_ORIGIN,
+        ...storageEnvironmentOf(storage),
+      },
       healthStatus: 200,
     });
   }, MAIN_TEST_LIMIT_MS);

@@ -96,10 +96,10 @@ tests/
 ### Storage (FR-002, FR-016)
 
 - `MediaStorage` (interface) and `s3MediaStorage(settings)`, the only module that imports the S3 client:
-  - `uploadAddressOf({ key, type, size })`: a presigned `PUT` into `media-original` for `UPLOAD_EXPIRY_SECONDS`, with the content length signed (storage refuses another size: trial below), answered as `{ url, headers: { "content-type": type } }`.
-  - `sizeOf(key)`: the stored size, or `undefined` when there is no object (`HeadObject`).
-  - `readOriginal(key)`: the object's bytes.
-  - `writeCopy({ key, body })`: `PutObject` into `media-public`, `content-type: image/webp`, `cache-control: public, max-age=31536000, immutable`.
+  - `uploadAddressOf({ key, type, size, expirySeconds? })`: a presigned `PUT` into `media-original` for `expirySeconds` (`UPLOAD_EXPIRY_SECONDS` by default), with the content length signed (storage refuses another size: trial below), answered as `{ url, headers: { "content-type": type } }`.
+  - `sizeOf(key, { abortSignal? })`: the stored size, or `undefined` when there is no object (`HeadObject`).
+  - `readOriginal(key, { abortSignal? })`: the object's bytes.
+  - `writeCopy({ key, body, abortSignal? })`: `PutObject` into `media-public`, `content-type: image/webp`, `cache-control: public, max-age=31536000, immutable`. The `abortSignal` of these three is passed to the SDK (`client.send(command, { abortSignal })`), so a call that never answers ends at the attempt's deadline.
   - `publicUrlOf(key)`: `MEDIA_PUBLIC_URL` + `/` + key.
 - Keys: original `<creator id>/<image id>` in `media-original`; copies `images/<random uuid>/<variant>.webp` in `media-public` (a new uuid per attempt, so a failed attempt's files are never reused).
 - Settings (`settings.ts`, required, read once; never logged, as `DATABASE_URL`): `STORAGE_S3_URL`, `STORAGE_S3_REGION`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY`, `MEDIA_PUBLIC_URL`. The bucket names are constants (`media-original`, `media-public`, HLD §9.2). Local values: `scripts/local-supabase.ts` reads `STORAGE_S3_URL`, `S3_PROTOCOL_REGION`, `S3_PROTOCOL_ACCESS_KEY_ID`, `S3_PROTOCOL_ACCESS_KEY_SECRET` from `supabase status -o json`, and `with-local-supabase.ts --with-storage` passes them (only `api:dev` uses the flag: `web:dev` and the other commands never get the S3 keys, as 009's test of the script pins), with `MEDIA_PUBLIC_URL = <API_URL>/storage/v1/object/public/media-public`; the integration tests get them through `inject("localSupabase")`. The demo's values are the owner's (017).

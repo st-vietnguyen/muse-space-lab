@@ -6,16 +6,39 @@ import { deepFreeze } from "../deep-freeze.js";
 
 // Spec 008 T001: the server's settings, read from the environment. Spec 009 T004: the sign-in service's address
 // (required) and the website's origin (with a default). Spec 010 T001: the line naming a refused setting, which the
-// server and the owner's command both write.
+// server and the owner's command both write. Spec 011 T004: the five settings of the storage (required; a fault
+// names one, never a value).
 
 const DATABASE_URL = "postgresql://u:p@h:5432/d";
 const SUPABASE_URL = "http://127.0.0.1:54321";
 const DEFAULT_WEB_ORIGIN = "http://localhost:5173";
-// The two required settings; each test changes one setting from here.
-const REQUIRED = { DATABASE_URL, SUPABASE_URL };
+const STORAGE_ENVIRONMENT = {
+  STORAGE_S3_URL: "http://127.0.0.1:54321/storage/v1/s3",
+  STORAGE_S3_REGION: "made-up-region",
+  STORAGE_S3_ACCESS_KEY_ID: "made-up-access-key-id",
+  STORAGE_S3_SECRET_ACCESS_KEY: "made-up-secret-access-key",
+  MEDIA_PUBLIC_URL: "http://127.0.0.1:54321/storage/v1/object/public/media-public",
+};
+const STORAGE_SETTINGS = {
+  s3Url: STORAGE_ENVIRONMENT.STORAGE_S3_URL,
+  region: STORAGE_ENVIRONMENT.STORAGE_S3_REGION,
+  accessKeyId: STORAGE_ENVIRONMENT.STORAGE_S3_ACCESS_KEY_ID,
+  secretAccessKey: STORAGE_ENVIRONMENT.STORAGE_S3_SECRET_ACCESS_KEY,
+  publicUrl: STORAGE_ENVIRONMENT.MEDIA_PUBLIC_URL,
+};
+const STORAGE_SETTING_NAMES = [
+  "STORAGE_S3_URL",
+  "STORAGE_S3_REGION",
+  "STORAGE_S3_ACCESS_KEY_ID",
+  "STORAGE_S3_SECRET_ACCESS_KEY",
+  "MEDIA_PUBLIC_URL",
+] as const;
+const STORAGE_URL_SETTING_NAMES = ["STORAGE_S3_URL", "MEDIA_PUBLIC_URL"] as const;
+// The seven required settings; each test changes one setting from here.
+const REQUIRED = { DATABASE_URL, SUPABASE_URL, ...STORAGE_ENVIRONMENT };
 
 describe("readSettings", () => {
-  test("should give the database address with port 3001, host 127.0.0.1 and the default website origin when only DATABASE_URL and SUPABASE_URL are set", () => {
+  test("should give the database address with port 3001, host 127.0.0.1 and the default website origin, and the storage settings, when only the required settings are set", () => {
     expect(readSettings(deepFreeze({ ...REQUIRED }))).toEqual({
       settings: {
         databaseUrl: DATABASE_URL,
@@ -23,6 +46,7 @@ describe("readSettings", () => {
         host: "127.0.0.1",
         supabaseUrl: SUPABASE_URL,
         webOrigin: DEFAULT_WEB_ORIGIN,
+        storage: STORAGE_SETTINGS,
       },
     });
   });
@@ -35,6 +59,7 @@ describe("readSettings", () => {
         host: "0.0.0.0",
         supabaseUrl: SUPABASE_URL,
         webOrigin: DEFAULT_WEB_ORIGIN,
+        storage: STORAGE_SETTINGS,
       },
     });
   });
@@ -70,6 +95,7 @@ describe("readSettings", () => {
         host: "127.0.0.1",
         supabaseUrl: SUPABASE_URL,
         webOrigin: DEFAULT_WEB_ORIGIN,
+        storage: STORAGE_SETTINGS,
       },
     });
   });
@@ -116,6 +142,7 @@ describe("readSettings", () => {
         host: "127.0.0.1",
         supabaseUrl: SUPABASE_URL,
         webOrigin: "https://studio.example.com",
+        storage: STORAGE_SETTINGS,
       },
     });
   });
@@ -141,6 +168,35 @@ describe("readSettings", () => {
   );
 });
 
+describe("readSettings for the storage", () => {
+  const requiredWithout = (name: string) =>
+    Object.fromEntries(Object.entries(REQUIRED).filter(([settingName]) => settingName !== name));
+
+  test.each(STORAGE_SETTING_NAMES)("should name %s as missing when it is unset", (name) => {
+    expect(readSettings(deepFreeze(requiredWithout(name)))).toEqual({ fault: SettingFault.Missing, setting: name });
+  });
+
+  test.each(STORAGE_SETTING_NAMES)("should name %s as missing when it is empty", (name) => {
+    expect(readSettings(deepFreeze({ ...REQUIRED, [name]: "" }))).toEqual({
+      fault: SettingFault.Missing,
+      setting: name,
+    });
+  });
+
+  test.each(STORAGE_URL_SETTING_NAMES)(
+    "should name %s as invalid when it is not a URL, and keep every value of the environment out of the fault",
+    (name) => {
+      const result = readSettings(deepFreeze({ ...REQUIRED, [name]: "secret-value" }));
+      const faultText = JSON.stringify(result);
+
+      expect(result).toEqual({ fault: SettingFault.Invalid, setting: name });
+      expect(faultText).not.toContain("secret-value");
+      expect(faultText).not.toContain(STORAGE_ENVIRONMENT.STORAGE_S3_SECRET_ACCESS_KEY);
+      expect(faultText).not.toContain(STORAGE_ENVIRONMENT.STORAGE_S3_ACCESS_KEY_ID);
+    },
+  );
+});
+
 describe("settingFaultLine", () => {
   test.each([
     { setting: SettingName.DatabaseUrl, fault: SettingFault.Missing, line: "Setting DATABASE_URL: missing\n" },
@@ -154,7 +210,18 @@ describe("settingFaultLine", () => {
 });
 
 describe("SettingName", () => {
-  test("should name exactly the five settings, none with a VITE_ prefix", () => {
-    expect(Object.values(SettingName).sort()).toEqual(["DATABASE_URL", "HOST", "PORT", "SUPABASE_URL", "WEB_ORIGIN"]);
+  test("should name exactly the ten settings, none with a VITE_ prefix", () => {
+    expect(Object.values(SettingName).sort()).toEqual([
+      "DATABASE_URL",
+      "HOST",
+      "MEDIA_PUBLIC_URL",
+      "PORT",
+      "STORAGE_S3_ACCESS_KEY_ID",
+      "STORAGE_S3_REGION",
+      "STORAGE_S3_SECRET_ACCESS_KEY",
+      "STORAGE_S3_URL",
+      "SUPABASE_URL",
+      "WEB_ORIGIN",
+    ]);
   });
 });

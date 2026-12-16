@@ -21,6 +21,13 @@ const environmentSchema = z.object({
   [SettingName.SupabaseUrl]: z.url(),
   // The only origin whose pages may read the server's answers in a browser (spec 009, FR-016).
   [SettingName.WebOrigin]: z.url().default(DEFAULT_WEB_ORIGIN),
+  // The storage's S3 API, where uploads go and copies are written (spec 011). The secret key stays on the server.
+  [SettingName.StorageS3Url]: z.url(),
+  [SettingName.StorageS3Region]: z.string().min(1),
+  [SettingName.StorageS3AccessKeyId]: z.string().min(1),
+  [SettingName.StorageS3SecretAccessKey]: z.string().min(1),
+  // Where pages read the public bucket's copies.
+  [SettingName.MediaPublicUrl]: z.url(),
 });
 
 const settingsSchema = environmentSchema.transform((environment) => ({
@@ -29,6 +36,13 @@ const settingsSchema = environmentSchema.transform((environment) => ({
   host: environment[SettingName.Host],
   supabaseUrl: environment[SettingName.SupabaseUrl],
   webOrigin: environment[SettingName.WebOrigin],
+  storage: {
+    s3Url: environment[SettingName.StorageS3Url],
+    region: environment[SettingName.StorageS3Region],
+    accessKeyId: environment[SettingName.StorageS3AccessKeyId],
+    secretAccessKey: environment[SettingName.StorageS3SecretAccessKey],
+    publicUrl: environment[SettingName.MediaPublicUrl],
+  },
 }));
 
 // Only the database's address, for the owner's command, which needs no other setting (spec 009, FR-017).
@@ -37,6 +51,9 @@ const databaseUrlSchema = environmentSchema
   .transform((environment) => environment[SettingName.DatabaseUrl]);
 
 export type Settings = z.output<typeof settingsSchema>;
+
+/** The storage's address, region and keys, and where its copies are read. */
+export type StorageSettings = Settings["storage"];
 
 type Environment = Readonly<Record<string, string | undefined>>;
 type SettingFaultResult = { fault: SettingFault; setting: SettingName };

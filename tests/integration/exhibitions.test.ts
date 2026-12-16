@@ -8,6 +8,7 @@ import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { exhibitionStore } from "../../apps/api/src/exhibitions/exhibitions.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ExhibitionStatus } from "../../packages/contracts/src/index.js";
+import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
 import { codeToken, passwordToken, uniqueEmail } from "./auth-support.js";
 import { setStatus, storedRowOf, useSignedInCreators } from "./exhibition-support.js";
@@ -349,9 +350,9 @@ describe("the real main.ts", () => {
   let started: Awaited<ReturnType<typeof startMainServer>> | undefined;
 
   beforeAll(async () => {
-    const { databaseUrl, apiUrl } = inject("localSupabase");
+    const { databaseUrl, apiUrl, storage } = inject("localSupabase");
     started = await startMainServer({
-      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: apiUrl },
+      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: apiUrl, ...storageEnvironmentOf(storage) },
       healthStatus: 200,
     });
   }, MAIN_TEST_LIMIT_MS);
