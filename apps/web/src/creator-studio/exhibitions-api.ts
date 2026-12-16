@@ -120,9 +120,10 @@ export const deleteExhibition = (session: Session, id: string) =>
   });
 
 // A refused request asks `/me` again, so the creator area renews the sign-in once or ends it, or shows the refusal, as
-// for `/me` (FR-020); the request itself shows nothing of it.
+// for `/me` (FR-020); the request itself shows nothing of it. A `/me` already on its way (the renewal's) is joined, not
+// replaced, so its answer is the one the creator area acts on.
 const handOverRefusal = <Result extends object>(client: QueryClient, result: Result) => {
-  if ("refusal" in result) void client.invalidateQueries({ queryKey: ME_QUERY_KEY });
+  if ("refusal" in result) void client.invalidateQueries({ queryKey: ME_QUERY_KEY }, { cancelRefetch: false });
   return result;
 };
 
@@ -140,4 +141,24 @@ export const exhibitionCreationOf = (session: Session) =>
   mutationOptions({
     mutationFn: async (newExhibition: NewExhibition, { client }) =>
       handOverRefusal(client, await createExhibition(session, newExhibition)),
+  });
+
+/** The exhibition `id` as the server has it now; a refusal is handed over as for every exhibition request. */
+export const latestExhibitionOf = async (client: QueryClient, session: Session, id: string) =>
+  handOverRefusal(client, await readExhibition(session, id));
+
+/** The exhibition `id` as server data, with the `/me` query's settings (FR-003, FR-015). */
+export const exhibitionQueryOf = (session: Session, id: string) =>
+  queryOptions({
+    queryKey: ["exhibitions", id],
+    queryFn: ({ client }) => latestExhibitionOf(client, session, id),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+/** The saving of a change to the exhibition `id` (FR-004, FR-016). */
+export const exhibitionSavingOf = (session: Session, id: string) =>
+  mutationOptions({
+    mutationFn: async (change: ExhibitionChange, { client }) =>
+      handOverRefusal(client, await saveExhibition(session, id, change)),
   });

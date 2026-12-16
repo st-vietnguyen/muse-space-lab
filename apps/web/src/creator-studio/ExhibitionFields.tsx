@@ -14,6 +14,8 @@ export type FieldValues = Omit<ExhibitionFieldsContract, "lang"> & { lang: Conte
 type ExhibitionFieldsProps = {
   fields: FieldValues;
   shouldNameMissing: boolean;
+  /** An exhibition already stored: it always has a language, and its room cannot change (FR-015). */
+  isStored?: boolean;
   onFieldsChange: (fields: FieldValues) => void;
 };
 
@@ -30,8 +32,14 @@ const LANGUAGES = Object.values(ContentLanguage);
 const ROOMS = Object.values(RoomTemplate);
 
 // Spec 010 FR-005, FR-014: an exhibition's title, description, language and room. The title and the description take no
-// more than the server stores; with `shouldNameMissing`, a title of spaces only and a language not chosen are named.
-export const ExhibitionFields = ({ fields, shouldNameMissing, onFieldsChange }: ExhibitionFieldsProps) => {
+// more than the server stores; with `shouldNameMissing`, a title of spaces only and a language not chosen are named. A
+// stored exhibition (the editor) offers only the languages of the list and shows its room without letting it change.
+export const ExhibitionFields = ({
+  fields,
+  shouldNameMissing,
+  isStored = false,
+  onFieldsChange,
+}: ExhibitionFieldsProps) => {
   const { t } = useTranslation();
   const titleId = useId();
   const titleMessageId = useId();
@@ -74,7 +82,7 @@ export const ExhibitionFields = ({ fields, shouldNameMissing, onFieldsChange }: 
           onFieldsChange({ ...fields, lang: LANGUAGES.find((language) => language === event.target.value) })
         }
       >
-        <option value="">{t("studio.fields.chooseLanguage")}</option>
+        {!isStored && <option value="">{t("studio.fields.chooseLanguage")}</option>}
         {LANGUAGES.map((language) => (
           <option key={language} value={language}>
             {t(LANGUAGE_KEYS[language])}
@@ -83,7 +91,7 @@ export const ExhibitionFields = ({ fields, shouldNameMissing, onFieldsChange }: 
       </select>
       {isLanguageMissing && <p id={languageMessageId}>{t("studio.fields.languageRequired")}</p>}
       <label htmlFor={roomId}>{t("studio.fields.room")}</label>
-      <select id={roomId}>
+      <select id={roomId} disabled={isStored}>
         {ROOMS.map((room) => (
           <option key={room} value={room}>
             {t(ROOM_KEYS[room])}

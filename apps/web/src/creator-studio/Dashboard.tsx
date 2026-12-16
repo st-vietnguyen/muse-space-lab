@@ -5,8 +5,10 @@ import { useTranslation } from "react-i18next";
 import type { Session } from "../auth/session.js";
 import { exhibitionsQueryOf } from "./exhibitions-api.js";
 import { exhibitionPathOf, NEW_EXHIBITION_PATH } from "./studio-view.js";
+import { UnavailableNotice } from "./UnavailableNotice.js";
 
-const STATUS_KEYS = {
+/** The word for each status of an exhibition (FR-013, FR-015). */
+export const EXHIBITION_STATUS_KEYS = {
   [ExhibitionStatus.Draft]: "exhibitionStatus.draft",
   [ExhibitionStatus.Published]: "exhibitionStatus.published",
   [ExhibitionStatus.Unpublished]: "exhibitionStatus.unpublished",
@@ -27,31 +29,13 @@ const ExhibitionList = ({ exhibitions }: ExhibitionListProps) => {
         <ul>
           {exhibitions.map(({ id, title, status }) => (
             <li key={id}>
-              <a href={exhibitionPathOf(id)}>{title}</a> <span>{t(STATUS_KEYS[status])}</span>
+              <a href={exhibitionPathOf(id)}>{title}</a> <span>{t(EXHIBITION_STATUS_KEYS[status])}</span>
             </li>
           ))}
         </ul>
       ) : (
         <p>{t("studio.dashboard.empty")}</p>
       )}
-    </>
-  );
-};
-
-type ListUnavailableProps = {
-  onTryAgain: () => void;
-};
-
-// FR-020: the list cannot be loaded; "Try again" asks for it again.
-const ListUnavailable = ({ onTryAgain }: ListUnavailableProps) => {
-  const { t } = useTranslation();
-
-  return (
-    <>
-      <p role="alert">{t("studio.dashboard.cannotBeLoaded")}</p>
-      <button type="button" onClick={onTryAgain}>
-        {t("studio.tryAgain")}
-      </button>
     </>
   );
 };
@@ -73,7 +57,7 @@ export const Dashboard = ({ session }: DashboardProps) => {
       {Array.isArray(data) ? (
         <ExhibitionList exhibitions={data} />
       ) : (
-        <ListUnavailable onTryAgain={() => void refetch()} />
+        <UnavailableNotice message={t("studio.dashboard.cannotBeLoaded")} onTryAgain={() => void refetch()} />
       )}
     </section>
   );

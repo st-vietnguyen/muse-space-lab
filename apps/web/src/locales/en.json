@@ -150,6 +150,24 @@
       "failed": "The exhibition could not be created. Try again.",
       "refused": "The exhibition could not be created. Check the title, description and language."
     },
+    "editor": {
+      "title": "Edit exhibition",
+      "cannotBeLoaded": "This exhibition cannot be loaded.",
+      "gone": "This exhibition no longer exists.",
+      "backToDashboard": "Back to your exhibitions"
+    },
+    "save": {
+      "saved": "All changes saved",
+      "notSavedYet": "Not saved yet",
+      "saving": "Saving…",
+      "notSaved": "Changes not saved."
+    },
+    "conflict": {
+      "changedElsewhere": "This exhibition was changed in another tab.",
+      "loadLatest": "Load the latest version",
+      "overwrite": "Overwrite with my changes",
+      "latestUnavailable": "The latest version cannot be loaded."
+    },
     "fields": {
       "title": "Title",
       "description": "Description",

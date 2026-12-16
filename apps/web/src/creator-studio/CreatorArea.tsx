@@ -6,8 +6,9 @@ import type { Session } from "../auth/session.js";
 import { CreatorStep, StudioView } from "../enums/index.js";
 import { SIGN_IN_PATH } from "../page.js";
 import { Dashboard } from "./Dashboard.js";
+import { ExhibitionEditor } from "./ExhibitionEditor.js";
 import { NewExhibitionPage } from "./NewExhibitionPage.js";
-import { studioViewOf } from "./studio-view.js";
+import { type StudioAddress, studioViewOf } from "./studio-view.js";
 import { useCreator } from "./useCreator.js";
 
 type SignedInProps = {
@@ -61,54 +62,66 @@ const Unavailable = ({ onTryAgain }: UnavailableProps) => {
 
 type StudioPageProps = {
   session: Session;
+  address: StudioAddress;
+  isSignedIn: boolean;
 };
 
-// Spec 010: the page of each view of the creator area. The editor's is not built yet: its address shows the header only.
-const STUDIO_PAGES = {
-  [StudioView.Dashboard]: ({ session }) => <Dashboard session={session} />,
-  [StudioView.NewExhibition]: ({ session }) => <NewExhibitionPage session={session} />,
-  [StudioView.Exhibition]: () => null,
-} as const satisfies Record<StudioView, (props: StudioPageProps) => ReactNode>;
+// Spec 010: the page of each view of the creator area.
+const StudioPage = ({ session, address, isSignedIn }: StudioPageProps) => {
+  switch (address.view) {
+    case StudioView.Dashboard:
+      return <Dashboard session={session} />;
+    case StudioView.NewExhibition:
+      return <NewExhibitionPage session={session} />;
+    case StudioView.Exhibition:
+      return <ExhibitionEditor session={session} exhibitionId={address.exhibitionId} isSignedIn={isSignedIn} />;
+  }
+};
 
 type StepViewProps = {
   me: Me | undefined;
-  session: Session;
-  view: StudioView | undefined;
   onSignOut: () => Promise<void>;
   onTryAgain: () => void;
 };
 
-// What each step shows; a renewal and the way back to the sign-in page show nothing while they run. A creator sees the
-// signed-in header, then the page of the address's view.
+// What each step shows above the page; a renewal and the way back to the sign-in page show nothing there while they run.
 const STEP_VIEWS = {
-  [CreatorStep.Show]: ({ me, session, view, onSignOut }) =>
-    me !== undefined && (
-      <>
-        <SignedIn email={me.email} onSignOut={onSignOut} />
-        {view !== undefined && STUDIO_PAGES[view]({ session })}
-      </>
-    ),
+  [CreatorStep.Show]: ({ me, onSignOut }) => me !== undefined && <SignedIn email={me.email} onSignOut={onSignOut} />,
   [CreatorStep.Renew]: () => null,
   [CreatorStep.SignInAgain]: () => null,
   [CreatorStep.Refused]: () => <Refusal />,
   [CreatorStep.Unavailable]: ({ onTryAgain }) => <Unavailable onTryAgain={onTryAgain} />,
 } as const satisfies Record<CreatorStep, (props: StepViewProps) => ReactNode>;
 
+// Whether each step shows the page of the address's view: a creator sees it, and once the creator has seen it, a renewal
+// and a server that cannot be reached keep it as it was, so the editor's unsaved changes stay on the page (spec 010
+// FR-016). Before that, the page would ask the server with a sign-in that is being renewed.
+const STEP_SHOWS_PAGE = {
+  [CreatorStep.Show]: () => true,
+  [CreatorStep.Renew]: (hasShownCreator) => hasShownCreator,
+  [CreatorStep.SignInAgain]: () => false,
+  [CreatorStep.Refused]: () => false,
+  [CreatorStep.Unavailable]: (hasShownCreator) => hasShownCreator,
+} as const satisfies Record<CreatorStep, (hasShownCreator: boolean) => boolean>;
+
 type CreatorAreaProps = {
   session: Session;
 };
 
-// Spec 009 FR-002, FR-004 to FR-008: the creator area at /studio and the addresses of its views (spec 010 FR-013).
+// Spec 009 FR-002, FR-004 to FR-008: the creator area at /studio and the addresses of its views (spec 010 FR-013): the
+// signed-in header, then the view's page.
 export const CreatorArea = ({ session }: CreatorAreaProps) => {
   const { t } = useTranslation();
-  const { step, me, handleSignOut, handleTryAgain } = useCreator(session);
-  const view = studioViewOf(location.pathname)?.view;
+  const { step, me, hasShownCreator, handleSignOut, handleTryAgain } = useCreator(session);
+  const address = studioViewOf(location.pathname);
 
   return (
     <main>
       <h1>{t("studio.title")}</h1>
-      {step !== undefined &&
-        STEP_VIEWS[step]({ me, session, view, onSignOut: handleSignOut, onTryAgain: handleTryAgain })}
+      {step !== undefined && STEP_VIEWS[step]({ me, onSignOut: handleSignOut, onTryAgain: handleTryAgain })}
+      {step !== undefined && address !== undefined && STEP_SHOWS_PAGE[step](hasShownCreator) && (
+        <StudioPage session={session} address={address} isSignedIn={step === CreatorStep.Show} />
+      )}
     </main>
   );
 };
