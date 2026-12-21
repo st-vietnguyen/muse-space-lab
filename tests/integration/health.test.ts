@@ -8,7 +8,7 @@ import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ApiRefusal } from "../../packages/contracts/src/index.js";
 import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
-import { exhibitionStoreWith } from "../api/support.js";
+import { exhibitionStoreWith, mediaWith } from "../api/support.js";
 import {
   holdPort,
   MAIN_TEST_LIMIT_MS,
@@ -47,6 +47,7 @@ function serverFor(databaseUrl: string) {
     authenticate: () => Promise.resolve({ refusal: ApiRefusal.NotSignedIn }),
     webOrigin: WEB_ORIGIN,
     exhibitions: exhibitionStoreWith(),
+    media: mediaWith(),
   });
   closers.push(
     () => server.close(),

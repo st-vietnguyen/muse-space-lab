@@ -9,6 +9,7 @@ import {
   ImageVariant,
   MediaStatus,
 } from "../../packages/contracts/src/index.js";
+import type { LocalSupabase } from "../../scripts/local-supabase.js";
 import { trackedUserIds } from "./auth-support.js";
 import { type DatabaseConnection, useCreators, utcTime } from "./exhibition-support.js";
 
@@ -167,3 +168,14 @@ export async function storedImageRowOf(database: Database, id: string): Promise<
     createdAt: String(row.created_at),
   };
 }
+
+/** Removes the files of the keys from a bucket, through the storage's own API as the service role: MediaStorage removes nothing. */
+export const removeStoredFiles = (
+  { apiUrl, serviceRoleKey }: Pick<LocalSupabase, "apiUrl" | "serviceRoleKey">,
+  { bucket, keys }: { bucket: string; keys: string[] },
+) =>
+  fetch(`${apiUrl}/storage/v1/object/${bucket}`, {
+    method: "DELETE",
+    headers: { authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey, "content-type": "application/json" },
+    body: JSON.stringify({ prefixes: keys }),
+  });

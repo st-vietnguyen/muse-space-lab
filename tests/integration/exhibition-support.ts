@@ -5,6 +5,7 @@ import { afterEach } from "vitest";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import type { Database } from "../../apps/api/src/database/database.js";
 import { exhibitionStore } from "../../apps/api/src/exhibitions/exhibitions.js";
+import type { buildServer } from "../../apps/api/src/server.js";
 import {
   ContentLanguage,
   type ExhibitionStatus,
@@ -147,4 +148,30 @@ export function useSignedInCreators(connection: DatabaseConnection) {
     signedIn,
     invitedCreator: async (label: string) => signedIn(codeToken(await invitedEmail(label))),
   };
+}
+
+/** The status and the JSON body of an answer of the server in-process; an empty body is `undefined`. */
+export type RouteAnswer = { statusCode: number; body: unknown };
+
+/** A request to the server in-process, with the sign-in header when given; a body is sent as JSON. */
+export type RouteRequest = {
+  method: "GET" | "POST" | "PUT" | "DELETE";
+  url: string;
+  authorization?: string;
+  body?: Record<string, unknown>;
+};
+
+/** Sends the request to the server built in `beforeAll`, and gives the answer's status and JSON body. */
+export async function answerOf(
+  server: ReturnType<typeof buildServer> | undefined,
+  { method, url, authorization, body }: RouteRequest,
+): Promise<RouteAnswer> {
+  if (server === undefined) throw new Error("The server is built only inside a test");
+  const response = await server.inject({
+    method,
+    url,
+    headers: authorization === undefined ? {} : { authorization },
+    ...(body === undefined ? {} : { payload: body }),
+  });
+  return { statusCode: response.statusCode, body: response.body === "" ? undefined : response.json<unknown>() };
 }

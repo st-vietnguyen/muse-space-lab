@@ -125,6 +125,10 @@ The API does not apply the change files itself. After pulling a commit that adds
 - `SUPABASE_URL` (required): the sign-in service, whose public keys check the creators' tokens. `api:dev` takes the local one from `supabase status`, like the database address.
 - `WEB_ORIGIN`: the one origin whose pages may read the API's answers in a browser. Its default is the address the web app's development server opens; a page opened at another origin (`127.0.0.1` for `localhost`, or another port) gets no answer from the API. To allow it, set the variable when starting the API, e.g. `WEB_ORIGIN=<origin> pnpm api:dev`.
 
+Five more settings, all required, concern the images (spec 011), stored in Supabase Storage through its S3 API: `STORAGE_S3_URL`, `STORAGE_S3_REGION`, `STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY` (the S3 address and keys, which stay on the server), and `MEDIA_PUBLIC_URL` (where pages read the copies in the public bucket). `api:dev` takes the local ones from `supabase status` (`--with-storage` of `scripts/with-local-supabase.ts`); no other script gets the S3 keys.
+
+The images use two buckets of `supabase/config.toml`, `media-original` (private) and `media-public`. `supabase start` creates them; a local Supabase started before they were added to the file gets them with `pnpm exec supabase seed buckets` (the integration tests stop with that command when either is missing).
+
 A missing or refused setting stops the API with the line `Setting <name>: missing` or `Setting <name>: invalid`, never its value.
 
 **A change file.** Edit the table definitions in `apps/api/src/database/schema.ts`, then `pnpm db:generate` writes the SQL. For SQL that Drizzle cannot express, `pnpm db:generate --custom --name <short-name>` writes an empty file for you to fill in. Then run `pnpm format`, so the generated files pass `pnpm lint`. A change file that was applied is never edited: make a new one.

@@ -53,7 +53,7 @@ The owner knows uploads cannot crash the free server and the visitor page can sh
 
 - The upload never arrives (the page is closed, the network fails, the storage cannot be reached): the image stays waiting for its upload and its declared size keeps counting against the quota. A confirm until 15 minutes after its upload address expired is refused as "not uploaded" and the image stays waiting; once 15 minutes have passed after the address expired, the server finds no file and marks the image failed, "not uploaded" (on a confirm, or when the creator next requests an upload), and it stops counting (FR-008).
 - The uploaded file's size differs from the size the page declared: storage refuses the upload (the size is part of the signed upload address).
-- The file is renamed (`photo.svg` named `photo.jpg`, a PDF named `.png`): its content decides; rejected as not matching its type.
+- The file is renamed (`photo.svg` named `photo.jpg`, a PDF named `.png`): its content decides (FR-003); an SVG named `.jpg` is rejected as an unsupported type, a file the server cannot read as an image (a PDF) as unreadable, and content of another of JPEG, PNG and WebP as not matching its type.
 - The declared type is JPEG but the content is a valid PNG: rejected as not matching its type (the creator re-uploads it as what it is).
 - An animated WebP or PNG: only its first frame is used.
 - A photo with an orientation tag: the copies are turned upright; the long edge is the same either way.

@@ -13,7 +13,19 @@ import {
   Role,
   RoomTemplate,
 } from "../../packages/contracts/src/index.js";
-import { authenticateGiving, exhibitionStoreWith, SIGNED_IN_USER_ID } from "./support.js";
+import {
+  authenticateGiving,
+  callCountOf,
+  exhibitionStoreWith,
+  JSON_TYPE,
+  mediaWith,
+  OVERSIZED_LENGTH,
+  resolvingFault,
+  send,
+  sendRaw,
+  SIGNED_IN_USER_ID,
+  unreadableBodiesOf,
+} from "./support.js";
 
 // Spec 010 T004: the five exhibition routes through Fastify's inject, with a stub sign-in check and a stub store that
 // records its calls (FR-001 to FR-009). Each route answers the store's result with its status; a fault is its code and
@@ -22,15 +34,11 @@ import { authenticateGiving, exhibitionStoreWith, SIGNED_IN_USER_ID } from "./su
 // without asking the store; a refused sign-in never reaches it; a store that fails is a 500 without detail.
 
 const WEB_ORIGIN = "https://studio.example.com";
-const AUTHORIZATION = "Bearer a-token-from-the-sign-in-service";
 const ME: Me = { userId: SIGNED_IN_USER_ID, email: "ana@example.com", role: Role.Creator };
 const OTHER_CREATOR_ID = "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70";
 const EXHIBITION_ID = "3b241101-e2bb-4255-8caf-4136c566a962";
 const SECOND_EXHIBITION_ID = "9c4e2f10-7d3b-4a8e-b1c2-5f6a7b8c9d0e";
 const EXHIBITION_URL = `/exhibitions/${EXHIBITION_ID}`;
-const JSON_TYPE = "application/json";
-// Over Fastify's default body limit (1 MiB), and over any limit up to 2 MiB.
-const OVERSIZED_LENGTH = 2 * 1024 * 1024;
 const STORE_ERROR_TEXT = "connection refused secret-host";
 
 // The bodies the website sends, as JSON on the wire.
@@ -133,55 +141,11 @@ function serverWith(store: ExhibitionStoreStub, signIn: Me | RefusalResult = ME)
     authenticate: authenticateGiving(signIn),
     webOrigin: WEB_ORIGIN,
     exhibitions: store,
+    media: mediaWith(),
   });
   servers.push(server);
   return server;
 }
-
-// The request with the sign-in header; a body is sent as JSON.
-const send = (server: ReturnType<typeof buildServer>, { method, url, body }: RouteRequest) =>
-  server.inject({
-    method,
-    url,
-    headers: { authorization: AUTHORIZATION },
-    ...(body === undefined ? {} : { payload: body }),
-  });
-
-// The request with the sign-in header and a body sent as it is, with its content type.
-const sendRaw = (
-  server: ReturnType<typeof buildServer>,
-  { method, url, payload, contentType }: { method: "POST" | "PUT"; url: string; payload: string; contentType: string },
-) => server.inject({ method, url, headers: { authorization: AUTHORIZATION, "content-type": contentType }, payload });
-
-// The calls the store got, all its functions together.
-const callCountOf = (store: ExhibitionStoreStub) =>
-  Object.values(store).reduce((count, storeFunction) => count + storeFunction.mock.calls.length, 0);
-
-const resolvingFault = (fault: ExhibitionFault) => () => Promise.resolve({ fault });
-
-// Bodies the server cannot read as one JSON object, made from a valid body of the route.
-const unreadableBodiesOf = (body: Record<string, unknown>) => [
-  { case: "a body that is not JSON", payload: '{"title": "Spring', contentType: JSON_TYPE },
-  { case: "an empty body with a JSON content type", payload: "", contentType: JSON_TYPE },
-  { case: "JSON null", payload: "null", contentType: JSON_TYPE },
-  { case: "a JSON array", payload: JSON.stringify([body]), contentType: JSON_TYPE },
-  {
-    case: "a body with a __proto__ field",
-    payload: `{"__proto__":{"status":"published"},${JSON.stringify(body).slice(1)}`,
-    contentType: JSON_TYPE,
-  },
-  {
-    case: "a body in a content type the server does not read",
-    payload: JSON.stringify(body),
-    contentType: "application/xml",
-  },
-  { case: "a JSON body sent as plain text", payload: JSON.stringify(body), contentType: "text/plain" },
-  {
-    case: "a body over the size limit",
-    payload: JSON.stringify({ ...body, description: "d".repeat(OVERSIZED_LENGTH) }),
-    contentType: JSON_TYPE,
-  },
-];
 
 // Bodies the schemas refuse: one example of a field's rule, a missing and an unknown field, and each field a creator
 // must not set, alone.

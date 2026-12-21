@@ -5,7 +5,7 @@ import { authenticate } from "../../apps/api/src/creators/authenticate.js";
 import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
-import { exhibitionStoreWith } from "../api/support.js";
+import { exhibitionStoreWith, mediaWith } from "../api/support.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
 import {
   claimsOf,
@@ -46,6 +46,7 @@ beforeAll(() => {
     }),
     webOrigin: WEB_ORIGIN,
     exhibitions: exhibitionStoreWith(),
+    media: mediaWith(),
   });
 });
 

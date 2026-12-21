@@ -1,6 +1,6 @@
 import { GetObjectCommand, HeadObjectCommand, NotFound, PutObjectCommand, S3Client } from "@aws-sdk/client-s3";
 import { getSignedUrl } from "@aws-sdk/s3-request-presigner";
-import { type ImageType, type ImageUpload, UPLOAD_EXPIRY_SECONDS } from "@musespace/contracts";
+import { type ImageUpload, UPLOAD_EXPIRY_SECONDS } from "@musespace/contracts";
 
 import type { StorageSettings } from "../settings.js";
 import { COPY_BUCKET, ORIGINAL_BUCKET } from "./buckets.js";
@@ -15,7 +15,8 @@ const COPY_CACHE_CONTROL = "public, max-age=31536000, immutable";
 /** A call that gives up when the signal fires: the deadline of a processing attempt (plan "Processing"). */
 type Abortable = { abortSignal?: AbortSignal };
 
-type UploadAddressRequest = { key: string; type: ImageType; size: number; expirySeconds?: number };
+// The declared type as the creator sent it: the store has accepted it before an address is made.
+type UploadAddressRequest = { key: string; type: string; size: number; expirySeconds?: number };
 
 /** The S3 storage of the settings: upload addresses, the originals' sizes and bytes, the copies and their addresses. */
 export const s3MediaStorage = ({ s3Url, region, accessKeyId, secretAccessKey, publicUrl }: StorageSettings) => {

@@ -2,7 +2,6 @@ import {
   ImageFailure,
   type ImageFault,
   type ImageType,
-  type ImageUploadRequest,
   type ImageVariant,
   type MediaImage,
   MediaStatus,
@@ -24,6 +23,7 @@ import type { Database } from "../database/database.js";
 import { type Executor, foundRow } from "../database/rows.js";
 import { mediaAssets, type StoredImageCopy, users } from "../database/schema.js";
 import { MS_PER_SECOND } from "../time.js";
+import type { ImageUploadBody } from "./media-schemas.js";
 
 /** An image as the store answers it: each copy with its key in the public bucket, which the routes make an address. */
 export type StoredMediaImage = Omit<MediaImage, "variants"> & {
@@ -133,7 +133,7 @@ export const mediaStore = (database: Database) => ({
 
   requestUpload: (
     creatorId: string,
-    request: ImageUploadRequest,
+    request: ImageUploadBody,
     now: Date,
   ): Promise<StoredMediaImage | { fault: ImageFault }> =>
     database.transaction(async (transaction) => {
@@ -146,7 +146,8 @@ export const mediaStore = (database: Database) => ({
         .values({
           ownerId: creatorId,
           fileName: request.fileName,
-          declaredType: request.type,
+          // `decideUploadRequest` lets only an `ImageType` through.
+          declaredType: request.type as ImageType,
           declaredSize: request.size,
           uploadExpiresAt: new Date(now.getTime() + UPLOAD_EXPIRY_SECONDS * MS_PER_SECOND),
         })
