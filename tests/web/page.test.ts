@@ -48,3 +48,16 @@ describe("pageOf for the creator pages of spec 010", () => {
     expect(pageOf(path)).toBe(AppPage.Visitor);
   });
 });
+
+// Spec 011 T007, FR-018 (plan, "The website"): the images page at /studio/images is a creator page; an address that
+// only starts like it stays with the visitor pages.
+
+describe("pageOf for the images page of spec 011", () => {
+  test("should give the creator area for /studio/images", () => {
+    expect(pageOf("/studio/images")).toBe(AppPage.Studio);
+  });
+
+  test.each(["/studio/images/", "/studio/imagesx"])("should give the visitor pages for %j", (path) => {
+    expect(pageOf(path)).toBe(AppPage.Visitor);
+  });
+});

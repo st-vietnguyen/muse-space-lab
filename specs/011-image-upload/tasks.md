@@ -83,9 +83,9 @@ No file this feature changes is on the list of older code that differs from `.cl
 
 ## US1, US2 — The website
 
-- [ ] **T007** `logic` The images page's requests and address.
+- [x] **T007** `logic` The images page's requests and address.
   Tests (unit): `tests/web/studio-view.test.ts` and `tests/web/page.test.ts`: `/studio/images` is the images view, `/studio/images/` and `/studio/imagesx` are not; `tests/web/media-api.test.ts` (`stubFetch`): each request's method, address, token and body; each result kind (data, a fault with its own status, a fault with another status read as unavailable, a refusal, no answer); `uploadImageFile` sends the file with the address's headers and no token, and a storage refusal is a failure.
-  Files: `apps/web/src/enums/studio-view.ts`, `apps/web/src/creator-studio/studio-view.ts`, `apps/web/src/creator-studio/media-api.ts`, `tests/web/studio-view.test.ts`, `tests/web/page.test.ts`, `tests/web/media-api.test.ts`
+  Files: `apps/web/src/enums/studio-view.ts`, `apps/web/src/creator-studio/studio-view.ts`, `apps/web/src/creator-studio/media-api.ts`, `tests/web/studio-view.test.ts`, `tests/web/page.test.ts`, `tests/web/media-api.test.ts`; `apps/web/src/creator-studio/api.ts`, `apps/web/src/creator-studio/exhibitions-api.ts` (one request helper, `requestWithFaults`, and `CREATED_STATUS` for both, code of T007)
   FR-018 (the address), FR-019 to FR-021 (the requests)
 
 - [ ] **T008** `logic` The images page.
@@ -98,7 +98,7 @@ No file this feature changes is on the list of older code that differs from `.cl
   - The storage `PUT` failing → "could not be uploaded", the picker usable again; the server unreachable → the same.
   - A file name with `MARKUP` is shown as text (`expectNoScriptRan`).
   - A refusal of the sign-in on a media request goes through the creator area's renewal (as in 010's tests).
-  Files: `apps/web/src/enums/upload-step.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/creator-studio/image-upload.ts`, `useImageUpload.ts`, `ImagesPage.tsx`, `ImageCard.tsx`, `CreatorPages.tsx`, `Dashboard.tsx`, `apps/web/src/locales/en.json`, `tests/e2e/media-support.ts`, `tests/e2e/images.spec.ts`, `tests/web/image-upload.test.ts`. FR-023 is held by the existing `tests/e2e/sign-in.spec.ts` (spec 009 FR-009: the visitor page loads no script of the creator pages, whose chunk the new components join).
+  Files: `apps/web/src/enums/upload-step.ts`, `apps/web/src/enums/index.ts`, `apps/web/src/creator-studio/image-upload.ts`, `media-api.ts` (the `["images"]` query, the mutations and the `["me"]` hand-over, moved from T007), `useImageUpload.ts`, `ImagesPage.tsx`, `ImageCard.tsx`, `CreatorPages.tsx`, `CreatorArea.tsx` (the images case of `StudioPage`), `Dashboard.tsx`, `apps/web/src/locales/en.json`, `tests/e2e/media-support.ts`, `tests/e2e/images.spec.ts`, `tests/web/image-upload.test.ts`. FR-023 is held by the existing `tests/e2e/sign-in.spec.ts` (spec 009 FR-009: the visitor page loads no script of the creator pages, whose chunk the new components join).
   FR-018 to FR-023 · SC-005 · AC-14 (workflow 2, the upload)
 
 ## Mapping to the issue

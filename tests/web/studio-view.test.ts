@@ -1,6 +1,11 @@
 import { describe, expect, test } from "vitest";
 
-import { exhibitionPathOf, NEW_EXHIBITION_PATH, studioViewOf } from "../../apps/web/src/creator-studio/studio-view.js";
+import {
+  exhibitionPathOf,
+  IMAGES_PATH,
+  NEW_EXHIBITION_PATH,
+  studioViewOf,
+} from "../../apps/web/src/creator-studio/studio-view.js";
 import { StudioView } from "../../apps/web/src/enums/index.js";
 
 // Spec 010 T005 (plan, "The website"; spec, "Assumptions"): which view of the creator area an address shows. The
@@ -34,5 +39,24 @@ describe("the creator area's addresses", () => {
 
   test("should give /studio/exhibitions/<id> as an exhibition's editor address", () => {
     expect(exhibitionPathOf(EXHIBITION_ID)).toBe(`/studio/exhibitions/${EXHIBITION_ID}`);
+  });
+});
+
+// Spec 011 T007, FR-018 (plan, "The website"; spec, "Assumptions"): the images page is /studio/images, exactly.
+
+describe("studioViewOf for the images page", () => {
+  test("should give the images page for /studio/images", () => {
+    expect(studioViewOf("/studio/images")).toStrictEqual({ view: StudioView.Images });
+  });
+
+  test.each(["/studio/images/", "/studio/imagesx", "/studio/images/x", "/studio/Images"])(
+    "should give no view for %j",
+    (path) => {
+      expect(studioViewOf(path)).toBeUndefined();
+    },
+  );
+
+  test("should give /studio/images as the images page's address", () => {
+    expect(IMAGES_PATH).toBe("/studio/images");
   });
 });
