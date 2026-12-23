@@ -113,7 +113,7 @@ These features will only be considered once the core experience is stable.
 
 **Step 1 — Create Exhibition**
 
-The creator creates an exhibition, enters title, description, cover image and picks a gallery template (MVP-0 has one template, `minimal@1`).
+The creator creates an exhibition, enters title, description, cover image and picks a gallery template (MVP-0 has two templates: `minimal@1` and the realistic `dark@1`).
 
 **Step 2 — Customize Gallery (MVP-1)**
 
@@ -169,12 +169,12 @@ Visitors can always pause, seek, mute, skip or, from MVP-1, view the content in 
 
 ## 4. Release Milestones
 
-> The MVP is split into two milestones to fit a lab project (OQ-01, decided). **Scope frozen on 2026-11-18** after the Tech Lead × PM review; changes need the owner's approval and go through `OPEN-QUESTIONS.md`. Changed on 2026-12-23: a realistic `dark@1` room joins MVP-1 (OQ-24).
+> The MVP is split into two milestones to fit a lab project (OQ-01, decided). **Scope frozen on 2026-11-18** after the Tech Lead × PM review; changes need the owner's approval and go through `OPEN-QUESTIONS.md`. Changed on 2026-12-23: a realistic `dark@1` room joins MVP-0 (OQ-24).
 
 | Milestone | Includes | Deferred |
 |---|---|---|
-| **MVP-0** | Desktop web only, with a "best viewed on desktop" notice on phones/tablets · invite-only creator sign-in · exhibition CRUD with `lang`, autosave with revision · artwork and narration upload with inline variants (images JPEG/PNG/WebP, audio MP3/M4A) · 1 gallery template (`minimal@1`), assign artworks to slots · basic Story Director (add/remove/reorder scenes, effect parameters, focus region, attach media, 16:9 preview, "Start from template") · Living Canvas with 3 effects (Cinematic Focus, Memory Reveal, Final Reveal; OQ-09), captions, narration + transcript · player controls (play, pause, seek, skip, volume, close) on one master clock · Visitor 3D tour (mouse + keyboard), intro overlay, 3D↔2D transition, grid view, Reduced Motion · publish, republish, unpublish, "not found"/"unavailable" states, generic OG tags · seed script with the reference story and public demo exhibition, Supabase keep-alive, page-view analytics · abuse-report link and takedown script · performance measured and recorded | — |
-| **MVP-1** | Second template (`dark@1`) with realistic lighting and materials (OQ-24), and gallery customization · Detail Journey, Atmosphere Transition, ambient audio · Static Mode · undo/redo · per-exhibition OG stub · performance targets met on the reference device · creator usability test (AC-16) | Everything in §2.2 |
+| **MVP-0** | Desktop web only, with a "best viewed on desktop" notice on phones/tablets · invite-only creator sign-in · exhibition CRUD with `lang`, autosave with revision · artwork and narration upload with inline variants (images JPEG/PNG/WebP, audio MP3/M4A) · 2 gallery templates (`minimal@1`; `dark@1` with realistic lighting and materials, OQ-24), chosen by the creator; assign artworks to slots · basic Story Director (add/remove/reorder scenes, effect parameters, focus region, attach media, 16:9 preview, "Start from template") · Living Canvas with 3 effects (Cinematic Focus, Memory Reveal, Final Reveal; OQ-09), captions, narration + transcript · player controls (play, pause, seek, skip, volume, close) on one master clock · Visitor 3D tour (mouse + keyboard), intro overlay, 3D↔2D transition, grid view, Reduced Motion · publish, republish, unpublish, "not found"/"unavailable" states, generic OG tags · seed script with the reference story and public demo exhibition, Supabase keep-alive, page-view analytics · abuse-report link and takedown script · performance measured and recorded | — |
+| **MVP-1** | Gallery customization · Detail Journey, Atmosphere Transition, ambient audio · Static Mode · undo/redo · per-exhibition OG stub · performance targets met on the reference device · creator usability test (AC-16) | Everything in §2.2 |
 
 The acceptance criteria in §5 apply to MVP-1 (the full MVP). Each roadmap feature states its milestone.
 
