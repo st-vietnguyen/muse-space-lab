@@ -14,7 +14,7 @@ import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react
 import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
-import { CREATED_STATUS, ME_QUERY_KEY, OK_STATUS, requestWithFaults, UNAVAILABLE } from "./api.js";
+import { CREATED_STATUS, handOverRefusal, OK_STATUS, requestWithFaults, UNAVAILABLE } from "./api.js";
 
 /**
  * The server's answer to an exhibition request (spec 010 FR-001 to FR-008, FR-020): its data, a fault's code, a
@@ -100,14 +100,6 @@ export const deleteExhibition = (session: Session, id: string) =>
     successStatus: NO_CONTENT_STATUS,
     dataOf: () => DELETED,
   });
-
-// A refused request asks `/me` again, so the creator area renews the sign-in once or ends it, or shows the refusal, as
-// for `/me` (FR-020); the request itself shows nothing of it. A `/me` already on its way (the renewal's) is joined, not
-// replaced, so its answer is the one the creator area acts on.
-const handOverRefusal = <Result extends object>(client: QueryClient, result: Result) => {
-  if ("refusal" in result) void client.invalidateQueries({ queryKey: ME_QUERY_KEY }, { cancelRefetch: false });
-  return result;
-};
 
 /** The creator's exhibitions as server data, with the `/me` query's settings. */
 export const exhibitionsQueryOf = (session: Session) =>

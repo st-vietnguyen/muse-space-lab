@@ -41,7 +41,7 @@ scripts/
 package.json                        # api:dev passes --with-storage
 supabase/config.toml                # + buckets media-original (private, 20 MiB, image types) and media-public (public)
 apps/web/src/
-├── enums/                          # + StudioView.Images; UploadStep
+├── enums/                          # + StudioView.Images; UploadStep, UploadEventKind
 ├── creator-studio/
 │   ├── studio-view.ts              # + IMAGES_PATH → StudioView.Images
 │   ├── media-api.ts                # the image requests with Zod checks, the library query, the mutations
@@ -49,7 +49,8 @@ apps/web/src/
 │   ├── useImageUpload.ts           # request → upload to storage → confirm; retry
 │   ├── ImagesPage.tsx              # FR-018: picker, quota, list
 │   ├── ImageCard.tsx               # one image: thumbnail, name, state, warning, reason, "Try again"
-│   ├── CreatorPages.tsx            # + the images view
+│   ├── api.ts                      # + handOverRefusal, shared by exhibitions-api.ts and media-api.ts
+│   ├── CreatorArea.tsx             # + the images view
 │   └── Dashboard.tsx               # + a link to the images page
 └── locales/en.json                 # + studio.images.*, mediaStatus.*, imageFailure.*, imageFault.*
 tests/
@@ -143,9 +144,9 @@ tests/
 ### The website (FR-018 to FR-023)
 
 - `studio-view.ts`: `IMAGES_PATH = /studio/images` → `StudioView.Images`; `pageOf` follows (it asks `studioViewOf`).
-- `media-api.ts`: `listImages`, `requestImageUpload`, `uploadImageFile(upload, file)` (the `PUT` to the storage address with its headers; no token: it is not our server; it gives `UPLOADED`, `{ isUploaded: true }`, on a 2xx, and `{ isUnavailable: true }` for a refusal by the storage or no answer), `confirmImage`, `retryImage`; each checked with Zod schemas built from the contracts, results as in `exhibitions-api.ts` (data, `{ fault }`, `{ refusal }`, `{ isUnavailable }`) through `api.ts`'s shared `requestWithFaults` (given `IMAGE_FAULT_STATUS_CODES`; `exhibitions-api.ts` uses it with its own codes). With the page (T008): a refusal invalidates `["me"]` as 010 does; query `["images"]`; the mutations invalidate it when they end.
-- `useImageUpload`: one upload at a time on the page: the step (`UploadStep`: `Idle`, `Requesting`, `Uploading`, `Processing`, `Refused`, `Failed`), the refusal's `ImageFault`; the file picker is disabled while a step runs; retry is a mutation per image.
-- `ImagesPage`: heading, "Upload an image" (`<input type="file" accept="image/jpeg,image/png,image/webp">` with a visible label), the storage line ("12.4 MB of 200 MB used", numbers through i18next's formatting), the upload's message (`role="status"`, the refusal or failure in `role="alert"`), the list (`ImageCard` each), the empty text, "cannot be loaded" with "Try again" (`UnavailableNotice`).
+- `media-api.ts`: `listImages`, `requestImageUpload`, `uploadImageFile(upload, file)` (the `PUT` to the storage address with its headers; no token: it is not our server; it gives `UPLOADED`, `{ isUploaded: true }`, on a 2xx, and `{ isUnavailable: true }` for a refusal by the storage or no answer), `confirmImage`, `retryImage`; each checked with Zod schemas built from the contracts, results as in `exhibitions-api.ts` (data, `{ fault }`, `{ refusal }`, `{ isUnavailable }`) through `api.ts`'s shared `requestWithFaults` (given `IMAGE_FAULT_STATUS_CODES`; `exhibitions-api.ts` uses it with its own codes). With the page (T008): a refusal invalidates `["me"]` as 010 does, through `handOverRefusal`, moved from `exhibitions-api.ts` into `api.ts` so both use one; query `["images"]` (`imagesQueryOf`); the mutations (`imageUploadRequestOf`, `imageConfirmationOf`, `imageRetryOf`, one helper `imageMutationOf`) invalidate it when they end, so an image the request stored shows as waiting after a failed upload.
+- `useImageUpload`: one upload at a time on the page: the step (`UploadStep`: `Idle`, `Requesting`, `Uploading`, `Processing`, `Refused`, `Failed`), the refusal's `ImageFault`; the file picker is disabled while a step runs; retry is a mutation per image. `uploadStepOf` takes events `{ kind: UploadEventKind, result }`; the state is `{ step }`, with `fault` when `Refused`; an answer that belongs to another step changes nothing; the confirm's image or fault → `Idle`, its refusal or no answer → `Failed`. A file whose type is not an `ImageType` (read with `z.enum(ImageType)`) is refused `unsupported-type` by the page without a request, since the request's `type` is an `ImageType`; the server's own check is unchanged. The images whose confirm or retry is on its way (the pending mutations' variables) are shown as processing until the answer.
+- `ImagesPage`: heading, "Upload an image" (`<input type="file" accept="image/jpeg,image/png,image/webp">` with a visible label), the storage line ("12.4 MB of 200 MB used", numbers through i18next's formatting), the refusal or failure of the last upload in `role="alert"` (no status line while it runs: the picker is disabled and the image's list item shows its state), the list (`ImageCard` each), the empty text, "cannot be loaded" with "Try again" (`UnavailableNotice`).
 - `ImageCard`: the thumbnail (`<img src={variants.thumb.url} alt="">`, the file name is the text beside it) when ready; the file name as text (FR-022); the state word through `Record<MediaStatus, key>`; the warning when `isSoft`; the failure's words through `Record<ImageFailure, key>`; "Try again" for `processing-failed`.
 - `Dashboard`: a link "Images" to `/studio/images`.
 - Every text a key of `en.json`; lookups typed `Record<Enum, …>` (`.claude/rules/`).

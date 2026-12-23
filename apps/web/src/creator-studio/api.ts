@@ -1,5 +1,5 @@
 import { ApiRefusal, type Me, REFUSAL_STATUS_CODES, type RefusalResult, Role } from "@musespace/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
@@ -106,6 +106,14 @@ export const requestWithFaults = <Data, Fault extends string>({
     const fault = codeOf(answer, faultStatusCodes);
     return fault === undefined ? (refusalOf(answer) ?? UNAVAILABLE) : { fault };
   });
+
+// A refused request (spec 010 FR-020, spec 011 FR-021) asks `/me` again, so the creator area renews the sign-in once or ends it, or shows the refusal, as
+// for `/me` (FR-020); the request itself shows nothing of it. A `/me` already on its way (the renewal's) is joined, not
+// replaced, so its answer is the one the creator area acts on.
+export const handOverRefusal = <Result extends object>(client: QueryClient, result: Result) => {
+  if ("refusal" in result) void client.invalidateQueries({ queryKey: ME_QUERY_KEY }, { cancelRefetch: false });
+  return result;
+};
 
 /**
  * Asks the server who is signed in with `token`. A refusal counts only with its own status; any other answer, one of

@@ -4,7 +4,7 @@ import { useTranslation } from "react-i18next";
 
 import type { Session } from "../auth/session.js";
 import { exhibitionsQueryOf } from "./exhibitions-api.js";
-import { exhibitionPathOf, NEW_EXHIBITION_PATH } from "./studio-view.js";
+import { exhibitionPathOf, IMAGES_PATH, NEW_EXHIBITION_PATH } from "./studio-view.js";
 import { UnavailableNotice } from "./UnavailableNotice.js";
 
 /** The word for each status of an exhibition (FR-013, FR-015). */
@@ -44,7 +44,7 @@ type DashboardProps = {
   session: Session;
 };
 
-// Spec 010 FR-013: the dashboard at /studio. Nothing while the list loads or when the sign-in is refused, which the
+// Spec 010 FR-013: the dashboard at /studio, with a link to the images page (spec 011 FR-018). Nothing while the list loads or when the sign-in is refused, which the
 // creator area shows (FR-020).
 export const Dashboard = ({ session }: DashboardProps) => {
   const { t } = useTranslation();
@@ -54,6 +54,7 @@ export const Dashboard = ({ session }: DashboardProps) => {
   return (
     <section>
       <h2>{t("studio.dashboard.title")}</h2>
+      <a href={IMAGES_PATH}>{t("studio.dashboard.images")}</a>
       {Array.isArray(data) ? (
         <ExhibitionList exhibitions={data} />
       ) : (

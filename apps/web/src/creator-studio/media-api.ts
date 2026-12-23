@@ -10,10 +10,11 @@ import {
   MediaStatus,
   type RefusalResult,
 } from "@musespace/contracts";
+import { mutationOptions, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
-import { CREATED_STATUS, OK_STATUS, requestWithFaults, UNAVAILABLE } from "./api.js";
+import { CREATED_STATUS, handOverRefusal, OK_STATUS, requestWithFaults, UNAVAILABLE } from "./api.js";
 
 /**
  * The server's answer to an image request (spec 011 FR-019 to FR-021): its data, a fault's code, a refusal's code, or
@@ -25,6 +26,7 @@ export type ImageResult<Data> = Data | { fault: ImageFault } | RefusalResult | t
 export const UPLOADED = { isUploaded: true } as const;
 
 const IMAGES_REQUEST_PATH = "/media/images";
+const IMAGES_QUERY_KEY = ["images"] as const;
 
 const imageCopySchema = z.object({ url: z.string(), width: z.number(), height: z.number() });
 // The ids are UUIDs, as they go into the confirm's and the retry's addresses.
@@ -110,3 +112,33 @@ export const uploadImageFile = async (
     return UNAVAILABLE;
   }
 };
+
+/** The creator's images as server data, with the `/me` query's settings (FR-018); a refusal is handed over (FR-021). */
+export const imagesQueryOf = (session: Session) =>
+  queryOptions({
+    queryKey: IMAGES_QUERY_KEY,
+    queryFn: async ({ client }) => handOverRefusal(client, await listImages(session)),
+    refetchOnWindowFocus: false,
+    refetchOnReconnect: false,
+  });
+
+/**
+ * An image request as a mutation: a refusal is handed over (FR-021), and once it ends the list is read again, so it
+ * shows the images as the server stored them: one waiting for its upload, processed, or retried (FR-019 to FR-021).
+ */
+const imageMutationOf = <Variables, Result extends object>(request: (variables: Variables) => Promise<Result>) =>
+  mutationOptions({
+    mutationFn: async (variables: Variables, { client }) => handOverRefusal(client, await request(variables)),
+    onSettled: (_data, _error, _variables, _onMutateResult, { client }) =>
+      client.invalidateQueries({ queryKey: IMAGES_QUERY_KEY }),
+  });
+
+/** The upload request of a picked file (FR-019). */
+export const imageUploadRequestOf = (session: Session) =>
+  imageMutationOf((request: ImageUploadRequest) => requestImageUpload(session, request));
+
+/** The confirm of an image's upload, which processes it (FR-019); its variables are the image's id. */
+export const imageConfirmationOf = (session: Session) => imageMutationOf((id: string) => confirmImage(session, id));
+
+/** The retry of an image failed in processing (FR-020); its variables are the image's id. */
+export const imageRetryOf = (session: Session) => imageMutationOf((id: string) => retryImage(session, id));
