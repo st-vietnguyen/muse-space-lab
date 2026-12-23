@@ -67,6 +67,8 @@ In the scratchpad, with the repo's `pnpm-workspace.yaml` and `.npmrc` copied in,
 
 ## Outside this feature
 
+- 2026-12-23, push of T004: the pre-push unit run failed 2 of 4,493 tests once, with the load average at 7.5 on 4 CPUs (another lead session running); the same run passed twice right after, and the failing names were not captured. Suspects: the 1 s bounds of the large-table tests in `m4a-sample-length.test.ts` and `mp3-frame-length.test.ts`. T005 looks at them first; the unreviewed drafts of T005's tests (`measure-audio.test.ts`, `process-audio.test.ts`) were not kept in the repo and are written again from tasks.md.
+
 ## Rules missed
 
 - Rule missed: `run-features` step 3, never `cd` into a worktree — while reading the documents the lead ran one read-only command that began with `cd` into the worktree (2026-12-23); every later command uses absolute paths.
