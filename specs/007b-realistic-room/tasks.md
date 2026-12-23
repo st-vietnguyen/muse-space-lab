@@ -24,14 +24,14 @@ No older code that this feature changes is listed under "Process backlog" in `do
 
 ## US1, US5 — The room's files
 
-- [ ] **T002** `logic` The script that makes the room's files, and the files.
+- [x] **T002** `logic` The script that makes the room's files, and the files.
   Tests (`tests/scripts/room-files/`):
   - `noise.test.ts`: the same seed gives the same values; two seeds give different ones; every value is within 0–1; the result has the asked width × height.
   - `surfaces.test.ts`: each surface gives detail, normal and roughness pixels of the asked size; the detail is grey (the three channels equal) with a mean within a written band, so a base and a sharp size of one surface differ in mean brightness by less than 2%; normals have length 1 within rounding.
   - `lightmap.test.ts`, for `dark@1`: one channel per texel, within 0–1; on each wall, the texel at a slot's centre is brighter than the texel midway between that slot and its neighbour on the same wall, by at least a written factor; near the line where a wall meets the floor or the ceiling, darker than at the same spot 1 m away; with `roomBrightness` 0 and no spotlight, every texel is 0; doubling a spotlight's `brightness` never makes a texel darker.
   - `sources.test.ts` (FR-023): every file in `packages/gallery-engine/src/rooms/dark-1/` other than `.ts` files and `SOURCES.md` is named in `SOURCES.md` with its source and licence, and every file `SOURCES.md` names exists.
   Test helpers that exist: none for images or noise (looked in `tests/images.ts`, `tests/scripts/`); `DARK_1` from T001.
-  Files: `scripts/room-files/noise.ts`, `scripts/room-files/surfaces.ts`, `scripts/room-files/lightmap.ts`, `scripts/room-files/make-dark-1.ts` (all new), `package.json` (script `room:dark-1`), `packages/gallery-engine/src/rooms/dark-1/*.webp` and `SOURCES.md` (new, made by the script), the four test files (new)
+  Files: `scripts/room-files/noise.ts`, `scripts/room-files/surfaces.ts`, `scripts/room-files/lightmap.ts`, `scripts/room-files/make-dark-1.ts`, `scripts/room-files/smooth-step.ts`, `scripts/room-files/enums/` (`index.ts`, `room-plane.ts`, `room-surface.ts`) (all new), `package.json` (script `room:dark-1`), `packages/gallery-engine/src/rooms/dark-1/*.webp` and `SOURCES.md` (new, made by the script), the four test files (new)
   FR-002 (deterministic files), FR-005, FR-008, FR-023 · AC-17
 
 ## US1, US6 — The room drawn
