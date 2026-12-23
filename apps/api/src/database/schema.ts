@@ -1,4 +1,6 @@
 import {
+  AUDIO_MAX_BYTES,
+  AudioType,
   ContentLanguage,
   ExhibitionStatus,
   IMAGE_MAX_BYTES,
@@ -106,14 +108,18 @@ export const mediaAssets = pgTable(
     isSoft: boolean("is_soft").notNull().default(false),
     variants: jsonb("variants").$type<Record<ImageVariant, StoredImageCopy>>(),
     variantsSize: integer("variants_size").notNull().default(0),
+    durationMs: integer("duration_ms"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
   },
   (table) => [
     check("media_assets_kind_check", sql`${table.kind} in (${sqlValuesOf(MediaKind)})`),
-    check("media_assets_declared_type_check", sql`${table.declaredType} in (${sqlValuesOf(ImageType)})`),
+    check(
+      "media_assets_declared_type_check",
+      sql`${table.declaredType} in (${sqlValuesOf({ ...ImageType, ...AudioType })})`,
+    ),
     check(
       "media_assets_declared_size_check",
-      sql`${table.declaredSize} between 1 and ${sql.raw(String(IMAGE_MAX_BYTES))}`,
+      sql`${table.declaredSize} between 1 and ${sql.raw(String(Math.max(IMAGE_MAX_BYTES, AUDIO_MAX_BYTES)))}`,
     ),
     check("media_assets_status_check", sql`${table.status} in (${sqlValuesOf(MediaStatus)})`),
     check("media_assets_failure_check", sql`${table.failure} in (${sqlValuesOf(MediaFailure)})`),
@@ -125,6 +131,15 @@ export const mediaAssets = pgTable(
     check(
       "media_assets_processing_started_at_check",
       sql`${table.status} <> ${sql.raw(sqlTextOf(MediaStatus.Processing))} or ${table.processingStartedAt} is not null`,
+    ),
+    // A length exactly on a ready audio file, and never a width or height on audio (spec 012 FR-005, FR-014).
+    check(
+      "media_assets_duration_ms_check",
+      sql`(${table.durationMs} is not null) = (${table.kind} = ${sql.raw(sqlTextOf(MediaKind.Audio))} and ${table.status} = ${sql.raw(sqlTextOf(MediaStatus.Ready))})`,
+    ),
+    check(
+      "media_assets_audio_dimensions_check",
+      sql`${table.kind} <> ${sql.raw(sqlTextOf(MediaKind.Audio))} or (${table.width} is null and ${table.height} is null)`,
     ),
     index("media_assets_owner_id_index").on(table.ownerId),
   ],

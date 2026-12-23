@@ -1,20 +1,24 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  AudioType,
   ImageType,
   ImageVariant,
   MediaFailure,
   MediaFault,
+  MediaKind,
   MediaStatus,
   VARIANT_LONG_EDGES,
 } from "../../packages/contracts/src/index.js";
 import {
+  checkAudio,
   checkOriginal,
   copySizeOf,
   decideMediaRead,
   decideProcessing,
   decideUploadRequest,
   decideUse,
+  durationMsOf,
   isUploadOver,
   statusAt,
   type StoredMedia,
@@ -22,12 +26,14 @@ import {
 } from "../../packages/domain/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
 
-// Spec 011 FR-001, FR-003, FR-005 to FR-008, FR-011, FR-012: the pure rules behind every image request (AC-13). An
-// image is the business of its owner only, and anything else is answered as not found, whatever its state; the limits
-// hold at their exact value and refuse one past it; the 10 minutes of processing and the 15 minutes after an upload
-// address expired are measured against the `now` given. Each result is exactly `{ isAllowed: true }` (with `isSoft`
-// for `checkOriginal`), `{ fault }` or `{ failure }`. The limits are written here as plain numbers, so a wrong limit
-// in the contracts fails a test.
+// Spec 011 FR-001, FR-003, FR-005 to FR-008, FR-011, FR-012, and spec 012 FR-001, FR-003, FR-005, FR-009, FR-012 to
+// FR-014: the pure rules behind every media request (AC-13). A media file is the business of its owner only, and only
+// as the kind it is: another creator's file, or a file asked for as the other kind, is answered as not found, whatever
+// its state; the limits hold at their exact value and refuse one past it; an audio file needs room for its original
+// and its public copy; the 10 minutes of processing and the 15 minutes after an upload address expired are measured
+// against the `now` given. Each result is exactly `{ isAllowed: true }` (with `isSoft` for `checkOriginal`),
+// `{ fault }` or `{ failure }`. The limits are written here as plain numbers, so a wrong limit in the contracts fails
+// a test.
 
 const CREATOR_ID = "6f1c2b0e-5a4d-4c3b-9e8f-7a6b5c4d3e2f";
 const OTHER_CREATOR_ID = "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70";
@@ -35,6 +41,7 @@ const FILE_NAME = "night-garden.jpg";
 
 const TWENTY_MB = 20 * 1024 * 1024;
 const QUOTA_BYTES = 200 * 1024 * 1024;
+const FIVE_MINUTES_MS = 300_000;
 const TEN_MINUTES_MS = 600_000;
 const SETTLE_MARGIN_MS = 900_000;
 const UPLOAD_WINDOW_MS = 900_000;
@@ -47,6 +54,13 @@ const NOT_FOUND = { fault: MediaFault.NotFound };
 const atOffset = (milliseconds: number): Date => new Date(NOW.getTime() + milliseconds);
 
 const IMAGE_TYPES = Object.values(ImageType);
+const AUDIO_TYPES = Object.values(AudioType);
+
+// Each kind with the other kind: a file of the kind `stored`, asked for as `asked`.
+const OTHER_KINDS = [
+  { stored: MediaKind.Image, asked: MediaKind.Audio },
+  { stored: MediaKind.Audio, asked: MediaKind.Image },
+];
 const FAILURES_OTHER_THAN_PROCESSING = Object.values(MediaFailure).filter(
   (failure) => failure !== MediaFailure.ProcessingFailed,
 );
@@ -61,6 +75,7 @@ const NOT_THE_OWNER = [
 // The owner's image as stored, waiting for its upload whose address expires 15 minutes after `NOW`; a test changes
 // fields from here.
 const storedImage = (changes: Partial<StoredMedia> = {}): StoredMedia => ({
+  kind: MediaKind.Image,
   ownerId: CREATOR_ID,
   status: MediaStatus.Pending,
   failure: null,
@@ -137,17 +152,35 @@ const STATES = [
 
 const NOT_READY_STATES = STATES.filter(({ state }) => state !== "ready");
 
+// The owner's file of the kind given, as `storedImage` with the changes given.
+const storedFileOf = (kind: MediaKind, changes: Partial<StoredMedia> = {}): StoredMedia =>
+  storedImage({ ...changes, kind });
+
+// The owner's file of each kind in every state of `STATES`.
+const STATES_OF_EACH_KIND = Object.values(MediaKind).flatMap((kind) => STATES.map((state) => ({ ...state, kind })));
+
+// The owner's file of each kind in every state, asked for as the other kind.
+const STATES_ASKED_AS_THE_OTHER_KIND = OTHER_KINDS.flatMap((kinds) =>
+  STATES.map(({ state, changes }) => ({ ...kinds, state, changes })),
+);
+
 describe("decideUploadRequest", () => {
-  // An upload request of a 1,000,000-byte JPEG with nothing stored; `type` is any string the page sends.
+  // An upload request of a 1,000,000-byte JPEG image with nothing stored; `type` is any string the page sends.
   const requestOf = ({
+    kind = MediaKind.Image,
     type = ImageType.Jpeg,
     size = 1_000_000,
     usedBytes = 0,
   }: {
+    kind?: MediaKind;
     type?: string;
     size?: number;
     usedBytes?: number;
-  }) => deepFreeze({ request: { fileName: FILE_NAME, type, size }, usedBytes });
+  }) => deepFreeze({ kind, request: { fileName: FILE_NAME, type, size }, usedBytes });
+
+  // An upload request of a 1,000,000-byte MP3 narration file with nothing stored.
+  const audioRequestOf = (changes: { type?: string; size?: number; usedBytes?: number }) =>
+    requestOf({ kind: MediaKind.Audio, type: AudioType.Mpeg, ...changes });
 
   test.each(IMAGE_TYPES.flatMap((type) => [1, TWENTY_MB].map((size) => ({ type, size }))))(
     "should allow $type of $size bytes",
@@ -212,6 +245,82 @@ describe("decideUploadRequest", () => {
 
   test("should allow an upload that takes the storage to exactly 200 MB", () => {
     expect(decideUploadRequest(requestOf({ size: 1_000, usedBytes: QUOTA_BYTES - 1_000 }))).toStrictEqual(ALLOWED);
+  });
+
+  describe("of audio", () => {
+    test.each(AUDIO_TYPES.flatMap((type) => [1, TWENTY_MB].map((size) => ({ type, size }))))(
+      "should allow $type of $size bytes",
+      ({ type, size }) => {
+        expect(decideUploadRequest(audioRequestOf({ type, size }))).toStrictEqual(ALLOWED);
+      },
+    );
+
+    test.each(AUDIO_TYPES)("should refuse %s one byte over 20 MB as too large", (type) => {
+      expect(decideUploadRequest(audioRequestOf({ type, size: TWENTY_MB + 1 }))).toStrictEqual({
+        fault: MediaFault.TooLarge,
+      });
+    });
+
+    test.each([
+      { which: "WAV", type: "audio/wav" },
+      { which: "WAV by its other name", type: "audio/x-wav" },
+      { which: "the browser's M4A name, which only the page maps", type: "audio/x-m4a" },
+      { which: "the short M4A name", type: "audio/m4a" },
+      { which: "the short MP3 name", type: "audio/mp3" },
+      { which: "MP4 video", type: "video/mp4" },
+      { which: "a JPEG image", type: ImageType.Jpeg },
+      { which: "an empty type", type: "" },
+      { which: "MP3 in upper case", type: "AUDIO/MPEG" },
+      { which: "MP3 with a parameter", type: "audio/mpeg; codecs=mp3" },
+      { which: "the enum member's name", type: "Mpeg" },
+      { which: "the prototype's name", type: "__proto__" },
+    ])("should refuse $which ($type) as an unsupported type", ({ type }) => {
+      expect(decideUploadRequest(audioRequestOf({ type }))).toStrictEqual({ fault: MediaFault.UnsupportedType });
+    });
+
+    test.each(AUDIO_TYPES)("should refuse %s asked for as an image as an unsupported type", (type) => {
+      expect(decideUploadRequest(requestOf({ kind: MediaKind.Image, type }))).toStrictEqual({
+        fault: MediaFault.UnsupportedType,
+      });
+    });
+
+    test.each([
+      { which: "a size of 0", size: 0 },
+      { which: "a negative size", size: -1 },
+      { which: "a fractional size", size: 1.5 },
+    ])("should refuse $which as invalid", ({ size }) => {
+      expect(decideUploadRequest(audioRequestOf({ size }))).toStrictEqual({ fault: MediaFault.Invalid });
+    });
+
+    test("should refuse WAV of an invalid size as an unsupported type first", () => {
+      expect(decideUploadRequest(audioRequestOf({ type: "audio/wav", size: 0 }))).toStrictEqual({
+        fault: MediaFault.UnsupportedType,
+      });
+    });
+
+    test("should refuse a file one byte over 20 MB as too large even when the quota is full", () => {
+      expect(decideUploadRequest(audioRequestOf({ size: TWENTY_MB + 1, usedBytes: QUOTA_BYTES }))).toStrictEqual({
+        fault: MediaFault.TooLarge,
+      });
+    });
+
+    test("should refuse a file whose original and copy take the storage one byte over 200 MB as over quota", () => {
+      expect(decideUploadRequest(audioRequestOf({ size: 1_000, usedBytes: QUOTA_BYTES - 2_000 + 1 }))).toStrictEqual({
+        fault: MediaFault.OverQuota,
+      });
+    });
+
+    test("should allow a file whose original and copy take the storage to exactly 200 MB", () => {
+      expect(decideUploadRequest(audioRequestOf({ size: 1_000, usedBytes: QUOTA_BYTES - 2_000 }))).toStrictEqual(
+        ALLOWED,
+      );
+    });
+
+    test("should refuse a file that fits the quota once but not twice as over quota", () => {
+      expect(decideUploadRequest(audioRequestOf({ size: 1_000, usedBytes: QUOTA_BYTES - 1_000 }))).toStrictEqual({
+        fault: MediaFault.OverQuota,
+      });
+    });
   });
 });
 
@@ -391,6 +500,166 @@ describe("checkOriginal", () => {
   });
 });
 
+describe("checkAudio", () => {
+  // What the server read from a stored audio original: `format` is the type read from its content (a name that is not
+  // an `AudioType` for other audio), `undefined` when no reader knows it; `durationMs` the length measured, if any.
+  type AudioOriginal = {
+    declaredType: AudioType;
+    size: number;
+    format: string | undefined;
+    durationMs: number | undefined;
+    usedBytesOthers: number;
+  };
+
+  // A valid MP3 of 1,000,000 bytes and one minute, declared MP3, with nothing else stored.
+  const VALID_AUDIO: AudioOriginal = {
+    declaredType: AudioType.Mpeg,
+    size: 1_000_000,
+    format: AudioType.Mpeg,
+    durationMs: 60_000,
+    usedBytesOthers: 0,
+  };
+
+  const audioOf = (changes: Partial<AudioOriginal> = {}) => deepFreeze({ ...VALID_AUDIO, ...changes });
+
+  test.each(AUDIO_TYPES)("should allow a %s read as the type it was declared", (type) => {
+    expect(checkAudio(audioOf({ declaredType: type, format: type }))).toStrictEqual(ALLOWED);
+  });
+
+  test("should allow a file of exactly 20 MB", () => {
+    expect(checkAudio(audioOf({ size: TWENTY_MB }))).toStrictEqual(ALLOWED);
+  });
+
+  test("should reject a file one byte over 20 MB as too large", () => {
+    expect(checkAudio(audioOf({ size: TWENTY_MB + 1 }))).toStrictEqual({ failure: MediaFailure.TooLarge });
+  });
+
+  test.each([
+    { which: "WAV", changes: { format: "audio/wav" } },
+    { which: "unreadable", changes: { format: undefined } },
+    { which: "too long", changes: { durationMs: FIVE_MINUTES_MS + 1 } },
+    { which: "over quota", changes: { usedBytesOthers: QUOTA_BYTES } },
+  ])("should reject a file that is both too large and $which as too large", ({ changes }) => {
+    expect(checkAudio(audioOf({ size: TWENTY_MB + 1, ...changes }))).toStrictEqual({
+      failure: MediaFailure.TooLarge,
+    });
+  });
+
+  test("should reject a file with no format read from it as unreadable", () => {
+    expect(checkAudio(audioOf({ format: undefined }))).toStrictEqual({ failure: MediaFailure.Unreadable });
+  });
+
+  test("should reject a file with no format and no length as unreadable", () => {
+    expect(checkAudio(audioOf({ format: undefined, durationMs: undefined }))).toStrictEqual({
+      failure: MediaFailure.Unreadable,
+    });
+  });
+
+  test.each(["audio/wav", "audio/flac", "audio/ogg", "video/mp4", ImageType.Jpeg, "", "Mpeg"])(
+    "should reject a file read as %j as an unsupported type",
+    (format) => {
+      expect(checkAudio(audioOf({ format }))).toStrictEqual({ failure: MediaFailure.UnsupportedType });
+    },
+  );
+
+  test.each([
+    { which: "too long", changes: { durationMs: FIVE_MINUTES_MS + 1 } },
+    { which: "of no length", changes: { durationMs: undefined } },
+    { which: "over quota", changes: { usedBytesOthers: QUOTA_BYTES } },
+  ])("should reject a WAV declared MP3 that is also $which as an unsupported type", ({ changes }) => {
+    expect(checkAudio(audioOf({ format: "audio/wav", ...changes }))).toStrictEqual({
+      failure: MediaFailure.UnsupportedType,
+    });
+  });
+
+  test.each([
+    { declaredType: AudioType.Mpeg, format: AudioType.Mp4 },
+    { declaredType: AudioType.Mp4, format: AudioType.Mpeg },
+  ])("should reject a $format declared $declaredType as a type mismatch", ({ declaredType, format }) => {
+    expect(checkAudio(audioOf({ declaredType, format }))).toStrictEqual({ failure: MediaFailure.TypeMismatch });
+  });
+
+  test.each([
+    { which: "too long", changes: { durationMs: FIVE_MINUTES_MS + 1 } },
+    { which: "of no length", changes: { durationMs: undefined } },
+    { which: "over quota", changes: { usedBytesOthers: QUOTA_BYTES } },
+  ])("should reject an M4A declared MP3 that is also $which as a type mismatch", ({ changes }) => {
+    expect(checkAudio(audioOf({ declaredType: AudioType.Mpeg, format: AudioType.Mp4, ...changes }))).toStrictEqual({
+      failure: MediaFailure.TypeMismatch,
+    });
+  });
+
+  test.each([
+    { which: "no length", durationMs: undefined },
+    { which: "a length of 0", durationMs: 0 },
+    { which: "a negative length", durationMs: -1_000 },
+    { which: "a fractional length", durationMs: 1_000.5 },
+    { which: "a length that is not a number", durationMs: Number.NaN },
+    { which: "an infinite length", durationMs: Number.POSITIVE_INFINITY },
+  ])("should reject a file of $which as unreadable", ({ durationMs }) => {
+    expect(checkAudio(audioOf({ durationMs }))).toStrictEqual({ failure: MediaFailure.Unreadable });
+  });
+
+  test("should reject a file of no length that is also over quota as unreadable", () => {
+    expect(checkAudio(audioOf({ durationMs: undefined, usedBytesOthers: QUOTA_BYTES }))).toStrictEqual({
+      failure: MediaFailure.Unreadable,
+    });
+  });
+
+  test.each([1, FIVE_MINUTES_MS])("should allow a file of %i ms", (durationMs) => {
+    expect(checkAudio(audioOf({ durationMs }))).toStrictEqual(ALLOWED);
+  });
+
+  test("should reject a file of 300,001 ms as too long", () => {
+    expect(checkAudio(audioOf({ durationMs: FIVE_MINUTES_MS + 1 }))).toStrictEqual({ failure: MediaFailure.TooLong });
+  });
+
+  test("should reject a file that is both too long and over quota as too long", () => {
+    expect(checkAudio(audioOf({ durationMs: FIVE_MINUTES_MS + 1, usedBytesOthers: QUOTA_BYTES }))).toStrictEqual({
+      failure: MediaFailure.TooLong,
+    });
+  });
+
+  test("should reject a file whose original and copy take the storage one byte over 200 MB as over quota", () => {
+    expect(checkAudio(audioOf({ size: 1_000, usedBytesOthers: QUOTA_BYTES - 2_000 + 1 }))).toStrictEqual({
+      failure: MediaFailure.OverQuota,
+    });
+  });
+
+  test("should allow a file whose original and copy take the storage to exactly 200 MB", () => {
+    expect(checkAudio(audioOf({ size: 1_000, usedBytesOthers: QUOTA_BYTES - 2_000 }))).toStrictEqual(ALLOWED);
+  });
+
+  test("should reject a file that fits the quota once but not twice as over quota", () => {
+    expect(checkAudio(audioOf({ size: 1_000, usedBytesOthers: QUOTA_BYTES - 1_000 }))).toStrictEqual({
+      failure: MediaFailure.OverQuota,
+    });
+  });
+});
+
+describe("durationMsOf", () => {
+  test.each([
+    { which: "1,000 MP3 frames at 44.1 kHz", seconds: (1_000 * 1_152) / 44_100, expected: 26_122 },
+    { which: "1 ms", seconds: 0.001, expected: 1 },
+    { which: "5 minutes and 0.4 ms", seconds: 300.0004, expected: 300_000 },
+    { which: "5 minutes and 0.6 ms", seconds: 300.0006, expected: 300_001 },
+  ])("should give $which in whole milliseconds, rounded to the nearest: $expected", ({ seconds, expected }) => {
+    expect(durationMsOf(seconds)).toBe(expected);
+  });
+
+  test.each([
+    { which: "0.4 ms, which rounds to 0", seconds: 0.0004 },
+    { which: "0", seconds: 0 },
+    { which: "a negative length", seconds: -1 },
+    { which: "a length that is not a number", seconds: Number.NaN },
+    { which: "an infinite length", seconds: Number.POSITIVE_INFINITY },
+    { which: "a negative infinite length", seconds: Number.NEGATIVE_INFINITY },
+    { which: "no length", seconds: undefined },
+  ])("should give no length for $which", ({ seconds }) => {
+    expect(durationMsOf(seconds)).toBeUndefined();
+  });
+});
+
 describe("copySizeOf", () => {
   test.each([
     {
@@ -515,18 +784,32 @@ describe("statusAt", () => {
 });
 
 describe("decideMediaRead", () => {
-  test.each(STATES)("should allow the owner to read their $state image", ({ changes }) => {
-    expect(decideMediaRead(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID }))).toStrictEqual(ALLOWED);
+  test.each(STATES_OF_EACH_KIND)("should allow the owner to read their $state $kind file", ({ kind, changes }) => {
+    expect(
+      decideMediaRead(deepFreeze({ stored: storedFileOf(kind, changes), creatorId: CREATOR_ID, kind })),
+    ).toStrictEqual(ALLOWED);
   });
 
-  test("should answer not found when there is no image", () => {
-    expect(decideMediaRead(deepFreeze({ stored: undefined, creatorId: CREATOR_ID }))).toStrictEqual(NOT_FOUND);
+  test.each(Object.values(MediaKind))("should answer not found when there is no %s file", (kind) => {
+    expect(decideMediaRead(deepFreeze({ stored: undefined, creatorId: CREATOR_ID, kind }))).toStrictEqual(NOT_FOUND);
   });
 
-  test.each(NOT_THE_OWNER.flatMap((intruder) => STATES.map(({ state, changes }) => ({ ...intruder, state, changes }))))(
-    "should answer not found to $who for a $state image",
-    ({ creatorId, changes }) => {
-      expect(decideMediaRead(deepFreeze({ stored: storedImage(changes), creatorId }))).toStrictEqual(NOT_FOUND);
+  test.each(
+    NOT_THE_OWNER.flatMap((intruder) =>
+      STATES_OF_EACH_KIND.map(({ state, changes, kind }) => ({ ...intruder, state, changes, kind })),
+    ),
+  )("should answer not found to $who for a $state $kind file", ({ creatorId, changes, kind }) => {
+    expect(decideMediaRead(deepFreeze({ stored: storedFileOf(kind, changes), creatorId, kind }))).toStrictEqual(
+      NOT_FOUND,
+    );
+  });
+
+  test.each(STATES_ASKED_AS_THE_OTHER_KIND)(
+    "should answer not found to the owner for their $state $stored file asked for as $asked",
+    ({ stored, asked, changes }) => {
+      expect(
+        decideMediaRead(deepFreeze({ stored: storedFileOf(stored, changes), creatorId: CREATOR_ID, kind: asked })),
+      ).toStrictEqual(NOT_FOUND);
     },
   );
 });
@@ -537,33 +820,58 @@ describe("decideProcessing", () => {
     { request: "retry", isRetry: true },
   ];
 
-  test.each(STATES)("should answer the owner's confirm of a $state image with $confirm", ({ changes, confirm }) => {
-    expect(
-      decideProcessing(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID, now: NOW, isRetry: false })),
-    ).toStrictEqual(confirm);
-  });
+  test.each(STATES_OF_EACH_KIND)(
+    "should answer the owner's confirm of a $state $kind file with $confirm",
+    ({ kind, changes, confirm }) => {
+      expect(
+        decideProcessing(
+          deepFreeze({ stored: storedFileOf(kind, changes), creatorId: CREATOR_ID, kind, now: NOW, isRetry: false }),
+        ),
+      ).toStrictEqual(confirm);
+    },
+  );
 
-  test.each(STATES)("should answer the owner's retry of a $state image with $retry", ({ changes, retry }) => {
-    expect(
-      decideProcessing(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID, now: NOW, isRetry: true })),
-    ).toStrictEqual(retry);
-  });
+  test.each(STATES_OF_EACH_KIND)(
+    "should answer the owner's retry of a $state $kind file with $retry",
+    ({ kind, changes, retry }) => {
+      expect(
+        decideProcessing(
+          deepFreeze({ stored: storedFileOf(kind, changes), creatorId: CREATOR_ID, kind, now: NOW, isRetry: true }),
+        ),
+      ).toStrictEqual(retry);
+    },
+  );
 
-  test.each(REQUESTS)("should answer a $request of no image as not found", ({ isRetry }) => {
-    expect(decideProcessing(deepFreeze({ stored: undefined, creatorId: CREATOR_ID, now: NOW, isRetry }))).toStrictEqual(
-      NOT_FOUND,
-    );
+  test.each(REQUESTS)("should answer a $request of no file as not found", ({ isRetry }) => {
+    expect(
+      decideProcessing(
+        deepFreeze({ stored: undefined, creatorId: CREATOR_ID, kind: MediaKind.Audio, now: NOW, isRetry }),
+      ),
+    ).toStrictEqual(NOT_FOUND);
   });
 
   test.each(
     NOT_THE_OWNER.flatMap((intruder) =>
-      REQUESTS.flatMap((request) => STATES.map(({ state, changes }) => ({ ...intruder, ...request, state, changes }))),
+      REQUESTS.flatMap((request) =>
+        STATES_OF_EACH_KIND.map(({ state, changes, kind }) => ({ ...intruder, ...request, state, changes, kind })),
+      ),
     ),
   )(
-    "should answer not found, never another fault, to a $request by $who of a $state image",
-    ({ creatorId, isRetry, changes }) => {
+    "should answer not found, never another fault, to a $request by $who of a $state $kind file",
+    ({ creatorId, isRetry, changes, kind }) => {
       expect(
-        decideProcessing(deepFreeze({ stored: storedImage(changes), creatorId, now: NOW, isRetry })),
+        decideProcessing(deepFreeze({ stored: storedFileOf(kind, changes), creatorId, kind, now: NOW, isRetry })),
+      ).toStrictEqual(NOT_FOUND);
+    },
+  );
+
+  test.each(REQUESTS.flatMap((request) => STATES_ASKED_AS_THE_OTHER_KIND.map((asked) => ({ ...request, ...asked }))))(
+    "should answer not found, never another fault, to the owner's $request of their $state $stored file asked for as $asked",
+    ({ isRetry, stored, asked, changes }) => {
+      expect(
+        decideProcessing(
+          deepFreeze({ stored: storedFileOf(stored, changes), creatorId: CREATOR_ID, kind: asked, now: NOW, isRetry }),
+        ),
       ).toStrictEqual(NOT_FOUND);
     },
   );
@@ -637,6 +945,31 @@ describe("usedBytesOf", () => {
     ];
     expect(usedBytesOf(deepFreeze(images))).toBe(375_000);
   });
+
+  test("should count a ready audio file's stored size and the size of its copy", () => {
+    expect(
+      usedBytesOf(
+        deepFreeze([
+          storedFileOf(MediaKind.Audio, { ...READY, declaredSize: 2_000, size: 3_000, variantsSize: 3_000 }),
+        ]),
+      ),
+    ).toBe(6_000);
+  });
+
+  test("should count the declared size of a pending audio file once", () => {
+    expect(usedBytesOf(deepFreeze([storedFileOf(MediaKind.Audio, { declaredSize: 2_000 })]))).toBe(2_000);
+  });
+
+  test("should add up images and audio files together", () => {
+    const files = [
+      storedFileOf(MediaKind.Image, { ...READY, declaredSize: 9, size: 300_000, variantsSize: 4_000 }),
+      storedFileOf(MediaKind.Audio, { ...READY, declaredSize: 9, size: 50_000, variantsSize: 50_000 }),
+      storedFileOf(MediaKind.Audio, { declaredSize: 7_000 }),
+      storedFileOf(MediaKind.Audio, { ...failedWith(MediaFailure.TooLong), declaredSize: 9, size: 600 }),
+      storedFileOf(MediaKind.Audio, { ...failedWith(MediaFailure.NotUploaded), declaredSize: 80_000 }),
+    ];
+    expect(usedBytesOf(deepFreeze(files))).toBe(411_600);
+  });
 });
 
 describe("isUploadOver", () => {
@@ -671,26 +1004,43 @@ describe("isUploadOver", () => {
 });
 
 describe("decideUse", () => {
-  test("should allow the owner to use their ready image", () => {
-    expect(decideUse(deepFreeze({ stored: storedImage(READY), creatorId: CREATOR_ID, now: NOW }))).toStrictEqual(
-      ALLOWED,
+  test.each(Object.values(MediaKind))("should allow the owner to use their ready %s file", (kind) => {
+    expect(
+      decideUse(deepFreeze({ stored: storedFileOf(kind, READY), creatorId: CREATOR_ID, kind, now: NOW })),
+    ).toStrictEqual(ALLOWED);
+  });
+
+  test.each(Object.values(MediaKind).flatMap((kind) => NOT_READY_STATES.map((state) => ({ ...state, kind }))))(
+    "should refuse the owner's $state $kind file as not ready",
+    ({ kind, changes }) => {
+      expect(
+        decideUse(deepFreeze({ stored: storedFileOf(kind, changes), creatorId: CREATOR_ID, kind, now: NOW })),
+      ).toStrictEqual({ fault: MediaFault.NotReady });
+    },
+  );
+
+  test.each(Object.values(MediaKind))("should answer not found when there is no %s file", (kind) => {
+    expect(decideUse(deepFreeze({ stored: undefined, creatorId: CREATOR_ID, kind, now: NOW }))).toStrictEqual(
+      NOT_FOUND,
     );
   });
 
-  test.each(NOT_READY_STATES)("should refuse the owner's $state image as not ready", ({ changes }) => {
-    expect(decideUse(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID, now: NOW }))).toStrictEqual({
-      fault: MediaFault.NotReady,
-    });
+  test.each(
+    NOT_THE_OWNER.flatMap((intruder) =>
+      STATES_OF_EACH_KIND.map(({ state, changes, kind }) => ({ ...intruder, state, changes, kind })),
+    ),
+  )("should answer not found, never not ready, to $who for a $state $kind file", ({ creatorId, changes, kind }) => {
+    expect(decideUse(deepFreeze({ stored: storedFileOf(kind, changes), creatorId, kind, now: NOW }))).toStrictEqual(
+      NOT_FOUND,
+    );
   });
 
-  test("should answer not found when there is no image", () => {
-    expect(decideUse(deepFreeze({ stored: undefined, creatorId: CREATOR_ID, now: NOW }))).toStrictEqual(NOT_FOUND);
-  });
-
-  test.each(NOT_THE_OWNER.flatMap((intruder) => STATES.map(({ state, changes }) => ({ ...intruder, state, changes }))))(
-    "should answer not found, never not ready, to $who for a $state image",
-    ({ creatorId, changes }) => {
-      expect(decideUse(deepFreeze({ stored: storedImage(changes), creatorId, now: NOW }))).toStrictEqual(NOT_FOUND);
+  test.each(STATES_ASKED_AS_THE_OTHER_KIND)(
+    "should answer not found, never not ready, to the owner for their $state $stored file asked for as $asked",
+    ({ stored, asked, changes }) => {
+      expect(
+        decideUse(deepFreeze({ stored: storedFileOf(stored, changes), creatorId: CREATOR_ID, kind: asked, now: NOW })),
+      ).toStrictEqual(NOT_FOUND);
     },
   );
 });

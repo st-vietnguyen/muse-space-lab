@@ -4,6 +4,7 @@ import {
   MediaFailure,
   type MediaFault,
   type MediaImage,
+  MediaKind,
   MediaStatus,
   PROCESSING_TIMEOUT_MS,
   UPLOAD_EXPIRY_SECONDS,
@@ -56,6 +57,7 @@ type MediaRow = typeof mediaAssets.$inferSelect;
 export const originalKeyOf = (creatorId: string, id: string) => `${creatorId}/${id}`;
 
 const storedImageOf = (row: MediaRow): StoredMedia => ({
+  kind: row.kind,
   ownerId: row.ownerId,
   status: row.status,
   failure: row.failure,
@@ -110,7 +112,7 @@ export const mediaStore = (database: Database) => ({
 
   read: async (creatorId: string, id: string, now: Date) => {
     const [row] = await database.select().from(mediaAssets).where(eq(mediaAssets.id, id));
-    const decision = decideMediaRead({ stored: storedOrMissing(row), creatorId });
+    const decision = decideMediaRead({ stored: storedOrMissing(row), creatorId, kind: MediaKind.Image });
     return "fault" in decision ? decision : imageOf(foundRow(row), now);
   },
 
@@ -139,7 +141,7 @@ export const mediaStore = (database: Database) => ({
     database.transaction(async (transaction) => {
       await lockCreator(transaction, creatorId);
       const usedBytes = usedBytesOfRows(await rowsOfOwner(transaction, creatorId));
-      const decision = decideUploadRequest({ request, usedBytes });
+      const decision = decideUploadRequest({ kind: MediaKind.Image, request, usedBytes });
       if ("fault" in decision) return decision;
       const [created] = await transaction
         .insert(mediaAssets)
@@ -167,7 +169,13 @@ export const mediaStore = (database: Database) => ({
     database.transaction(async (transaction) => {
       await lockCreator(transaction, creatorId);
       const row = await lockedRow(transaction, eq(mediaAssets.id, id));
-      const decision = decideProcessing({ stored: storedOrMissing(row), creatorId, now, isRetry });
+      const decision = decideProcessing({
+        stored: storedOrMissing(row),
+        creatorId,
+        kind: MediaKind.Image,
+        now,
+        isRetry,
+      });
       if ("fault" in decision) return decision;
       const { attempt, declaredType } = foundRow(row);
       const others = (await rowsOfOwner(transaction, creatorId)).filter((other) => other.id !== id);

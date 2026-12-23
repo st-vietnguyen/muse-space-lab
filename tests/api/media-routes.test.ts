@@ -10,6 +10,7 @@ import {
   type Me,
   MediaFailure,
   MediaFault,
+  MediaKind,
   MediaStatus,
   type RefusalResult,
   Role,
@@ -692,6 +693,7 @@ describe("POST /media/images/:id/confirm of an image whose original is not store
   // only once its upload is over at the time it is given, as the real store does (T005).
   function pendingImageStore() {
     const stored: StoredMedia = {
+      kind: MediaKind.Image,
       ownerId: SIGNED_IN_USER_ID,
       status: MediaStatus.Pending,
       failure: null,

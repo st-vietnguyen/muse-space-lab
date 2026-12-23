@@ -1,5 +1,7 @@
 /** The named values shared by the website and the server, one file per set. */
 export * from "./api-refusal.js";
+export * from "./audio-type.js";
+export * from "./audio-variant.js";
 export * from "./content-language.js";
 export * from "./exhibition-fault.js";
 export * from "./exhibition-status.js";

@@ -24,6 +24,8 @@ const IMAGE_FAILURE_KEYS = {
   [MediaFailure.TooManyPixels]: "imageFailure.tooManyPixels",
   [MediaFailure.TooSmall]: "imageFailure.tooSmall",
   [MediaFailure.OverQuota]: "imageFailure.overQuota",
+  // Only audio is rejected for its length (spec 012); an image never gets it.
+  [MediaFailure.TooLong]: "imageFailure.unreadable",
   [MediaFailure.ProcessingFailed]: "imageFailure.processingFailed",
 } as const satisfies Record<MediaFailure, string>;
 

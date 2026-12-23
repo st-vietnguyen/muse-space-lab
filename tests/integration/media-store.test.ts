@@ -800,7 +800,9 @@ describe("another creator's image", () => {
 });
 
 describe("the media_assets table", () => {
-  // The statement that writes one row by SQL, all columns valid, and the row's id; each test below changes values.
+  // The statement that writes one row by SQL, all columns valid, and the row's id; each test below changes values. The
+  // column `duration_ms` (spec 012) is written only when a length is given, so the image rows of 011 are written as
+  // they were.
   const insertStatementOf = ({
     ownerId,
     id = randomUUID(),
@@ -811,7 +813,10 @@ describe("the media_assets table", () => {
     failure = null,
     attempt = 0,
     processingStartedAt = null,
+    width = null,
+    height = null,
     variants = null,
+    durationMs,
   }: {
     ownerId: string;
     id?: string;
@@ -822,18 +827,39 @@ describe("the media_assets table", () => {
     failure?: string | null;
     attempt?: number;
     processingStartedAt?: string | null;
+    width?: number | null;
+    height?: number | null;
     variants?: string | null;
+    durationMs?: number;
   }) => ({
     id,
     statement: `insert into media_assets (id, owner_id, kind, file_name, declared_type, declared_size, status, failure,
-        attempt, processing_started_at, upload_expires_at, variants)
+        attempt, processing_started_at, upload_expires_at, width, height, variants
+        ${durationMs === undefined ? "" : ", duration_ms"})
       values ('${id}', '${ownerId}', '${kind}', 'By SQL', '${declaredType}', ${declaredSize}, '${status}',
         ${failure === null ? "null" : `'${failure}'`}, ${attempt},
         ${processingStartedAt === null ? "null" : `'${processingStartedAt}'`}, '2031-05-04T10:15:00Z',
-        ${variants === null ? "null" : `'${variants}'::jsonb`})`,
+        ${width ?? "null"}, ${height ?? "null"}, ${variants === null ? "null" : `'${variants}'::jsonb`}
+        ${durationMs === undefined ? "" : `, ${durationMs}`})`,
   });
 
+  // The length stored with the row of the id, by SQL; `undefined` when there is no such row.
+  async function storedDurationOf(id: string) {
+    const rows = await database().execute(`select duration_ms from media_assets where id = '${id}'`);
+    const row = rows[0];
+    if (row === undefined) return undefined;
+    return row.duration_ms === null ? null : Number(row.duration_ms);
+  }
+
   const VARIANTS_JSON = JSON.stringify(READY_VARIANTS);
+  const AUDIO_VARIANTS_JSON = JSON.stringify({
+    audio: { key: "audio/7c2e9a14-3b5d-4f6a-8e1c-2d4b6a8c0e1f/audio.mp3" },
+  });
+
+  // The values of a narration file's row waiting for its upload, and of a ready one with its length and its copy (spec
+  // 012 T002: a length exactly on a ready audio file, never a width or a height on audio).
+  const AUDIO = { kind: "audio", declaredType: "audio/mpeg" };
+  const READY_AUDIO = { ...AUDIO, status: "ready", attempt: 1, variants: AUDIO_VARIANTS_JSON, durationMs: 54_988 };
 
   test.each([
     { name: "a pending row", values: {} },
@@ -867,13 +893,78 @@ describe("the media_assets table", () => {
     { name: "the declared type image/gif", values: { declaredType: "image/gif" } },
     { name: "the declared type IMAGE/JPEG", values: { declaredType: "IMAGE/JPEG" } },
     { name: "the attempt -1", values: { attempt: -1 } },
-    { name: "the kind audio", values: { kind: "audio" } },
+    { name: "the kind video", values: { kind: "video" } },
+    { name: "the kind AUDIO", values: { ...AUDIO, kind: "AUDIO" } },
+    { name: "the declared type audio/wav", values: { ...AUDIO, declaredType: "audio/wav" } },
+    {
+      name: "a ready image with a length",
+      values: { status: "ready", attempt: 1, variants: VARIANTS_JSON, durationMs: 1_000 },
+    },
+    { name: "a ready audio file without a length", values: { ...READY_AUDIO, durationMs: undefined } },
+    { name: "a pending audio file with a length", values: { ...AUDIO, durationMs: 1_000 } },
+    {
+      name: "a processing audio file with a length",
+      values: {
+        ...AUDIO,
+        status: "processing",
+        attempt: 1,
+        processingStartedAt: "2031-05-04T10:00:00Z",
+        durationMs: 1_000,
+      },
+    },
+    {
+      name: "a failed audio file with a length",
+      values: { ...AUDIO, status: "failed", failure: "too-long", attempt: 1, durationMs: 1_000 },
+    },
+    { name: "a ready audio file with a width", values: { ...READY_AUDIO, width: 3000 } },
+    { name: "a ready audio file with a height", values: { ...READY_AUDIO, height: 2000 } },
+    { name: "an audio file one byte over 20 MB", values: { ...AUDIO, declaredSize: TWENTY_MB + 1 } },
   ])("should refuse a row with $name written by SQL", async ({ values }) => {
     const ownerId = await newCreator();
     const { id, statement } = insertStatementOf({ ownerId, ...values });
 
     await expect(database().execute(statement)).rejects.toMatchObject({ cause: { code: CHECK_VIOLATION_CODE } });
     expect(await storedImageRowOf(database(), id)).toBeUndefined();
+  });
+
+  test.each([
+    { name: "a pending audio file declared MP3", values: AUDIO },
+    { name: "a pending audio file declared M4A", values: { ...AUDIO, declaredType: "audio/mp4" } },
+    { name: "an audio file of exactly 20 MB", values: { ...AUDIO, declaredSize: TWENTY_MB } },
+    {
+      name: "a processing audio file with its start",
+      values: { ...AUDIO, status: "processing", attempt: 1, processingStartedAt: "2031-05-04T10:00:00Z" },
+    },
+    { name: "an audio file failed too-long", values: { ...AUDIO, status: "failed", failure: "too-long", attempt: 1 } },
+    {
+      name: "an audio file failed processing-failed",
+      values: { ...AUDIO, status: "failed", failure: "processing-failed", attempt: 1 },
+    },
+  ])("should accept $name written by SQL, with no length", async ({ values }) => {
+    const ownerId = await newCreator();
+    const { id, statement } = insertStatementOf({ ownerId, ...values });
+
+    await database().execute(statement);
+
+    expect(await storedImageRowOf(database(), id)).toMatchObject({ ownerId, kind: "audio" });
+    expect(await storedDurationOf(id)).toBeNull();
+  });
+
+  test("should accept a ready audio file written by SQL with its length and its audio copy", async () => {
+    const ownerId = await newCreator();
+    const { id, statement } = insertStatementOf({ ownerId, ...READY_AUDIO });
+
+    await database().execute(statement);
+
+    expect(await storedImageRowOf(database(), id)).toMatchObject({
+      ownerId,
+      kind: "audio",
+      status: "ready",
+      width: null,
+      height: null,
+      variants: JSON.parse(AUDIO_VARIANTS_JSON),
+    });
+    expect(await storedDurationOf(id)).toBe(54_988);
   });
 
   test("should refuse a row whose owner has no creator record", async () => {

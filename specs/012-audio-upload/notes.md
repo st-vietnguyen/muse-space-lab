@@ -10,6 +10,10 @@ Tokens and minutes are per agent run, where the tool reports them.
 | spec | 2 | CHANGES | 0 / 1 / 2 / 1 / 2 | None rejected. Fixed by the lead after the last round: the M4A reader moved into the worker, as option (a) said (the drafts had moved it to the main thread on the lead's own decision); the question confirmed (`stts` deltas as untrusted as the header) and fixed: every delta one AAC frame of 1,024 or 2,048 samples; the should-fix and 2 nits (issue mapping row, AC-14 in plan, T004's version). [needs-owner] HLD §9.2 (music-metadata measures the length) answered by the owner in the session: changed in this PR, T004 ("Hand-over") | reviewer 67 661 · 1.8 |
 | T001 tests | 1 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: media-routes.test a630c9e379, process-image.test aa697fc3e0, domain/media.test 6241e49fab, media-store.test 710fefac9d, media-support d6e6c63a81, integration/media.test 54a7f12fc4, image-upload.test 5994f28aac, media-api.test bd50c57f66 | implementer 61 144 · 1.8; reviewer 60 869 · 1.1 |
 | T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | — Lead run: lint, typecheck, unit 3893, coverage, integration (media) 91, e2e 383 pass | implementer 86 015 · 4.9 (both phases); reviewer 63 710 · 0.8 |
+| T002 tests | 1 | PASS | 0 / 0 / 0 / 0 / 3 | Nit 3 (length on processing/failed audio rows) fixed: two refusal rows. Nit 1: three refusal rows (audio/wav, ready audio without a length, audio over 20 MB) pass before the migration because the kind check refuses every audio row; after T002 the accept tests pin their base rows. Nit 2: planned in T008 (`storedImageRowOf` reads `duration_ms`) | implementer 137 666 · 5.9; reviewer 78 974 · 1.6 |
+| T002 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: domain/media.test a4b7dd7fcd, media-store.test bbb4143b36 | implementer (fix) 140 041 · 0.5; reviewer 82 744 · 0.2 |
+| T002 tests (after code) | 1 | PASS | 0 / 0 / 0 / 0 / 0 | `tests/api/media-routes.test.ts`: a `StoredMedia` stub gains `kind: MediaKind.Image` (the code made `kind` required). Staged blob 52959e0b61 | implementer 175 519 · 5.9 (code and fix); reviewer 85 206 · 0.2 |
+| T002 code | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Lead run: lint, typecheck, unit 4355, coverage, integration 257, e2e 383 pass; migration matches the schema (reviewer: drizzle-kit, no changes). Nits left as they are (a fix would need a second round on security-sensitive code): `checkAudio` writes `2 * size` while `UPLOAD_LIMITS[Audio].copiesBytesOf` holds the same rule (packages/domain/src/media.ts:197, :85); `AUDIO_TYPES.includes` beside the guard `isImageType` (:193, :175) | reviewer · see agent |
 
 ## Decisions taken while drafting
 
@@ -40,6 +44,8 @@ In the scratchpad, with the repo's `pnpm-workspace.yaml` and `.npmrc` copied in,
 - After spec review round 2, asked in the lead session on 2026-12-23: HLD §9.2 says the `audio` length is "measured on the server with music-metadata", while the M4A length is now our own reader's, and `docs/` is a protected path. The owner's answer, the option chosen word for word: "Sửa trong PR 012 (Recommended)" — the HLD §9.2 line is changed in this feature's PR (in T004), so the merge gate will refuse the PR (a protected path) and the owner merges it.
 
 ## Deviations
+
+- T002, implementation details: the migration is `0004_audio_media`; its new checks are `media_assets_duration_ms_check` (a length exactly on a ready audio row) and `media_assets_audio_dimensions_check` (no width or height on audio). Two files beyond the task list, both needed to compile: `ImageCard.tsx` maps `MediaFailure.TooLong` to the unreadable text (as plan "The website" does for image-only failures on `AudioCard`), and a `StoredMedia` stub in `tests/api/media-routes.test.ts` gains its kind. The Drizzle `$type`s of `declared_type` and `variants` stay image-only until T008 (the store takes a kind); the SQL checks already take audio.
 
 
 ## Outside this feature
