@@ -82,7 +82,7 @@ MuseSpace combines three capabilities:
 
 ### 2.2. Out of MVP Scope
 
-- Custom-built 3D exhibition architecture.
+- Custom-built 3D exhibition architecture (planned after the MVP, OQ-24).
 - 3D modeling or animation modeling.
 - AI video generation.
 - AI story generation.
