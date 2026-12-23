@@ -7,6 +7,7 @@ import { CreatorStep, StudioView } from "../enums/index.js";
 import { SIGN_IN_PATH } from "../page.js";
 import { Dashboard } from "./Dashboard.js";
 import { ExhibitionEditor } from "./ExhibitionEditor.js";
+import { ImagesPage } from "./ImagesPage.js";
 import { NewExhibitionPage } from "./NewExhibitionPage.js";
 import { type StudioAddress, studioViewOf } from "./studio-view.js";
 import { useCreator } from "./useCreator.js";
@@ -66,7 +67,7 @@ type StudioPageProps = {
   isSignedIn: boolean;
 };
 
-// Spec 010: the page of each view of the creator area.
+// Specs 010 and 011: the page of each view of the creator area.
 const StudioPage = ({ session, address, isSignedIn }: StudioPageProps) => {
   switch (address.view) {
     case StudioView.Dashboard:
@@ -75,6 +76,8 @@ const StudioPage = ({ session, address, isSignedIn }: StudioPageProps) => {
       return <NewExhibitionPage session={session} />;
     case StudioView.Exhibition:
       return <ExhibitionEditor session={session} exhibitionId={address.exhibitionId} isSignedIn={isSignedIn} />;
+    case StudioView.Images:
+      return <ImagesPage session={session} />;
   }
 };
 

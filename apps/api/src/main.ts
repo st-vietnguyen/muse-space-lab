@@ -3,6 +3,9 @@ import { authenticate } from "./creators/authenticate.js";
 import { creatorStore } from "./creators/creators.js";
 import { connectDatabase } from "./database/database.js";
 import { exhibitionStore } from "./exhibitions/exhibitions.js";
+import { mediaStore } from "./media/media.js";
+import { oneAtATime } from "./media/one-at-a-time.js";
+import { s3MediaStorage } from "./media/storage.js";
 import { buildServer } from "./server.js";
 import { readSettings, settingFaultLine } from "./settings.js";
 
@@ -13,7 +16,7 @@ if ("fault" in result) {
   process.exit(1);
 }
 
-const { databaseUrl, port, host, supabaseUrl, webOrigin } = result.settings;
+const { databaseUrl, port, host, supabaseUrl, webOrigin, storage } = result.settings;
 const connection = connectDatabase(databaseUrl);
 const server = buildServer({
   pingDatabase: connection.ping,
@@ -23,6 +26,13 @@ const server = buildServer({
   }),
   webOrigin,
   exhibitions: exhibitionStore(connection.database),
+  // One queue per server process: one image is processed at a time (FR-014).
+  media: {
+    store: mediaStore(connection.database),
+    storage: s3MediaStorage(storage),
+    queue: oneAtATime(),
+    now: () => new Date(),
+  },
   shouldLog: true,
 });
 

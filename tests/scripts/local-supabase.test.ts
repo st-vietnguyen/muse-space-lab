@@ -11,6 +11,7 @@ import { ROOT, runTsx } from "../support/processes.js";
 // printed; here it is a fake, and a stub `supabase` on PATH for the script run as a real process. A failure never
 // prints the status output, because it holds keys.
 // The fake's answer is `{ exitCode, stdout }` (plan.md does not name the shape of runStatus' result).
+// Spec 011 T004: the S3 address, region and keys of the storage, given to a command only with `--with-storage`.
 
 const SCRIPT_FILE = "scripts/with-local-supabase.ts";
 const PROCESS_TIME_LIMIT_MS = 30_000;
@@ -27,6 +28,9 @@ const STATUS = {
   JWT_SECRET: "made-up-jwt-secret",
   API_URL: "http://127.0.0.1:54321",
   MAILPIT_URL: "http://127.0.0.1:54324",
+  STORAGE_S3_URL: "http://127.0.0.1:54321/storage/v1/s3",
+  S3_PROTOCOL_REGION: "made-up-s3-region",
+  S3_PROTOCOL_ACCESS_KEY_ID: "made-up-s3-access-key-id",
 };
 const STATUS_FIELDS = [
   "DB_URL",
@@ -39,6 +43,18 @@ const STATUS_FIELDS = [
   "API_URL",
   "MAILPIT_URL",
 ] as const;
+// The status fields only `--with-storage` needs; S3_PROTOCOL_ACCESS_KEY_SECRET is one of the secret values, always needed.
+const STORAGE_STATUS_FIELDS = ["STORAGE_S3_URL", "S3_PROTOCOL_REGION", "S3_PROTOCOL_ACCESS_KEY_ID"] as const;
+const WITH_STORAGE_FLAG = "--with-storage";
+// The command's settings that hold a value of the status, without and with the flag.
+const SIGN_IN_SETTING_NAMES = ["DATABASE_URL", "SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_SUPABASE_URL"];
+const STORAGE_SETTING_NAMES = [
+  "MEDIA_PUBLIC_URL",
+  "STORAGE_S3_ACCESS_KEY_ID",
+  "STORAGE_S3_REGION",
+  "STORAGE_S3_SECRET_ACCESS_KEY",
+  "STORAGE_S3_URL",
+];
 const SECRET_VALUES = [
   STATUS.SERVICE_ROLE_KEY,
   STATUS.SECRET_KEY,
@@ -124,10 +140,10 @@ function localSupabaseEnvironment(bin: string, extra: Record<string, string> = {
   return environment;
 }
 
-const workingStub = (bin: string) =>
+const workingStub = (bin: string, status: Record<string, string> = STATUS) =>
   writeTool(bin, "supabase", [
     'if [ "$DO_NOT_TRACK" = "1" ] && [ "$SUPABASE_NO_UPDATE_NOTIFIER" = "1" ] && [ "$1 $2 $3" = "status -o json" ]; then',
-    `  echo '${JSON.stringify(STATUS)}'`,
+    `  echo '${JSON.stringify(status)}'`,
     "  exit 0",
     "fi",
     "exit 1",
@@ -135,6 +151,22 @@ const workingStub = (bin: string) =>
 
 const runScript = (args: string[], env: Record<string, string | undefined>) =>
   runTsx({ args: [SCRIPT_FILE, ...args], env, timeLimitMs: PROCESS_TIME_LIMIT_MS });
+
+const STATUS_VALUES = Object.values(STATUS);
+const holdsStatusValue = (value: string | undefined) =>
+  STATUS_VALUES.some((statusValue) => value?.includes(statusValue) === true);
+
+// The caller's environment without any value of the status, so every one the command sees came from the script.
+const callerEnvironmentOf = (bin: string) =>
+  Object.fromEntries(Object.entries(localSupabaseEnvironment(bin)).filter(([, value]) => !holdsStatusValue(value)));
+
+const namesHoldingStatusValues = (environment: Record<string, string>) =>
+  Object.entries(environment)
+    .filter(([, value]) => holdsStatusValue(value))
+    .map(([name]) => name)
+    .sort();
+
+const PRINT_ENVIRONMENT = ["node", "-e", "console.log(JSON.stringify(process.env))"];
 
 describe("with-local-supabase", () => {
   test(
@@ -163,16 +195,9 @@ describe("with-local-supabase", () => {
     async () => {
       const bin = tempDir("local-supabase-bin-");
       workingStub(bin);
-      const statusValues = Object.values(STATUS);
-      const holdsStatusValue = (value: string | undefined) =>
-        statusValues.some((statusValue) => value?.includes(statusValue) === true);
-      // The caller's environment without any value of the status, so every one the command sees came from the script.
-      const callerEnvironment = Object.fromEntries(
-        Object.entries(localSupabaseEnvironment(bin)).filter(([, value]) => !holdsStatusValue(value)),
-      );
 
-      const result = await runScript(["node", "-e", "console.log(JSON.stringify(process.env))"], {
-        ...callerEnvironment,
+      const result = await runScript(PRINT_ENVIRONMENT, {
+        ...callerEnvironmentOf(bin),
         SUPABASE_URL: "http://other-host:1",
         VITE_SUPABASE_URL: "http://other-host:2",
         VITE_SUPABASE_ANON_KEY: "other-anon-key",
@@ -184,13 +209,84 @@ describe("with-local-supabase", () => {
       expect(commandEnvironment.SUPABASE_URL).toBe(STATUS.API_URL);
       expect(commandEnvironment.VITE_SUPABASE_URL).toBe(STATUS.API_URL);
       expect(commandEnvironment.VITE_SUPABASE_ANON_KEY).toBe(STATUS.ANON_KEY);
-      expect(
-        Object.entries(commandEnvironment)
-          .filter(([, value]) => holdsStatusValue(value))
-          .map(([name]) => name)
-          .sort(),
-      ).toEqual(["DATABASE_URL", "SUPABASE_URL", "VITE_SUPABASE_ANON_KEY", "VITE_SUPABASE_URL"]);
+      expect(namesHoldingStatusValues(commandEnvironment)).toEqual(SIGN_IN_SETTING_NAMES);
       expectNoSecret(result.stderr);
+    },
+  );
+
+  test(
+    "should give the command with --with-storage the five storage settings of the status as well, also over the caller's, and no other value of the status",
+    { timeout: TEST_TIME_LIMIT_MS },
+    async () => {
+      const bin = tempDir("local-supabase-bin-");
+      workingStub(bin);
+
+      const result = await runScript([WITH_STORAGE_FLAG, ...PRINT_ENVIRONMENT], {
+        ...callerEnvironmentOf(bin),
+        STORAGE_S3_URL: "http://other-host:3",
+        STORAGE_S3_REGION: "other-region",
+        STORAGE_S3_ACCESS_KEY_ID: "other-access-key-id",
+        STORAGE_S3_SECRET_ACCESS_KEY: "other-secret-access-key",
+        MEDIA_PUBLIC_URL: "http://other-host:4",
+      });
+
+      expect(result.exitCode).toBe(0);
+      const commandEnvironment: Record<string, string> = JSON.parse(result.stdout);
+      expect(commandEnvironment.DATABASE_URL).toBe(STATUS.DB_URL);
+      expect(commandEnvironment.STORAGE_S3_URL).toBe(STATUS.STORAGE_S3_URL);
+      expect(commandEnvironment.STORAGE_S3_REGION).toBe(STATUS.S3_PROTOCOL_REGION);
+      expect(commandEnvironment.STORAGE_S3_ACCESS_KEY_ID).toBe(STATUS.S3_PROTOCOL_ACCESS_KEY_ID);
+      expect(commandEnvironment.STORAGE_S3_SECRET_ACCESS_KEY).toBe(STATUS.S3_PROTOCOL_ACCESS_KEY_SECRET);
+      expect(commandEnvironment.MEDIA_PUBLIC_URL).toBe(`${STATUS.API_URL}/storage/v1/object/public/media-public`);
+      expect(namesHoldingStatusValues(commandEnvironment)).toEqual(
+        [...SIGN_IN_SETTING_NAMES, ...STORAGE_SETTING_NAMES].sort(),
+      );
+      expectNoSecret(result.stderr);
+    },
+  );
+
+  test.each(STORAGE_STATUS_FIELDS)(
+    "should still run the command without --with-storage when the field %s is missing",
+    { timeout: TEST_TIME_LIMIT_MS },
+    async (field) => {
+      // Passes on the current code: the script never reads the S3 fields; this guards against requiring them for every command.
+      const bin = tempDir("local-supabase-bin-");
+      workingStub(bin, statusWithout(field));
+
+      const result = await runScript(
+        ["node", "-e", "console.log(process.env.DATABASE_URL)"],
+        localSupabaseEnvironment(bin),
+      );
+
+      expect(result.exitCode).toBe(0);
+      expect(result.stdout.trim()).toBe(STATUS.DB_URL);
+    },
+  );
+
+  test.each(
+    STORAGE_STATUS_FIELDS.flatMap((field) => [
+      { field, situation: "missing", status: statusWithout(field) },
+      { field, situation: "empty", status: { ...STATUS, [field]: "" } },
+    ]),
+  )(
+    "should stop with the start hint, print no secret and not run the command with --with-storage when the field $field is $situation",
+    { timeout: TEST_TIME_LIMIT_MS },
+    async ({ status }) => {
+      const bin = tempDir("local-supabase-bin-");
+      const markerFile = `${tempDir("local-supabase-marker-")}/ran`;
+      workingStub(bin, status);
+
+      const result = await runScript(
+        [WITH_STORAGE_FLAG, "node", "-e", `require("node:fs").writeFileSync(${JSON.stringify(markerFile)}, "x")`],
+        localSupabaseEnvironment(bin),
+      );
+
+      expect(result.hasTimedOut).toBe(false);
+      expect(result.exitCode).toBe(1);
+      expect(result.stderr).toContain(START_HINT);
+      expectNoSecret(result.stdout);
+      expectNoSecret(result.stderr);
+      expect(existsSync(markerFile)).toBe(false);
     },
   );
 
@@ -225,15 +321,15 @@ describe("with-local-supabase", () => {
     },
   );
 
-  test(
-    "should print the usage line, exit 1 and run nothing when there is no command",
+  test.each([{ args: [] }, { args: [WITH_STORAGE_FLAG] }])(
+    "should print the usage line, exit 1 and run nothing when there is no command (arguments $args)",
     { timeout: TEST_TIME_LIMIT_MS },
-    async () => {
+    async ({ args }) => {
       const bin = tempDir("local-supabase-bin-");
       const markerFile = `${tempDir("local-supabase-marker-")}/ran`;
       writeTool(bin, "supabase", [`echo ran > '${markerFile}'`, `echo '${JSON.stringify(STATUS)}'`]);
 
-      const result = await runScript([], localSupabaseEnvironment(bin));
+      const result = await runScript(args, localSupabaseEnvironment(bin));
 
       expect(result.hasTimedOut).toBe(false);
       expect(result.exitCode).toBe(1);

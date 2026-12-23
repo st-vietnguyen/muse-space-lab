@@ -3,13 +3,14 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ApiRefusal, type Me, type RefusalResult, Role } from "../../packages/contracts/src/index.js";
-import { authenticateGiving, exhibitionStoreWith, SIGNED_IN_USER_ID } from "./support.js";
+import { authenticateGiving, exhibitionStoreWith, mediaWith, SIGNED_IN_USER_ID } from "./support.js";
 
 // Spec 008 T002: GET /health through Fastify's inject.
 // Spec 009 T004: the sign-in hook on every route but /health, GET /me, and CORS for the website's origin only
 // (FR-010, FR-012, FR-014 to FR-016). `authenticate` is a stub; the real one is in tests/integration/me.test.ts.
 // Spec 010 T004: the preflight of the website's exhibition requests (FR-011); every server gets a stub exhibition
 // store that no test here reaches.
+// Spec 011 T006: the preflight of the website's image confirm, and stub media that no test here reaches.
 
 const OK_BODY = { status: "ok", database: "ok" };
 const UNAVAILABLE_BODY = { status: "unavailable", database: "unavailable" };
@@ -49,6 +50,7 @@ const serverWith = (authenticate: (authorization: string | undefined) => Promise
     authenticate,
     webOrigin: WEB_ORIGIN,
     exhibitions: exhibitionStoreWith(),
+    media: mediaWith(),
   });
 
 // The browser's preflight before a request from the origin; by default a GET of /me with the sign-in header.
@@ -69,11 +71,18 @@ const namesListedIn = (header: string | number | string[] | undefined) =>
     .map((name) => name.trim());
 
 const EXHIBITION_URL = "/exhibitions/3b241101-e2bb-4255-8caf-4136c566a962";
-// The website's exhibition requests a browser asks about first: each sends the sign-in and a JSON body's content type.
-const EXHIBITION_PREFLIGHTS = [
+// The website's requests a browser asks about first: each exhibition request sends the sign-in and a JSON body's
+// content type; the image confirm sends the sign-in alone (spec 011).
+const CREATOR_PREFLIGHTS = [
   { route: "POST /exhibitions", method: "POST", url: "/exhibitions", headers: "authorization,content-type" },
   { route: "PUT /exhibitions/:id", method: "PUT", url: EXHIBITION_URL, headers: "authorization,content-type" },
   { route: "DELETE /exhibitions/:id", method: "DELETE", url: EXHIBITION_URL, headers: "authorization,content-type" },
+  {
+    route: "POST /media/images/:id/confirm",
+    method: "POST",
+    url: "/media/images/5f0c3a8e-2b1d-4c6e-9f7a-8b9c0d1e2f3a/confirm",
+    headers: "authorization",
+  },
 ];
 
 describe("buildServer", () => {
@@ -83,6 +92,7 @@ describe("buildServer", () => {
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -99,6 +109,7 @@ describe("buildServer", () => {
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -116,6 +127,7 @@ describe("buildServer", () => {
       healthTimeoutMs: 50,
       ...signInGiving(NOT_SIGNED_IN),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -137,6 +149,7 @@ describe("buildServer", () => {
         pingDatabase: () => new Promise<void>(() => {}),
         ...signInGiving(NOT_SIGNED_IN),
         exhibitions: exhibitionStoreWith(),
+        media: mediaWith(),
       });
       let isAnswered = false;
       const pending = server.inject({ method: "GET", url: "/health" }).finally(() => {
@@ -164,6 +177,7 @@ describe("buildServer", () => {
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     expect((await server.inject({ method: "GET", url: "/health" })).statusCode).toBe(503);
@@ -179,6 +193,7 @@ describe("buildServer", () => {
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(ME),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     expect((await server.inject({ method: "GET", url: "/unknown" })).statusCode).toBe(404);
@@ -192,6 +207,7 @@ describe("buildServer", () => {
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(ME),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     expect([404, 405]).toContain((await server.inject({ method, url: "/health" })).statusCode);
@@ -206,6 +222,7 @@ describe("buildServer", () => {
       healthTimeoutMs: HEALTH_TIMEOUT_MS,
       ...signInGiving(NOT_SIGNED_IN),
       exhibitions: exhibitionStoreWith(),
+      media: mediaWith(),
     });
 
     const response = await server.inject({ method: "GET", url: "/health" });
@@ -438,8 +455,8 @@ describe("CORS", () => {
   });
 });
 
-describe("CORS for the exhibition requests", () => {
-  test.each(EXHIBITION_PREFLIGHTS)(
+describe("CORS for the exhibition and image requests", () => {
+  test.each(CREATOR_PREFLIGHTS)(
     "should allow the website's preflight for $route with its origin, the method and both headers, without calling authenticate",
     async (preflight) => {
       const authenticate = authenticateGiving(NOT_SIGNED_IN);

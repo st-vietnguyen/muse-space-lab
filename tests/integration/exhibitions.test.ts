@@ -8,9 +8,19 @@ import { creatorStore } from "../../apps/api/src/creators/creators.js";
 import { exhibitionStore } from "../../apps/api/src/exhibitions/exhibitions.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ExhibitionStatus } from "../../packages/contracts/src/index.js";
+import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
+import { mediaWith } from "../api/support.js";
 import { MAIN_TEST_LIMIT_MS, startMainServer } from "../support/processes.js";
 import { codeToken, passwordToken, uniqueEmail } from "./auth-support.js";
-import { setStatus, storedRowOf, useSignedInCreators } from "./exhibition-support.js";
+import {
+  answerOf,
+  type RouteAnswer as Answer,
+  type RouteRequest as ExhibitionRequest,
+  setStatus,
+  storedRowOf,
+  useSignedInCreators,
+  UUID_PATTERN,
+} from "./exhibition-support.js";
 import { useLocalDatabase } from "./support.js";
 
 // Spec 010 T004: the exhibition routes on the server in-process, with the real token check on the local sign-in
@@ -22,7 +32,6 @@ import { useLocalDatabase } from "./support.js";
 // removed after it.
 
 const WEB_ORIGIN = "http://localhost:5173";
-const UUID_PATTERN = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const ISO_TIME_PATTERN = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d{3}Z$/;
 const EXHIBITION_REQUEST_COUNT = 5;
 
@@ -42,14 +51,6 @@ const NOT_FOUND = { statusCode: 404, body: { error: "not-found" } };
 const NOT_SIGNED_IN = { statusCode: 401, body: { error: "not-signed-in" } };
 const NOT_INVITED = { statusCode: 403, body: { error: "not-invited" } };
 
-type Answer = { statusCode: number; body: unknown };
-type ExhibitionRequest = {
-  method: "GET" | "POST" | "PUT" | "DELETE";
-  url: string;
-  authorization?: string;
-  body?: Record<string, unknown>;
-};
-
 const connection = useLocalDatabase();
 const { invitedCreator, invitedEmail, signedIn } = useSignedInCreators(connection);
 let server: ReturnType<typeof buildServer> | undefined;
@@ -63,22 +64,14 @@ beforeAll(() => {
     }),
     webOrigin: WEB_ORIGIN,
     exhibitions: exhibitionStore(connection.database),
+    media: mediaWith(),
   });
 });
 
 afterAll(() => server?.close());
 
 // The status and the JSON body of the answer; an empty body is `undefined`.
-async function send({ method, url, authorization, body }: ExhibitionRequest): Promise<Answer> {
-  if (server === undefined) throw new Error("The server is built only inside a test");
-  const response = await server.inject({
-    method,
-    url,
-    headers: authorization === undefined ? {} : { authorization },
-    ...(body === undefined ? {} : { payload: body }),
-  });
-  return { statusCode: response.statusCode, body: response.body === "" ? undefined : response.json<unknown>() };
-}
+const send = (request: ExhibitionRequest) => answerOf(server, request);
 
 // The id in the answer to a creation, which must be a 201.
 function createdIdOf({ statusCode, body }: Answer) {
@@ -349,9 +342,9 @@ describe("the real main.ts", () => {
   let started: Awaited<ReturnType<typeof startMainServer>> | undefined;
 
   beforeAll(async () => {
-    const { databaseUrl, apiUrl } = inject("localSupabase");
+    const { databaseUrl, apiUrl, storage } = inject("localSupabase");
     started = await startMainServer({
-      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: apiUrl },
+      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: apiUrl, ...storageEnvironmentOf(storage) },
       healthStatus: 200,
     });
   }, MAIN_TEST_LIMIT_MS);

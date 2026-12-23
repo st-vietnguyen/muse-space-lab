@@ -8,9 +8,8 @@ import {
 } from "@musespace/contracts";
 import { z } from "zod";
 
-// Postgres `text` cannot store U+0000 (SQLSTATE 22021): a text holding it is invalid, never a 500 (FR-005).
-const NULL_CHARACTER = "\u0000";
-const hasNoNullCharacter = (text: string) => !text.includes(NULL_CHARACTER);
+import { pathIdSchema } from "../path-id.js";
+import { hasNoNullCharacter } from "../text.js";
 
 // What a creator writes, on creation and in every change (FR-005): the title stored without the spaces around it.
 // Lengths are UTF-16 code units, as the website's `maxLength` counts them.
@@ -32,5 +31,5 @@ export const exhibitionChangeSchema = z.strictObject({
   revision: z.int().min(1),
 }) satisfies z.ZodType<ExhibitionChange>;
 
-/** An exhibition's id in a path: a UUID, checked before the store, which then never sees a malformed one (FR-008). */
-export const exhibitionIdSchema = z.uuid();
+/** An exhibition's id in a path (FR-008): the routes check it with `pathIdOf`; kept by this name for spec 010's test. */
+export const exhibitionIdSchema = pathIdSchema;

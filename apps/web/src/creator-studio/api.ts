@@ -1,5 +1,5 @@
 import { ApiRefusal, type Me, REFUSAL_STATUS_CODES, type RefusalResult, Role } from "@musespace/contracts";
-import { queryOptions } from "@tanstack/react-query";
+import { type QueryClient, queryOptions } from "@tanstack/react-query";
 import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
@@ -8,6 +8,7 @@ import type { Session } from "../auth/session.js";
 export const UNAVAILABLE = { isUnavailable: true } as const;
 const NOT_SIGNED_IN = { refusal: ApiRefusal.NotSignedIn } as const;
 export const OK_STATUS = 200;
+export const CREATED_STATUS = 201;
 
 /** The server's answer to `/me`: the creator, a refusal's code, or unavailable (spec 009 FR-002, FR-004, FR-008). */
 export type MeResult = Me | RefusalResult | typeof UNAVAILABLE;
@@ -74,6 +75,44 @@ export const withAccessToken = async <Result>(
 ): Promise<Result | typeof NOT_SIGNED_IN> => {
   const token = await session.accessToken();
   return token === undefined ? NOT_SIGNED_IN : request(token);
+};
+
+/**
+ * Sends one request to the server with the kept access token. The data counts only with `successStatus`, a fault (one
+ * of `faultStatusCodes`) and a refusal only with their own status; anything else, or no answer, is unavailable (spec 010
+ * FR-020, spec 011 FR-021).
+ */
+export const requestWithFaults = <Data, Fault extends string>({
+  session,
+  path,
+  method,
+  body,
+  successStatus,
+  dataOf,
+  faultStatusCodes,
+}: {
+  session: Session;
+  path: string;
+  method?: string;
+  body?: unknown;
+  successStatus: number;
+  dataOf: (body: unknown) => Data | undefined;
+  faultStatusCodes: Record<Fault, number>;
+}): Promise<Data | { fault: Fault } | RefusalResult | typeof UNAVAILABLE> =>
+  withAccessToken(session, async (token) => {
+    const answer = await askServer({ url: `${session.apiUrl}${path}`, token, method, body });
+    if (answer === undefined) return UNAVAILABLE;
+    if (answer.status === successStatus) return dataOf(answer.body) ?? UNAVAILABLE;
+    const fault = codeOf(answer, faultStatusCodes);
+    return fault === undefined ? (refusalOf(answer) ?? UNAVAILABLE) : { fault };
+  });
+
+// A refused request (spec 010 FR-020, spec 011 FR-021) asks `/me` again, so the creator area renews the sign-in once or ends it, or shows the refusal, as
+// for `/me` (FR-020); the request itself shows nothing of it. A `/me` already on its way (the renewal's) is joined, not
+// replaced, so its answer is the one the creator area acts on.
+export const handOverRefusal = <Result extends object>(client: QueryClient, result: Result) => {
+  if ("refusal" in result) void client.invalidateQueries({ queryKey: ME_QUERY_KEY }, { cancelRefetch: false });
+  return result;
 };
 
 /**

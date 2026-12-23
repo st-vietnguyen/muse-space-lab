@@ -9,6 +9,7 @@ import {
 import { and, asc, desc, eq, isNull, sql } from "drizzle-orm";
 
 import type { Database } from "../database/database.js";
+import { type Executor, foundRow } from "../database/rows.js";
 import { exhibitions } from "../database/schema.js";
 
 // What the store answers of an exhibition (FR-003); the rules need the owner and the deletion besides.
@@ -29,7 +30,7 @@ const STORED_COLUMNS = {
 
 type Transaction = Parameters<Parameters<Database["transaction"]>[0]>[0];
 
-const readStored = (executor: Pick<Database, "select">, id: string) =>
+const readStored = (executor: Executor, id: string) =>
   executor.select(STORED_COLUMNS).from(exhibitions).where(eq(exhibitions.id, id));
 
 type StoredRow = Awaited<ReturnType<typeof readStored>>[number];
@@ -43,12 +44,6 @@ const storedExhibitionOf = (row: StoredRow | undefined): StoredExhibition | unde
         revision: row.exhibition.revision,
         isDeleted: row.deletedAt !== null,
       };
-
-// The row a rule allowed, or that an insert or an update of a locked row returned: it is always there.
-function foundRow<Row>(row: Row | undefined) {
-  if (row === undefined) throw new Error("No exhibition row where one was found");
-  return row;
-}
 
 /**
  * The exhibitions of each creator (FR-001 to FR-008); every function takes the signed-in creator's id first. The

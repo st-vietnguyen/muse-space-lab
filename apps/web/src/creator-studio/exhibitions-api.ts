@@ -14,7 +14,7 @@ import { mutationOptions, type QueryClient, queryOptions } from "@tanstack/react
 import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
-import { askServer, codeOf, ME_QUERY_KEY, OK_STATUS, refusalOf, UNAVAILABLE, withAccessToken } from "./api.js";
+import { CREATED_STATUS, handOverRefusal, OK_STATUS, requestWithFaults, UNAVAILABLE } from "./api.js";
 
 /**
  * The server's answer to an exhibition request (spec 010 FR-001 to FR-008, FR-020): its data, a fault's code, a
@@ -26,7 +26,6 @@ export type ExhibitionResult<Data> = Data | { fault: ExhibitionFault } | Refusal
 export const DELETED = { isDeleted: true } as const;
 
 const EXHIBITIONS_REQUEST_PATH = "/exhibitions";
-const CREATED_STATUS = 201;
 const NO_CONTENT_STATUS = 204;
 
 // The ids are UUIDs, as the editor's address takes only one.
@@ -45,39 +44,13 @@ const summariesSchema = z.array(
 
 const exhibitionOf = (body: unknown) => exhibitionSchema.safeParse(body).data;
 
-/**
- * Sends one exhibition request with the kept access token. The data counts only with `successStatus`, a fault and a
- * refusal only with their own status; anything else, or no answer, is unavailable.
- */
-const requestExhibitions = <Data>({
-  session,
-  path,
-  method,
-  body,
-  successStatus,
-  dataOf,
-}: {
-  session: Session;
-  path: string;
-  method?: string;
-  body?: unknown;
-  successStatus: number;
-  dataOf: (body: unknown) => Data | undefined;
-}): Promise<ExhibitionResult<Data>> =>
-  withAccessToken(session, async (token) => {
-    const answer = await askServer({ url: `${session.apiUrl}${path}`, token, method, body });
-    if (answer === undefined) return UNAVAILABLE;
-    if (answer.status === successStatus) return dataOf(answer.body) ?? UNAVAILABLE;
-    const fault = codeOf(answer, EXHIBITION_FAULT_STATUS_CODES);
-    return fault === undefined ? (refusalOf(answer) ?? UNAVAILABLE) : { fault };
-  });
-
 const exhibitionRequestPathOf = (id: string) => `${EXHIBITIONS_REQUEST_PATH}/${id}`;
 
 /** The signed-in creator's exhibitions, most recently changed first (FR-001). */
 export const listExhibitions = (session: Session) =>
-  requestExhibitions({
+  requestWithFaults({
     session,
+    faultStatusCodes: EXHIBITION_FAULT_STATUS_CODES,
     path: EXHIBITIONS_REQUEST_PATH,
     successStatus: OK_STATUS,
     dataOf: (body) => summariesSchema.safeParse(body).data,
@@ -85,8 +58,9 @@ export const listExhibitions = (session: Session) =>
 
 /** Creates a draft from `newExhibition` and gives it (FR-002). */
 export const createExhibition = (session: Session, newExhibition: NewExhibition) =>
-  requestExhibitions({
+  requestWithFaults({
     session,
+    faultStatusCodes: EXHIBITION_FAULT_STATUS_CODES,
     path: EXHIBITIONS_REQUEST_PATH,
     method: "POST",
     body: newExhibition,
@@ -96,12 +70,19 @@ export const createExhibition = (session: Session, newExhibition: NewExhibition)
 
 /** The exhibition `id` (FR-003). */
 export const readExhibition = (session: Session, id: string) =>
-  requestExhibitions({ session, path: exhibitionRequestPathOf(id), successStatus: OK_STATUS, dataOf: exhibitionOf });
+  requestWithFaults({
+    session,
+    faultStatusCodes: EXHIBITION_FAULT_STATUS_CODES,
+    path: exhibitionRequestPathOf(id),
+    successStatus: OK_STATUS,
+    dataOf: exhibitionOf,
+  });
 
 /** Saves `change` to the exhibition `id` and gives it with its new revision (FR-004). */
 export const saveExhibition = (session: Session, id: string, change: ExhibitionChange) =>
-  requestExhibitions({
+  requestWithFaults({
     session,
+    faultStatusCodes: EXHIBITION_FAULT_STATUS_CODES,
     path: exhibitionRequestPathOf(id),
     method: "PUT",
     body: change,
@@ -111,21 +92,14 @@ export const saveExhibition = (session: Session, id: string, change: ExhibitionC
 
 /** Deletes the exhibition `id` (FR-006, FR-007). */
 export const deleteExhibition = (session: Session, id: string) =>
-  requestExhibitions({
+  requestWithFaults({
     session,
+    faultStatusCodes: EXHIBITION_FAULT_STATUS_CODES,
     path: exhibitionRequestPathOf(id),
     method: "DELETE",
     successStatus: NO_CONTENT_STATUS,
     dataOf: () => DELETED,
   });
-
-// A refused request asks `/me` again, so the creator area renews the sign-in once or ends it, or shows the refusal, as
-// for `/me` (FR-020); the request itself shows nothing of it. A `/me` already on its way (the renewal's) is joined, not
-// replaced, so its answer is the one the creator area acts on.
-const handOverRefusal = <Result extends object>(client: QueryClient, result: Result) => {
-  if ("refusal" in result) void client.invalidateQueries({ queryKey: ME_QUERY_KEY }, { cancelRefetch: false });
-  return result;
-};
 
 /** The creator's exhibitions as server data, with the `/me` query's settings. */
 export const exhibitionsQueryOf = (session: Session) =>

@@ -17,4 +17,6 @@ export * from "./studio-view.js";
 export * from "./timing-phase.js";
 export * from "./timing-row.js";
 export * from "./timing-verdict.js";
+export * from "./upload-event-kind.js";
+export * from "./upload-step.js";
 export * from "./view-mode.js";

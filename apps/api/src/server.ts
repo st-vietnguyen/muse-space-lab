@@ -5,6 +5,7 @@ import Fastify, { type FastifyError, type FastifyReply, type FastifyRequest } fr
 import type { ExhibitionStore } from "./exhibitions/exhibitions.js";
 import { exhibitionRoutes, sendFault } from "./exhibitions/routes.js";
 import { checkHealth, HEALTH_TIMEOUT_MS } from "./health.js";
+import { type MediaOptions, mediaRoutes } from "./media/routes.js";
 import { sendRefusal } from "./refusal.js";
 
 declare module "fastify" {
@@ -26,6 +27,8 @@ export type ServerOptions = {
   webOrigin: string;
   /** The exhibitions of each creator (spec 010); required, as `authenticate` is. */
   exhibitions: ExhibitionStore;
+  /** The images of each creator, their storage, the queue that processes them and the clock (spec 011); required. */
+  media: MediaOptions;
   healthTimeoutMs?: number;
   shouldLog?: boolean;
 };
@@ -49,6 +52,7 @@ export const buildServer = ({
   authenticate,
   webOrigin,
   exhibitions,
+  media,
   healthTimeoutMs = HEALTH_TIMEOUT_MS,
   shouldLog = false,
 }: ServerOptions) => {
@@ -115,5 +119,6 @@ export const buildServer = ({
 
   server.get("/me", async (request) => request.creator);
   void server.register(exhibitionRoutes(exhibitions));
+  void server.register(mediaRoutes(media));
   return server;
 };

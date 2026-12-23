@@ -7,7 +7,8 @@ import { connectDatabase } from "../../apps/api/src/database/database.js";
 import { HEALTH_TIMEOUT_MS } from "../../apps/api/src/health.js";
 import { buildServer } from "../../apps/api/src/server.js";
 import { ApiRefusal } from "../../packages/contracts/src/index.js";
-import { exhibitionStoreWith } from "../api/support.js";
+import { storageEnvironmentOf } from "../../scripts/local-supabase.js";
+import { exhibitionStoreWith, mediaWith } from "../api/support.js";
 import {
   holdPort,
   MAIN_TEST_LIMIT_MS,
@@ -46,6 +47,7 @@ function serverFor(databaseUrl: string) {
     authenticate: () => Promise.resolve({ refusal: ApiRefusal.NotSignedIn }),
     webOrigin: WEB_ORIGIN,
     exhibitions: exhibitionStoreWith(),
+    media: mediaWith(),
   });
   closers.push(
     () => server.close(),
@@ -201,8 +203,15 @@ describe("main.ts started for real", () => {
 
   // Starts main.ts with the given database address on a free port and waits until its /health answers `expected`.
   async function expectHealthAnswer(databaseUrl: string, expected: { status: number; body: unknown }) {
+    const { apiUrl, storage } = inject("localSupabase");
     const { main, healthBody } = await startMainServer({
-      env: { ...process.env, DATABASE_URL: databaseUrl, SUPABASE_URL: inject("localSupabase").apiUrl },
+      env: {
+        ...process.env,
+        DATABASE_URL: databaseUrl,
+        SUPABASE_URL: apiUrl,
+        // Spec 011 T004: the storage's settings, required by main.ts.
+        ...storageEnvironmentOf(storage),
+      },
       healthStatus: expected.status,
     });
     started.push(main);

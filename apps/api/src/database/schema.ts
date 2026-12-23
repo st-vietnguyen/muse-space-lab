@@ -1,18 +1,29 @@
-import { ContentLanguage, ExhibitionStatus, Role, RoomTemplate } from "@musespace/contracts";
+import {
+  ContentLanguage,
+  ExhibitionStatus,
+  IMAGE_MAX_BYTES,
+  type ImageCopy,
+  ImageFailure,
+  ImageType,
+  type ImageVariant,
+  MediaStatus,
+  Role,
+  RoomTemplate,
+} from "@musespace/contracts";
 import { sql } from "drizzle-orm";
-import { check, index, integer, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
+
+import { MediaKind } from "../enums/index.js";
 
 // The Drizzle schema. Each table is declared with `.enableRLS()` and no policy (spec 008). A named value is a text
 // column with a check, not a Postgres enum type: a new type would carry PUBLIC's default `USAGE` grant (plan 009, "The
 // creator store").
 
+/** A text value as an SQL literal, for a column's check: `'a'`. */
+const sqlTextOf = (value: string) => `'${value}'`;
+
 /** The values of a string enum as an SQL list, for a column's check: `'a', 'b'`. */
-const sqlValuesOf = (values: Record<string, string>) =>
-  sql.raw(
-    Object.values(values)
-      .map((value) => `'${value}'`)
-      .join(", "),
-  );
+const sqlValuesOf = (values: Record<string, string>) => sql.raw(Object.values(values).map(sqlTextOf).join(", "));
 
 /** A person the server has recognised, keyed by the sign-in service's user id (no foreign key into `auth`, ADR-008). */
 export const users = pgTable(
@@ -62,5 +73,60 @@ export const exhibitions = pgTable(
     check("exhibitions_status_check", sql`${table.status} in (${sqlValuesOf(ExhibitionStatus)})`),
     check("exhibitions_revision_check", sql`${table.revision} >= 1`),
     index("exhibitions_owner_id_index").on(table.ownerId),
+  ],
+).enableRLS();
+
+/** One copy of a ready image as `media_assets.variants` holds it: its key in the public bucket and its size. */
+export type StoredImageCopy = Omit<ImageCopy, "url"> & { key: string };
+
+/**
+ * A creator's uploaded file (spec 011, HLD §8.1): for now an image, waiting for its upload, processing, ready or failed.
+ * `size` is the original's real size, stored from the confirm on; `variants` holds the copies, exactly when ready (FR-012);
+ * a processing row always has its start, so it times out (FR-006). The times compared are written from the server's
+ * clock. No cascade from `users`: the app never deletes a user (HLD §8.4).
+ */
+export const mediaAssets = pgTable(
+  "media_assets",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    ownerId: uuid("owner_id")
+      .notNull()
+      .references(() => users.id),
+    kind: text("kind").$type<MediaKind>().notNull().default(MediaKind.Image),
+    fileName: text("file_name").notNull(),
+    declaredType: text("declared_type").$type<ImageType>().notNull(),
+    declaredSize: integer("declared_size").notNull(),
+    size: integer("size"),
+    status: text("status").$type<MediaStatus>().notNull().default(MediaStatus.Pending),
+    failure: text("failure").$type<ImageFailure>(),
+    attempt: integer("attempt").notNull().default(0),
+    processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
+    uploadExpiresAt: timestamp("upload_expires_at", { withTimezone: true }).notNull(),
+    width: integer("width"),
+    height: integer("height"),
+    isSoft: boolean("is_soft").notNull().default(false),
+    variants: jsonb("variants").$type<Record<ImageVariant, StoredImageCopy>>(),
+    variantsSize: integer("variants_size").notNull().default(0),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (table) => [
+    check("media_assets_kind_check", sql`${table.kind} in (${sqlValuesOf(MediaKind)})`),
+    check("media_assets_declared_type_check", sql`${table.declaredType} in (${sqlValuesOf(ImageType)})`),
+    check(
+      "media_assets_declared_size_check",
+      sql`${table.declaredSize} between 1 and ${sql.raw(String(IMAGE_MAX_BYTES))}`,
+    ),
+    check("media_assets_status_check", sql`${table.status} in (${sqlValuesOf(MediaStatus)})`),
+    check("media_assets_failure_check", sql`${table.failure} in (${sqlValuesOf(ImageFailure)})`),
+    check("media_assets_attempt_check", sql`${table.attempt} >= 0`),
+    check(
+      "media_assets_variants_check",
+      sql`(${table.variants} is not null) = (${table.status} = ${sql.raw(sqlTextOf(MediaStatus.Ready))})`,
+    ),
+    check(
+      "media_assets_processing_started_at_check",
+      sql`${table.status} <> ${sql.raw(sqlTextOf(MediaStatus.Processing))} or ${table.processingStartedAt} is not null`,
+    ),
+    index("media_assets_owner_id_index").on(table.ownerId),
   ],
 ).enableRLS();
