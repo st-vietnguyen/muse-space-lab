@@ -169,12 +169,12 @@ Visitors can always pause, seek, mute, skip or, from MVP-1, view the content in 
 
 ## 4. Release Milestones
 
-> The MVP is split into two milestones to fit a lab project (OQ-01, decided). **Scope frozen on 2026-11-18** after the Tech Lead × PM review; changes need the owner's approval and go through `OPEN-QUESTIONS.md`.
+> The MVP is split into two milestones to fit a lab project (OQ-01, decided). **Scope frozen on 2026-11-18** after the Tech Lead × PM review; changes need the owner's approval and go through `OPEN-QUESTIONS.md`. Changed on 2026-12-23: a realistic `dark@1` room joins MVP-1 (OQ-24).
 
 | Milestone | Includes | Deferred |
 |---|---|---|
 | **MVP-0** | Desktop web only, with a "best viewed on desktop" notice on phones/tablets · invite-only creator sign-in · exhibition CRUD with `lang`, autosave with revision · artwork and narration upload with inline variants (images JPEG/PNG/WebP, audio MP3/M4A) · 1 gallery template (`minimal@1`), assign artworks to slots · basic Story Director (add/remove/reorder scenes, effect parameters, focus region, attach media, 16:9 preview, "Start from template") · Living Canvas with 3 effects (Cinematic Focus, Memory Reveal, Final Reveal; OQ-09), captions, narration + transcript · player controls (play, pause, seek, skip, volume, close) on one master clock · Visitor 3D tour (mouse + keyboard), intro overlay, 3D↔2D transition, grid view, Reduced Motion · publish, republish, unpublish, "not found"/"unavailable" states, generic OG tags · seed script with the reference story and public demo exhibition, Supabase keep-alive, page-view analytics · abuse-report link and takedown script · performance measured and recorded | — |
-| **MVP-1** | Second template (`dark@1`) and gallery customization · Detail Journey, Atmosphere Transition, ambient audio · Static Mode · undo/redo · per-exhibition OG stub · performance targets met on the reference device · creator usability test (AC-16) | Everything in §2.2 |
+| **MVP-1** | Second template (`dark@1`) with realistic lighting and materials (OQ-24), and gallery customization · Detail Journey, Atmosphere Transition, ambient audio · Static Mode · undo/redo · per-exhibition OG stub · performance targets met on the reference device · creator usability test (AC-16) | Everything in §2.2 |
 
 The acceptance criteria in §5 apply to MVP-1 (the full MVP). Each roadmap feature states its milestone.
 
@@ -205,6 +205,7 @@ The MVP is complete when:
 14. **AC-14** — The workflows in HLD §13.3 run via Playwright in CI.
 15. **AC-15** — The reference story *The Chair by the Window* (HLD §8.2) is created by the seed script and plays end to end on the reference device (HLD §12.1). It is the quality bar for "cinematic, not a slideshow" and must be playable from MVP-0, so it uses only MVP-0 effects (OQ-09). It includes narration, so it also proves the audio clock (OQ-23).
 16. **AC-16** — A first-time creator builds a 3-scene story without help within 15 minutes; tested at MVP-1 with 3 people (OQ-12).
+17. **AC-17** — The `dark@1` room shows baked lighting and PBR materials and still meets the targets of HLD §12.1 on the reference device; on a device that cannot hold 55 FPS it drops to a lower quality tier instead of the grid (OQ-24).
 
 ---
 

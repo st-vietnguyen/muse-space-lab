@@ -66,7 +66,9 @@ JWT verification + authorization; CRUD for exhibition/artwork/story; presigned U
 
 ## 5. 3D Gallery Design
 
-**Templates (ADR-001).** The MVP ships `minimal` (light walls, natural light; MVP-0) and `dark` (dark walls, spotlights; MVP-1). Each template defines room geometry, wall surfaces, wall slots, lighting anchors, camera viewpoints, entrance and decoration presets. Templates live in code and are versioned (`minimal@1`); changing geometry/slots/cameras creates a new version, and old versions are kept for published exhibitions. Creators never edit meshes.
+**Templates (ADR-001).** The MVP ships `minimal` (light walls, natural light; MVP-0) and `dark` (dark walls, spotlights; MVP-1). Each template defines room geometry, wall surfaces, wall slots, lighting anchors, camera viewpoints, entrance and decoration presets. Templates live in code and are versioned (`minimal@1`); changing geometry/slots/cameras/lightmaps/materials creates a new version, and old versions are kept for published exhibitions. Creators never edit meshes.
+
+**Realism (MVP-1, `dark@1`; OQ-24).** Lighting is baked offline into lightmaps that hold brightness only, so wall color stays a live material color; each lighting preset has its own set of lightmaps. Surfaces use PBR materials, lit by an environment map, with tone mapping and light post-processing. The room's assets are glTF with compressed textures, kept in the template's code and versioned with it (ADR-001); only CC0 or self-made assets are used, with their sources listed in the template's folder. Blender bakes the lightmaps; it is a tool of whoever builds the template, not a package of the repo. The room loads progressively within the budget of §12.1 (≤ 3 MB before the first render). When the frame rate stays below the target, the room drops to a lower quality tier (no post-processing, smaller textures); the grid is only for a browser without WebGL or a room that failed. The packages for post-processing and texture compression are chosen in the plan of ROADMAP 018 (CLAUDE.md §2 Plan) and then added to §11.
 
 **Customization (MVP-1).** Wall color, floor material, lighting preset, artwork frame, arrangement. Reflected immediately in the 3D preview.
 
@@ -540,7 +542,7 @@ Out of MVP scope (vision §2.2). Test-first unit tests (§13.1, CLAUDE.md §4) a
 
 | ADR | Decision | Main consequences |
 |---|---|---|
-| 001 | Versioned template-based gallery, not a free-form 3D editor | Complexity under control; published exhibitions never change |
+| 001 | Versioned template-based gallery, not a free-form 3D editor; a change of geometry, slots, cameras, lightmaps or materials is a new template version | Complexity under control; published exhibitions never change |
 | 002 | Hybrid 3D/2D: all effects run on 2D, 3D only on open/close | Sharp, readable stories with good performance |
 | 003 | Stories are schema-validated data, not scripts or video | Safe; preview and publish share the same data |
 | 004 | Preview and playback share one runtime | Preview matches the published version |
@@ -562,7 +564,8 @@ Out of MVP scope (vision §2.2). Test-first unit tests (§13.1, CLAUDE.md §4) a
 | Story editor too complex | High | 3 effects at MVP-0, 5 at MVP-1 (OQ-01) |
 | Audio/animation drift | High | One master clock, resync > 50 ms (§6.5) |
 | Jerky 3D ↔ 2D transition | High | Project the frame to screen (§6.4) |
-| Slow 3D on weak devices | High | Light templates, variants, stop render loop, grid view |
+| Slow 3D on weak devices | High | Light templates, variants, quality tiers (§5), stop render loop, grid view |
+| Room assets exceed the 3 MB first-render budget | High | Compressed textures, progressive loading, quality tiers (§5) |
 | Story feels like a slideshow | High | One continuous canvas |
 | Preview differs from published | High | Shared runtime (ADR-004) |
 | Creators struggle to edit | High | Presets, contextual controls, live preview |
