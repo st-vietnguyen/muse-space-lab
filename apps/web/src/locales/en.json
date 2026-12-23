@@ -225,7 +225,7 @@
     "unsupportedType": "This file type is not supported. Choose a JPEG, PNG or WebP image.",
     "tooLarge": "This file is larger than 20 MB.",
     "overQuota": "Your storage quota is full.",
-    "invalid": "This file cannot be uploaded: its name must be 1 to 255 characters."
+    "invalid": "This file cannot be uploaded: it must not be empty, and its name must be 1 to 255 characters."
   },
   "contentLanguage": {
     "english": "English",
