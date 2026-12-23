@@ -2,7 +2,12 @@
 // its one sound track add up to in its sample table, never what its header states. The file is untrusted: every box's
 // size is checked against its parent before the box is used, only the boxes on the way to the sample table are entered
 // (a fixed depth), and the table is read in place, keeping a few numbers whatever its size (FR-008). Anything the reader
-// cannot walk this way gives no length (FR-003, unreadable). Node runs this file as TypeScript itself: no enum.
+// cannot walk this way gives no length (FR-003, unreadable).
+// Plan "The MP3 frame length" (the owner's answer "a" on #25): an MP3's length is what its layer III frames add up to,
+// never what an encoder's information frame claims (that frame counts as one). The frames are walked once from the
+// first to the last, each header read within the file, and only a few numbers are kept. Bytes before, between or
+// after the frames that are neither a tag nor zero padding could hide frames a browser still plays, so they give no
+// length. Node runs this file as TypeScript itself: no enum.
 
 /** A part of the file holding boxes: the file itself, or a box's body. */
 type Span = { bodyStart: number; end: number };
@@ -82,13 +87,12 @@ const AAC_FRAME_SAMPLES = [1024, 2048] as const;
 
 const NO_MATCHES: Matches = { count: 0 };
 
-const typeAt = (view: DataView, offset: number) =>
-  String.fromCharCode(
-    view.getUint8(offset),
-    view.getUint8(offset + 1),
-    view.getUint8(offset + 2),
-    view.getUint8(offset + 3),
-  );
+/** The `length` bytes at `offset` read as Latin-1 text; the caller has checked they are in the file. */
+const textAt = (view: DataView, offset: number, length: number) =>
+  String.fromCharCode(...Array.from({ length }, (_, index) => view.getUint8(offset + index)));
+
+/** A box's four-character type. */
+const typeAt = (view: DataView, offset: number) => textAt(view, offset, 4);
 
 /** The 64-bit size, or one beyond `room` when it is larger, so it is refused without losing precision. */
 const largeBoxBytesAt = (view: DataView, offset: number, room: number) => {
@@ -275,4 +279,151 @@ export const m4aSampleSecondsOf = (bytes: Uint8Array): number | undefined => {
   const headerOffTicks = durationTicks > sampleTicks ? durationTicks - sampleTicks : sampleTicks - durationTicks;
   const isReadable = isAacFrame && lastTicks <= frameTicks && headerOffTicks <= BigInt(frameTicks);
   return isReadable ? Number(sampleTicks) / timescale : undefined;
+};
+
+/** What one MPEG version's layer III frame headers name. */
+type MpegVersion = {
+  /** The bit rates, in kbit/s, of the bit rate indexes 1 to 14 (0, free format, and 15 name none). */
+  bitRates: readonly number[];
+  /** The sample rates of the sample rate indexes 0 to 2 (3 is reserved). */
+  sampleRates: readonly number[];
+  /** The audio samples one frame decodes to. */
+  frameSamples: number;
+};
+
+/** One frame: its bytes, padding included, and what it decodes to. */
+type Mp3Frame = { bytes: number; frameSamples: number; sampleRate: number };
+
+const MPEG_2_BIT_RATES = [8, 16, 24, 32, 40, 48, 56, 64, 80, 96, 112, 128, 144, 160];
+
+/**
+ * The MPEG versions by the two version bits of a frame header: MPEG-1, MPEG-2 and MPEG-2.5 (0b01 is reserved). Their
+ * sample rates are nine different numbers, so the sample rate alone says both the version and the rate of a frame.
+ */
+const MPEG_VERSIONS = new Map<number, MpegVersion>([
+  [
+    0b11,
+    {
+      bitRates: [32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320],
+      sampleRates: [44_100, 48_000, 32_000],
+      frameSamples: 1152,
+    },
+  ],
+  [0b10, { bitRates: MPEG_2_BIT_RATES, sampleRates: [22_050, 24_000, 16_000], frameSamples: 576 }],
+  [0b00, { bitRates: MPEG_2_BIT_RATES, sampleRates: [11_025, 12_000, 8000], frameSamples: 576 }],
+]);
+
+const FRAME_HEADER_BYTES = 4;
+/** The 11 bits that start every frame header. */
+const FRAME_SYNC = 0xffe0;
+/** The layer bits of layer III. */
+const LAYER_III = 0b01;
+/** The bytes a second of one kbit/s: 1,000 bits of 8. */
+const BYTES_PER_KILOBIT = 125;
+
+const ID3V2_IDENTIFIER = "ID3";
+/** An ID3v2 header, and its footer when the flag says one follows the body. */
+const ID3V2_HEADER_BYTES = 10;
+/** Where the major version and the revision are: neither may be 0xFF. */
+const ID3V2_VERSION_OFFSETS = [3, 4];
+const ID3V2_NO_VERSION = 0xff;
+const ID3V2_FLAGS_OFFSET = 5;
+const ID3V2_SIZE_OFFSET = 6;
+const ID3V2_FOOTER_FLAG = 0x10;
+/** The size is 4 bytes of 7 bits each (syncsafe). */
+const ID3V2_SIZE_BYTES = 4;
+const SYNCSAFE_BITS = 7;
+/** Every size byte is below this: its top bit is 0. */
+const SYNCSAFE_LIMIT = 0x80;
+
+const ID3V1_IDENTIFIER = "TAG";
+/** An ID3v1 tag is exactly the last 128 bytes of the file. */
+const ID3V1_BYTES = 128;
+
+/**
+ * The frame whose header starts at `offset`, or `undefined` when no layer III frame header of a known version, bit rate
+ * and sample rate is there, before `end`. Its length is at least 24 bytes (8 kbit/s at 24 kHz), so a walk always moves on.
+ */
+const mp3FrameAt = (view: DataView, offset: number, end: number): Mp3Frame | undefined => {
+  if (end - offset < FRAME_HEADER_BYTES) return undefined;
+  const syncVersionLayer = view.getUint16(offset);
+  const rates = view.getUint8(offset + 2);
+  const version = MPEG_VERSIONS.get((syncVersionLayer >> 3) & 0b11);
+  const isLayerThree = ((syncVersionLayer >> 1) & 0b11) === LAYER_III;
+  const bitRate = version?.bitRates[(rates >> 4) - 1];
+  const sampleRate = version?.sampleRates[(rates >> 2) & 0b11];
+  if ((syncVersionLayer & FRAME_SYNC) !== FRAME_SYNC || !isLayerThree || !version || !bitRate || !sampleRate) {
+    return undefined;
+  }
+  const padding = (rates >> 1) & 1;
+  const { frameSamples } = version;
+  return {
+    bytes: Math.floor((frameSamples * bitRate * BYTES_PER_KILOBIT) / sampleRate) + padding,
+    frameSamples,
+    sampleRate,
+  };
+};
+
+/**
+ * The end of the ID3v2 tag at `offset`, or `undefined` when no whole ID3v2 header is there: `ID3`, a major version
+ * and a revision that are not 0xFF, the flags, and a size of 4 bytes of 7 bits each. A browser takes nothing else for
+ * a tag and looks for frames in what follows, so neither may this reader skip it.
+ */
+const id3v2EndAt = (view: DataView, offset: number) => {
+  if (
+    view.byteLength - offset < ID3V2_HEADER_BYTES ||
+    textAt(view, offset, ID3V2_IDENTIFIER.length) !== ID3V2_IDENTIFIER
+  ) {
+    return undefined;
+  }
+  const sizeBytes = Array.from({ length: ID3V2_SIZE_BYTES }, (_, index) =>
+    view.getUint8(offset + ID3V2_SIZE_OFFSET + index),
+  );
+  const hasVersion = ID3V2_VERSION_OFFSETS.every((at) => view.getUint8(offset + at) !== ID3V2_NO_VERSION);
+  if (!hasVersion || !sizeBytes.every((byte) => byte < SYNCSAFE_LIMIT)) return undefined;
+  const size = sizeBytes.reduce((sum, byte) => (sum << SYNCSAFE_BITS) | byte, 0);
+  const hasFooter = (view.getUint8(offset + ID3V2_FLAGS_OFFSET) & ID3V2_FOOTER_FLAG) !== 0;
+  return offset + ID3V2_HEADER_BYTES + size + (hasFooter ? ID3V2_HEADER_BYTES : 0);
+};
+
+/** Where the bytes before the first frame end: after the ID3v2 tags, then zero bytes; `undefined` for a tag past the file. */
+const mp3AudioStartOf = (bytes: Uint8Array, view: DataView) => {
+  let offset = 0;
+  let tagEnd = id3v2EndAt(view, offset);
+  while (tagEnd !== undefined) {
+    if (tagEnd > bytes.byteLength) return undefined;
+    offset = tagEnd;
+    tagEnd = id3v2EndAt(view, offset);
+  }
+  const zeroBytes = bytes.subarray(offset).findIndex((byte) => byte !== 0);
+  return zeroBytes === -1 ? bytes.byteLength : offset + zeroBytes;
+};
+
+/**
+ * The length in seconds of an MP3's layer III frames, or `undefined` when the file is not one this reader can read:
+ * anything but ID3v2 tags and zero bytes before the first frame; a frame of another layer, a reserved version, a free
+ * format or reserved bit rate, or a reserved sample rate; a version or sample rate other than the first frame's; any
+ * bytes between two frames; after the last frame anything but an ID3v1 tag right after it, zero bytes, or a frame cut
+ * short at the end of the file; no whole frame.
+ */
+export const mp3FrameSecondsOf = (bytes: Uint8Array): number | undefined => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const start = mp3AudioStartOf(bytes, view);
+  const tagStart = bytes.byteLength - ID3V1_BYTES;
+  const hasId3v1 = tagStart >= 0 && textAt(view, tagStart, ID3V1_IDENTIFIER.length) === ID3V1_IDENTIFIER;
+  const end = hasId3v1 ? tagStart : bytes.byteLength;
+  const first = start === undefined ? undefined : mp3FrameAt(view, start, end);
+  if (start === undefined || first === undefined) return undefined;
+  let offset = start;
+  let frames = 0;
+  let next: Mp3Frame | undefined = first;
+  // The frames are walked in place, one header at a time: a list of them would cost memory per frame (FR-008).
+  while (next?.sampleRate === first.sampleRate && offset + next.bytes <= end) {
+    offset += next.bytes;
+    frames += 1;
+    next = mp3FrameAt(view, offset, end);
+  }
+  const isCutShort = !hasId3v1 && next?.sampleRate === first.sampleRate;
+  const isRestReadable = hasId3v1 ? offset === end : isCutShort || bytes.subarray(offset).every((byte) => byte === 0);
+  return frames > 0 && isRestReadable ? (frames * first.frameSamples) / first.sampleRate : undefined;
 };

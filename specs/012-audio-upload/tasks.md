@@ -4,21 +4,21 @@ Plan: [plan.md](./plan.md). One commit per task (`T00X: ...`). Each task follows
 
 The first commit on branch `012-audio-upload` holds `spec.md`, `plan.md`, this file and `notes.md`.
 
-AC: AC-13 (`domain` tests). ROADMAP row 012 names no AC of its own; the browser test of T011 follows ROADMAP "Feature shape" (each user-visible flow adds its Playwright scenario). Each task lists its FRs; the table at the end maps the issue's criteria.
+AC: AC-13 (`domain` tests). ROADMAP row 012 names no AC of its own; the browser test of T012 follows ROADMAP "Feature shape" (each user-visible flow adds its Playwright scenario). Each task lists its FRs; the table at the end maps the issue's criteria.
 
 Existing test helpers, looked for in `tests/` (`grep` of the support files' exports):
 
 - Unit, `apps/api`: `SIGNED_IN_USER_ID`, `authenticateGiving`, `mediaStoreWith`, `mediaStorageWith`, `mediaWith`, `AUTHORIZATION`, `JSON_TYPE`, `send`, `sendRaw`, `callCountOf`, `resolvingFault`, `unreadableBodiesOf` in `tests/api/support.ts`.
 - Unit, pure: `deepFreeze` in `tests/deep-freeze.ts`.
 - Test files: `imageOf`, `svgOf`, `jpegClaiming` in `tests/images.ts` (images only; nothing builds audio yet).
-- Child processes: `ROOT`, `environmentWith`, `runTsx`, `startTsx`, `holdPort` in `tests/support/processes.ts`; the image measurement `tests/integration/image-memory.test.ts` with its child `measure-image-memory.ts` (the model for T005).
+- Child processes: `ROOT`, `environmentWith`, `runTsx`, `startTsx`, `holdPort` in `tests/support/processes.ts`; the image measurement `tests/integration/image-memory.test.ts` with its child `measure-image-memory.ts` (the model for T006).
 - Integration: `useLocalDatabase` in `tests/integration/support.ts`; `NEW_IMAGE`, `READY_VARIANTS`, `storedTimeOf`, `useMediaCreators`, `requestImage`, `markProcessing`, `markReady`, `markFailed`, `setUploadExpiry`, `storedImageRowOf`, `removeStoredFiles` in `tests/integration/media-support.ts`; `CHECK_VIOLATION_CODE`, `useSignedInCreators`, `answerOf`, `utcTime`, `isoTimeOf` in `tests/integration/exhibition-support.ts`; `inject("localSupabase")` from `tests/integration/global-setup.ts`.
 - Website, unit: `jsonAnswer`, `stubFetch`, `sentRequestOf`, `sessionWith` in `tests/web/support.ts`.
 - Browser: `fakeMedia`, `standInImage`, `signInWithImages`, `openImagesPage`, `pickerOf`, `pickFile`, `imageItemOf`, `STORAGE_ORIGIN`, `QUOTA_BYTES` in `tests/e2e/media-support.ts`; `fakeAuth`, `fakeApi`, `callsTo`, `STUDIO_URL` in `tests/e2e/auth-support.ts`; `requestsTo` in `tests/e2e/exhibition-support.ts`; `MARKUP`, `expectNoScriptRan` in `tests/e2e/support.ts`.
 
 A helper this feature writes for more than one test file goes into the support file of its folder above, or into `tests/audio.ts` (new: the audio sample files, used by unit and integration tests), never into a second file. `tests/integration/support.ts` is not changed (it differs from `.claude/rules/`, 009 "Outside this feature"). `tests/` may not import `postgres` or `drizzle-orm` (rule `db-only-api`).
 
-Older code that differs from `.claude/rules/` in a file this feature changes: `tests/integration/storage.test.ts` writes out the storage clean-up that `removeStoredFiles` now holds (011 "Outside this feature"): T006. No other file this feature changes is on the "Process backlog" list.
+Older code that differs from `.claude/rules/` in a file this feature changes: `tests/integration/storage.test.ts` writes out the storage clean-up that `removeStoredFiles` now holds (011 "Outside this feature"): T007. No other file this feature changes is on the "Process backlog" list.
 
 ## US1, US2 — The rules
 
@@ -47,35 +47,44 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
   - `undefined` for: empty bytes, random bytes, an MP3; no `moov`, two `moov`; an `mvex` box; no sound track, two sound tracks; an `mdhd` of version 2, a timescale of 0; no `mp4a` entry in `stsd`, a sample rate of 0; a delta of 1 tick per frame (the header agreeing), a delta of 1,023 or 1,025, frames of 1,024 mixed with 2,048, a last delta longer than a frame, a last entry of 50 samples of 1 tick (only the very last sample may be shorter); no `stts`, an `stts` with no entries, one whose entries all count 0 samples, an entry count that runs past its box (by one entry, and 0xFFFFFFFF); no `stsz`, or a sample count in `stsz` other than `stts`'s; a box whose size is below its header, a 64-bit size below its header, a box that runs past its parent (in `moov`, and in `stbl`), one that runs past the file, a 64-bit size that runs past the file.
   - Bounds: a sound track whose `stts` holds 2,000,000 entries (16 MB) → its length, within 1 s; the bytes given are unchanged after the call; a file given as a view into a larger buffer → its length.
   - Added after the code (code review round 1): a short sample between frames; an `stts` of one sample; a file that ends in fewer bytes than a box header; a 64-bit size mark with fewer than 16 bytes left in the file; an `stts` and an `stsz` of 8 bytes (shorter than their fields) at the end of the file; an `mdhd` of version 1 cut to 24 bytes; a track that cannot be walked ends the walk: a second sound track with a box past its `mdia`, a track whose child runs past it, a track with two `mdia`, a track whose `hdlr` is shorter than its fields → `undefined`.
-  Files: `apps/api/src/media/measure-audio-worker.ts` (new, holding only `m4aSampleSecondsOf` in this task; T004 adds the thread entry), `tests/audio.ts`, `tests/noise.ts`, `tests/api/m4a-sample-length.test.ts`, `tests/api/process-image.test.ts` (imports `NOISE`)
+  Files: `apps/api/src/media/measure-audio-worker.ts` (new, holding only `m4aSampleSecondsOf` in this task; T005 adds the thread entry), `tests/audio.ts`, `tests/noise.ts`, `tests/api/m4a-sample-length.test.ts`, `tests/api/process-image.test.ts` (imports `NOISE`)
   FR-003 (unreadable), FR-005, FR-008 · SC-001
 
-- [ ] **T004** `logic` Measuring audio in a worker thread, and processing an audio original; the `music-metadata` package.
-  Tests (unit; sample files from `tests/audio.ts`: T003's `m4aOf`, and new here `mp3Of({ bitRates, header? })`, `wavOf({ seconds })`, `REFERENCE_NARRATION`, plan "Tests"):
-  - `tests/api/measure-audio.test.ts`: an MP3 of mixed bit rates without a header → `AudioType.Mpeg` and the exact length of its frames (1,000 frames at 44.1 kHz → 26,122 ms); the same with a first frame whose Xing header claims 500 frames → the frames' length; the reference narration → 54,988 ms; an M4A of 42.5 s → `AudioType.Mp4`, 42,500 ms; an M4A whose header states 60 s and whose samples run 1,800 s → `AudioType.Mp4` and no length (the samples decide, never music-metadata's length); a WAV, an MP4 with a video track, an Apple Lossless M4A and a JPEG → a format that is not an `AudioType`; random bytes → no format; the worst file of plan "Measuring" (two frames, then 2 MiB of `0xFF`, enough to pass the memory limit) → no format, within 30 s; no time left → it throws without starting a worker; a deadline that passes while the worker runs (a time left of 1 ms on the worst file) → it throws; the bytes given are not changed and stay usable after the call.
+- [x] **T004** `logic` The MP3 frame length: our own counter of an MP3's frames (plan "The MP3 frame length"; the owner's answer "a" on #25, 2026-12-23). Security-sensitive (it parses untrusted files).
+  Tests (`tests/api/mp3-frame-length.test.ts`, unit; `tests/audio.ts`: new here `mp3Of({ bitRates, header?, sampleRate?, ... })`, frames of MPEG-1 layer III by default, with the options the cases below need (MPEG-2 and 2.5, the padding bit, frames with a checksum, leading and trailing tags, bytes between frames, a last frame cut short), the tags `id3v2TagOf`, `id3v1TagOf`, `apeTagOf`, the one WAV builder `wavFileOf({ format, data })` (T005's `wavOf` builds on it; `uint16`/`uint32` take a byte order), and `REFERENCE_NARRATION`, the repo's encoded MP3):
+  - Lengths: 1,000 frames of mixed bit rates at 44.1 kHz, no header → 1,000 × 1,152 / 44,100 s; a first frame carrying a Xing header, and an Info header, that claims 500 frames and the stream's byte count → the frames' length (1,001 frames: the header frame counts as one); MPEG-2 (576 samples a frame, 24 kHz) and MPEG-2.5 (8 kHz) → their frames' length; padded frames (the padding bit) read; frames with a checksum (protection bit 0) → the same length; 12,500 frames at 48 kHz → exactly 300 s; a single frame → 1,152 / 44,100 s; an ID3v2 tag before the first frame (and one with its footer flag, and two in a row), zero bytes after it, zero bytes before the first frame with no tag in front, an ID3v1 tag right after the last frame, zero bytes after the last frame → the frames' length; a last frame cut short at the end of the file → the length of the whole frames before it; the reference narration → 54.98775… s (54,988 ms once rounded).
+  - `undefined` for: empty bytes, `NOISE`, an M4A (`m4aOf`), a WAV header followed by frames; bytes other than a tag or zero padding before the first frame; an ID3v2 tag whose size runs past the file; a layer I or II frame; a reserved version, a bit rate index of 0 (free format) or 15, a reserved sample rate; a frame whose version or sample rate differs from the first frame's; bytes between two frames that are not a frame (also a run of `0xFF`), then more frames; bytes after the last frame that are not a tag; `TAG` that is not exactly the last 128 bytes (`TAG`, then frames); an ID3v1 tag after a frame cut short, and after zero bytes (the frames must end exactly at it); audio bytes reading `TAG` 128 bytes before the end where no frame ends; an APEv2 tag after the frames (with a header, with only its footer, with and without an ID3v1 after it); an ID3v2 tag appended after the frames (`3DI` footer); zero bytes between two frames; no whole frame at all; a file that ends inside a header: 1 to 3 bytes of a frame header after the last whole frame, a file of only 1 to 3 bytes, an ID3v2 header cut short (as the whole file, and right after a whole ID3v2 tag).
+  - Bounds: an MP3 of 20 MiB of the smallest frames → its length, within 1 s; the bytes given are unchanged after the call; a file given as a view into a larger buffer → its length.
+  - Added after the code (code review round 1): an ID3v2 header before the frames that is not one by its definition → `undefined`: a size byte of 0x80 or more (the first, and the last), a major version byte of 0xFF, a revision byte of 0xFF.
+  Files: `apps/api/src/media/measure-audio-worker.ts` (+ `mp3FrameSecondsOf`), `tests/audio.ts`, `tests/api/mp3-frame-length.test.ts`
+  FR-003 (unreadable), FR-005, FR-008 · SC-001
+
+- [ ] **T005** `logic` Measuring audio in a worker thread, and processing an audio original; the `music-metadata` package.
+  Tests (unit; sample files from `tests/audio.ts`: T003's `m4aOf`, T004's `mp3Of` and `REFERENCE_NARRATION`, and new here `wavOf({ seconds })`, plan "Tests"):
+  - `tests/api/measure-audio.test.ts`: an MP3 of mixed bit rates without a header → `AudioType.Mpeg` and the exact length of its frames (1,000 frames at 44.1 kHz → 26,122 ms); the same with a first frame whose Xing header, and Info header, claims 500 frames and the stream's byte count → the frames' length (T004's counter, never music-metadata's length); an MP3 the counter cannot read (bytes between frames) → `AudioType.Mpeg` and no length; the reference narration → 54,988 ms; an M4A of 42.5 s → `AudioType.Mp4`, 42,500 ms; an M4A whose header states 60 s and whose samples run 1,800 s → `AudioType.Mp4` and no length (the samples decide, never music-metadata's length); a WAV, an MP4 with a video track, an Apple Lossless M4A and a JPEG → a format that is not an `AudioType`; random bytes → no format; the worst file of plan "Measuring" (two frames, then 2 MiB of `0xFF`, enough to pass the memory limit) → no format, within 30 s; no time left → it throws without starting a worker; a deadline that passes while the worker runs (a time left of 1 ms on the worst file) → it throws; the bytes given are not changed and stay usable after the call.
   - `tests/api/process-audio.test.ts`: a file one byte over `AUDIO_MAX_BYTES` → `TooLarge` without measuring (a spy, or a time far below a measure); an M4A declared MP3 → `TypeMismatch`; an M4A whose header differs from its samples by more than one frame → `Unreadable`; an MP3 of 300,000 ms → `{ durationMs: 300000 }` and one of 300,001 ms → `TooLong` (built from frames whose count gives these lengths after rounding, or with `m4aOf` where frames cannot); the real size and `usedBytesOthers` reach the quota check (at the limit, one byte over); a measure that throws is thrown on (not a failure: `processing-failed`, FR-006).
-  Files: `apps/api/package.json` (`music-metadata`, the newest 13.0 patch `minimumReleaseAge` allows on the task's day: 13.0.5 from 2026-12-23 19:50Z, plan "Dependencies"), `pnpm-lock.yaml`, `apps/api/src/media/measure-audio-worker.ts`, `apps/api/src/media/measure-audio.ts`, `apps/api/src/media/process-audio.ts`, `docs/HLD.md` (§9.2, the `audio` row: MP3 measured by music-metadata scanning every frame, M4A from its sample table by our own reader; allowed by the owner's answer, `notes.md` "Hand-over"), `tests/audio.ts`, `tests/api/measure-audio.test.ts`, `tests/api/process-audio.test.ts`
+  Files: `apps/api/package.json` (`music-metadata`, the newest 13.0 patch `minimumReleaseAge` allows on the task's day: 13.0.5 from 2026-12-23 19:50Z, plan "Dependencies"), `pnpm-lock.yaml`, `apps/api/src/media/measure-audio-worker.ts`, `apps/api/src/media/measure-audio.ts`, `apps/api/src/media/process-audio.ts`, `docs/HLD.md` (§9.2, the `audio` row: music-metadata recognises the content; the length of an MP3 is the sum of its frames and of an M4A its sample table, each read by our own reader; allowed by the owner's answers, `notes.md` "Hand-over"), `tests/audio.ts`, `tests/api/measure-audio.test.ts`, `tests/api/process-audio.test.ts`
   FR-003, FR-005, FR-006 (the deadline inside measuring), FR-008 · SC-001 · AC-13
 
-- [ ] **T005** `logic` The memory and time measurement of the worst audio file.
+- [ ] **T006** `logic` The memory and time measurement of the worst audio file.
   Tests (`tests/integration/audio-memory.test.ts`; the child `tests/integration/measure-audio-memory.ts`, started with `runTsx`; the model is `image-memory.test.ts`): the child builds the worst file (two MPEG frames, then 20 MiB of `0xFF`) and a valid MP3 of 20 MiB (`mp3Of`), runs `processAudio` on each, and prints each result, its peak RSS and its time; the test fails when the worst file is not `Unreadable`, the valid one not ready with its length, the peak over 350 MB, or either over 60 s. It fails now because the child's script does not exist. If the peak is over 350 MB: hand over (FR-008, HLD §9.2).
   Files: `tests/integration/audio-memory.test.ts`, `tests/integration/measure-audio-memory.ts`
   FR-008 · SC-002
 
 ## US1, US2 — Storage, the table, the routes
 
-- [ ] **T006** `logic` (it changes a reviewed test file, so the tests review checks that no check is lost) `tests/integration/storage.test.ts` uses `removeStoredFiles` of `tests/integration/media-support.ts` for its clean-up instead of its own copy (011 "Outside this feature"). No behaviour changes.
+- [ ] **T007** `logic` (it changes a reviewed test file, so the tests review checks that no check is lost) `tests/integration/storage.test.ts` uses `removeStoredFiles` of `tests/integration/media-support.ts` for its clean-up instead of its own copy (011 "Outside this feature"). No behaviour changes.
   Tests: the file's existing tests pin it; they pass before and after (the reason given, CLAUDE.md §2 Implement step 1); `removeStoredFiles` is unchanged.
   Files: `tests/integration/storage.test.ts`
 
-- [ ] **T007** `logic` Storage for audio: the private bucket takes audio, a copy takes its content type.
+- [ ] **T008** `logic` Storage for audio: the private bucket takes audio, a copy takes its content type.
   Tests:
   - `tests/integration/storage.test.ts`: an upload address made for `audio/mpeg` and one for `audio/mp4` store the file `PUT` with that type; one for `audio/wav` is refused by the bucket (`allowed_mime_types`); `writeCopy` with `audio/mpeg` → the public address answers 200 with `content-type: audio/mpeg`, the cache control of 011 and `access-control-allow-origin` for another origin; `writeCopy` of an image copy still gives `image/webp` (its existing test, now passing the type).
   - `tests/integration/global-setup.ts`: the bucket check also asks that `media-original` allows an audio type (not tested, as 011's check: test set-up).
   Files: `supabase/config.toml`, `apps/api/src/media/storage.ts`, `apps/api/src/media/routes.ts` (the image copies pass `image/webp`), `tests/integration/global-setup.ts`, `tests/integration/storage.test.ts`, `README.md` (`supabase seed buckets` also after this feature)
   FR-002, FR-004, FR-016
 
-- [ ] **T008** `logic` The store takes a kind (the table is T002's). Security-sensitive (permissions, quota).
+- [ ] **T009** `logic` The store takes a kind (the table is T002's). Security-sensitive (permissions, quota).
   Tests (`tests/integration/media-store.test.ts`, `useLocalDatabase`; `tests/integration/media-support.ts` gains `NEW_AUDIO`, `requestAudio`, `markAudioReady`, and `storedImageRowOf` reads `duration_ms` too, replacing the local `storedDurationOf` of `media-store.test.ts` (T002 tests review, nit), so the row is read one way only):
   - `requestUpload` with `kind: Audio` stores a pending audio file; `OverQuota` when images and audio together would pass 200 MB (each kind both ways); two requests at once, one image and one audio, that each fit but not together: one stored, one `OverQuota`.
   - `list(creatorId, kind, now)` gives only that kind, newest first, with `usedBytes` over both kinds (a ready audio file counts its size and its copy).
@@ -85,7 +94,7 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
   Files: `apps/api/src/media/media.ts`, `apps/api/src/media/media-schemas.ts` (the store's request type), `apps/api/src/media/routes.ts` (images pass their kind), `tests/integration/media-support.ts`, `tests/integration/media-store.test.ts`, `tests/integration/media.test.ts` and `tests/api/media-routes.test.ts` (the store calls they check, given the image kind)
   FR-009 to FR-014 · AC-13
 
-- [ ] **T009** `logic` The audio routes, sharing the image routes' flow. Security-sensitive (permissions).
+- [ ] **T010** `logic` The audio routes, sharing the image routes' flow. Security-sensitive (permissions).
   Tests:
   - `tests/api/media-routes.test.ts` (`server.inject`, stubs from `tests/api/support.ts`): each audio route's status and body; each fault's status; a malformed `:id` never reaches the store; a refused sign-in never reaches the store or the storage; a confirm processes with `processAudio` and writes one copy whose bytes are the original's, with its real type, under `audio/<uuid>/audio.mp3` (`.m4a` for M4A); a rejected file writes nothing; a ready file's copy carries the storage's public address and its `durationMs`; no address for a file that is not ready; the confirm and retry of audio go through the one queue with images (a held image confirm delays an audio confirm); the deadline and the `processing-failed` paths of 011 hold for audio; the image routes' answers are unchanged (011's tests pass).
   - `tests/api/media-schemas.test.ts`: the upload request schema takes an audio type as text, judged by the domain (the 011 cases unchanged).
@@ -95,12 +104,12 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
 
 ## US1 — The website
 
-- [ ] **T010** `logic` The narration page's requests, address and file type.
+- [ ] **T011** `logic` The narration page's requests, address and file type.
   Tests (unit): `tests/web/studio-view.test.ts` and `tests/web/page.test.ts`: `/studio/audio` is the narration view, `/studio/audio/` and `/studio/audiox` are not; `tests/web/audio-type.test.ts`: `audioTypeOf` for each browser type of plan "The website", `audio/wav` and `video/mp4` → `undefined`, an empty type with `.mp3`, `.M4A` → their types, an empty type with `.wav` or no extension → `undefined`, a browser type wins over the extension; `tests/web/media-api.test.ts` (`stubFetch`): each audio request's method, address, token and body; each result kind (data, a fault with its own status, a fault with another status read as unavailable, a refusal, no answer); `uploadMediaFile` sends an audio file with the address's headers and no token (the image cases of 011 unchanged but the name).
   Files: `apps/web/src/enums/studio-view.ts`, `apps/web/src/creator-studio/studio-view.ts`, `apps/web/src/creator-studio/audio-type.ts`, `apps/web/src/creator-studio/media-api.ts`, `apps/web/src/creator-studio/useImageUpload.ts` (the renamed `uploadMediaFile`), `tests/web/studio-view.test.ts`, `tests/web/page.test.ts`, `tests/web/audio-type.test.ts`, `tests/web/media-api.test.ts`
   FR-018 (the address), FR-019 (the type, the requests), FR-021 (the requests)
 
-- [ ] **T011** `logic` The narration page.
+- [ ] **T012** `logic` The narration page.
   Tests (`tests/e2e/audio.spec.ts`; `tests/e2e/media-support.ts` serves `/media/audio*` beside `/media/images*` with the same sign-in check and storage stand-in; test files written with `page.setInputFiles` from buffers):
   - The dashboard links to the narration page; the page shows the empty text and "0 MB of 200 MB used".
   - An MP3 is picked: the request declares its name, `audio/mpeg` and its size; the `PUT` carries the file's bytes; the file shows "Processing", then "Ready" with its length as `m:ss` (the browser test of the issue).
@@ -117,11 +126,11 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
 
 | Issue criterion | Tasks |
 |---|---|
-| MP3 or M4A up to 20 MB and 5 minutes, kept as uploaded | T002, T004, T007, T009, T011 |
-| Exact length by reading the whole file, also MP3 without length information; saved | T002, T003, T004, T008, T009 |
-| WAV or another type, over the limits, content not matching its type → rejected with a reason | T002, T004, T009, T011 |
-| Audio counts toward the 200 MB quota | T002, T008, T011 |
-| Fails or > 10 minutes → failed, retry; only processed audio usable | T002, T008, T009, T011 |
-| One file at a time; only their own audio | T002, T008, T009 |
-| Sample files: MP3 with and without length information, M4A, too long, wrong type | T003, T004, T009 |
-| (Cannot crash the server) | T003, T004, T005 |
+| MP3 or M4A up to 20 MB and 5 minutes, kept as uploaded | T002, T005, T008, T010, T012 |
+| Exact length by reading the whole file, also MP3 without length information; saved | T002, T003, T004, T005, T009, T010 |
+| WAV or another type, over the limits, content not matching its type → rejected with a reason | T002, T005, T010, T012 |
+| Audio counts toward the 200 MB quota | T002, T009, T012 |
+| Fails or > 10 minutes → failed, retry; only processed audio usable | T002, T009, T010, T012 |
+| One file at a time; only their own audio | T002, T009, T010 |
+| Sample files: MP3 with and without length information, M4A, too long, wrong type | T003, T004, T005, T010 |
+| (Cannot crash the server) | T003, T004, T005, T006 |

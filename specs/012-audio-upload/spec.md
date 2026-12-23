@@ -48,7 +48,7 @@ The owner knows audio follows the safety rules of images, so it cannot fill the 
 - An M4A whose header states a length that differs from what its audio samples add up to by more than one audio frame: unreadable (the owner, #25); within one frame, its samples decide the length.
 - An M4A with more than one audio track, with its audio stored in fragments, or whose index of samples does not hold together (two counts of its samples that differ, a part that runs past the file): unreadable.
 - An MP3 with a tag that holds a cover picture: accepted; the picture is not read.
-- An MP3 whose content is MPEG frames followed by junk: when reading it stays within the memory bound of FR-008, the length is that of the frames found; a file whose reading passes that bound, or in which no length can be measured, is unreadable.
+- An MP3 with bytes before, between or after its frames that are neither a tag (ID3v2 before the frames; after them only an ID3v1 tag, directly after the last frame) nor zero padding (after the tags before the frames, or after the last frame when no ID3v1 tag follows); a frame cut short is allowed only at the very end of the file: anything else is unreadable (the owner, #25, 2026-12-23; an APEv2 tag or an ID3v2 tag after the frames is unreadable too), because frames hidden after such bytes could still play; a file whose reading passes the memory bound of FR-008, or in which no length can be measured, is unreadable.
 - Exactly 5 minutes (300,000 ms after rounding): accepted; 300,001 ms: rejected as too long. Exactly 20 MB (20 × 1024 × 1024 bytes): accepted; one byte more: refused.
 - A very short file (one frame): accepted with its length.
 - A confirm or retry of a narration file that is ready, processing, rejected for its content, or failed `processing-failed`: answered as for images (spec 011 FR-007); nothing changes.
@@ -120,7 +120,7 @@ The website (US1, US2):
 
 - MB means MiB: 20 MB = 20,971,520 bytes, 200 MB = 209,715,200 bytes.
 - A ready narration file counts its original and its public copy against the quota, as an image counts its original and its copies (spec 011 FR-008): about twice its size.
-- An MP3 encoder's information frame (silent, at the start) is counted as one frame: the stored length can be up to one frame (about 26 ms) longer than what a browser plays, never shorter, so a narration that fits its story by the stored length also fits when it plays.
+- An MP3 encoder's information frame (silent, at the start) is counted as one frame, and a browser may also trim the encoder's delay and padding that the frame states: the stored length can be a few frames (under 100 ms) longer than what a browser plays, never shorter, so a narration that fits its story by the stored length also fits when it plays.
 - The page does not check the length before the upload; only the server measures it.
 - The narration page is `/studio/audio`; attaching narration to a story is 015.
 - An original rejected for its content keeps counting against the quota (no clean-up in this release, as for images).
@@ -144,4 +144,4 @@ The website (US1, US2):
 | Processing fails or > 10 minutes → failed, retry; only fully processed audio usable | FR-006, FR-007, FR-013, FR-020 · US1 4 |
 | One file at a time; a creator can only use their own audio | FR-012, FR-013, FR-015, FR-017 · US2 2, US2 3 · SC-003, SC-004 |
 | (Cannot crash the server) | FR-008 · US2 4 · SC-002 |
-| Automated tests with sample files: MP3 with and without length information, M4A, too long, wrong type | US2 5 · SC-001 (tasks.md T003, T004, T009) |
+| Automated tests with sample files: MP3 with and without length information, M4A, too long, wrong type | US2 5 · SC-001 (tasks.md T003, T004, T005, T010) |
