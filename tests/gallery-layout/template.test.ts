@@ -1,9 +1,17 @@
 import { describe, expect, test } from "vitest";
 
-import { findTemplate, type GalleryTemplate, type Slot } from "../../packages/gallery-layout/src/index.js";
-import { minimal, slotOf } from "./rooms.js";
+import {
+  DARK_1,
+  findTemplate,
+  type GalleryTemplate,
+  type RealisticLook,
+  type Slot,
+} from "../../packages/gallery-layout/src/index.js";
+import { dark, minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-001–FR-003, FR-010: the room `minimal` version 1 is fixed data, found by its id and version (AC-13).
+// Spec 007b FR-001, FR-003, FR-004, FR-008: the realistic room `dark` version 1 is fixed data beside it, with its
+// look (surfaces, spotlights, frame, reflection, glow) as numbers and colours; minimal@1 gains none of it (AC-17).
 // The whole room written out: a change to the data fails here and has to become a new version (FR-003).
 const MINIMAL_1 = {
   id: "minimal",
@@ -47,13 +55,45 @@ function wallOf(template: GalleryTemplate, slot: Slot): Wall {
   return walls[0] as Wall;
 }
 
+// The values of dark@1 as the module gives them before any test runs; they are written out in T008 (FR-002).
+const DARK_1_AT_LOAD: unknown = structuredClone(DARK_1);
+
+// The realistic look of dark@1, for tests that need it to exist.
+function realismOfDark(): RealisticLook {
+  const { realism } = dark();
+  if (realism === undefined) throw new Error("The room dark@1 has no realistic look");
+  return realism;
+}
+
+// Every number inside a value, each with the path that leads to it.
+function numbersIn(value: unknown, path = ""): { path: string; value: number }[] {
+  if (typeof value === "number") return [{ path, value }];
+  if (typeof value !== "object" || value === null) return [];
+  return Object.entries(value).flatMap(([key, inner]) => numbersIn(inner, `${path}.${key}`));
+}
+
 describe("findTemplate for minimal@1", () => {
   test("should return the room minimal@1 with every value written out here", () => {
     expect(findTemplate("minimal", 1)).toEqual(MINIMAL_1);
   });
+
+  test("should give minimal@1 no realistic look", () => {
+    expect(Object.keys(minimal())).not.toContain("realism");
+  });
 });
 
-describe("the data of minimal@1 cannot be changed by a caller", () => {
+describe("findTemplate for dark@1", () => {
+  test("should return the room DARK_1, named dark in version 1", () => {
+    const template = findTemplate("dark", 1);
+    expect(template).toBe(DARK_1);
+    expect([template?.id, template?.version]).toEqual(["dark", 1]);
+  });
+});
+
+describe.each([
+  { name: "minimal@1", id: "minimal", room: minimal, written: MINIMAL_1 },
+  { name: "dark@1", id: "dark", room: dark, written: DARK_1_AT_LOAD },
+])("the data of $name cannot be changed by a caller", ({ id, room, written }) => {
   test.each([
     ["the room's data", (template: GalleryTemplate) => template],
     ["its room", (template: GalleryTemplate) => template.room],
@@ -61,16 +101,16 @@ describe("the data of minimal@1 cannot be changed by a caller", () => {
     ["its slots list", (template: GalleryTemplate) => template.slots],
     ["its first slot", (template: GalleryTemplate) => template.slots[0] ?? {}],
   ])("should freeze %s", (_, part) => {
-    expect(Object.isFrozen(part(minimal()))).toBe(true);
+    expect(Object.isFrozen(part(room()))).toBe(true);
   });
 
   test("should freeze every object inside the room's data", () => {
-    const unfrozen = objectsIn(minimal()).filter((object) => !Object.isFrozen(object));
+    const unfrozen = objectsIn(room()).filter((object) => !Object.isFrozen(object));
     expect(unfrozen).toEqual([]);
   });
 
   test("should refuse a caller's changes and give the same values on the next call", () => {
-    const template = minimal();
+    const template = room();
     const slot = template.slots[2];
     const attempts = [
       Reflect.set(template, "version", 2),
@@ -82,7 +122,7 @@ describe("the data of minimal@1 cannot be changed by a caller", () => {
       Reflect.set(template.surfaces, "wall", "#000000"),
     ];
     expect(attempts).toEqual([false, false, false, false, false, false, false]);
-    expect(findTemplate("minimal", 1)).toEqual(MINIMAL_1);
+    expect(findTemplate(id, 1)).toEqual(written);
   });
 });
 
@@ -102,7 +142,8 @@ describe("findTemplate for a room that does not exist", () => {
     ["minimal ", 1],
     ["minimal@1", 1],
     ["", 1],
-    ["dark", 1],
+    ["dark", 2],
+    ["dark", 0],
     ["__proto__", 1],
     ["constructor", 1],
     ["toString", 1],
@@ -112,20 +153,25 @@ describe("findTemplate for a room that does not exist", () => {
   });
 });
 
-describe("the slots of minimal@1", () => {
-  const template = minimal();
-  const { width, depth, height } = template.room;
-  const slotIds = template.slots.map((slot) => slot.id);
+// A room that does not exist gives no tests per slot; its other tests fail on the missing room.
+describe.each([
+  { name: "minimal@1", id: "minimal", room: minimal },
+  { name: "dark@1", id: "dark", room: dark },
+])("the slots of $name", ({ id, room }) => {
+  const slotIds = findTemplate(id, 1)?.slots.map((slot) => slot.id) ?? [];
 
   test("should have at least five slots", () => {
-    expect(template.slots.length).toBeGreaterThanOrEqual(5);
+    expect(room().slots.length).toBeGreaterThanOrEqual(5);
   });
 
   test("should give each slot an id no other slot has", () => {
-    expect(new Set(slotIds).size).toBe(slotIds.length);
+    const ids = room().slots.map((slot) => slot.id);
+    expect(new Set(ids).size).toBe(ids.length);
   });
 
   describe.each(slotIds)("slot %s", (slotId) => {
+    const template = room();
+    const { width, depth, height } = template.room;
     const slot = slotOf(template, slotId);
 
     test("should face a direction of length 1", () => {
@@ -163,6 +209,7 @@ describe("the slots of minimal@1", () => {
   });
 
   test("should keep apart, by more than 0, the largest rectangles of any two slots on the same wall", () => {
+    const template = room();
     const pairs = template.slots.flatMap((first, index) =>
       template.slots.slice(index + 1).map((second) => [first, second] as const),
     );
@@ -177,5 +224,91 @@ describe("the slots of minimal@1", () => {
       })
       .map(([first, second]) => `${first.id} and ${second.id}`);
     expect(overlapping).toEqual([]);
+  });
+});
+
+describe("the slots of dark@1 beside those of minimal@1", () => {
+  test("should have at least as many slots as minimal@1", () => {
+    expect(dark().slots.length).toBeGreaterThanOrEqual(minimal().slots.length);
+  });
+});
+
+describe("the spotlights of dark@1", () => {
+  test("should give exactly one spotlight per slot, in the slots' order", () => {
+    expect(realismOfDark().spotlights.map((spotlight) => spotlight.slotId)).toEqual(
+      dark().slots.map((slot) => slot.id),
+    );
+  });
+
+  test("should aim each spotlight at its slot's centre", () => {
+    const template = dark();
+    const aims = realismOfDark().spotlights.map(({ slotId, target }) => ({ slotId, target }));
+    expect(aims).toEqual(template.slots.map(({ id, center }) => ({ slotId: id, target: center })));
+  });
+
+  test("should place each spotlight higher than its slot's centre and inside the room", () => {
+    const template = dark();
+    const { width, depth, height } = template.room;
+    const misplaced = realismOfDark()
+      .spotlights.filter(({ slotId, position }) => {
+        const isAboveSlot = position.y > slotOf(template, slotId).center.y;
+        const isInsideRoom =
+          Math.abs(position.x) <= width / 2 && position.y <= height && Math.abs(position.z) <= depth / 2;
+        return !isAboveSlot || !isInsideRoom;
+      })
+      .map(({ slotId }) => slotId);
+    expect(misplaced).toEqual([]);
+  });
+});
+
+describe("the realistic look of dark@1", () => {
+  test("should give every number of the look as a finite number", () => {
+    const numbers = numbersIn(realismOfDark());
+    expect(numbers.length).toBeGreaterThan(0);
+    expect(numbers.filter(({ value }) => !Number.isFinite(value)).map(({ path }) => path)).toEqual([]);
+  });
+
+  test("should keep every share of the look within 0 and 1", () => {
+    const { roomBrightness, edgeDarkening, reflection, frame, surfaces } = realismOfDark();
+    const shares = {
+      roomBrightness,
+      edgeDarkening: edgeDarkening.strength,
+      reflection: reflection.strength,
+      frameShadow: frame.shadow.strength,
+      wallRoughness: surfaces.wall.roughness,
+      wallMetalness: surfaces.wall.metalness,
+      floorRoughness: surfaces.floor.roughness,
+      floorMetalness: surfaces.floor.metalness,
+      ceilingRoughness: surfaces.ceiling.roughness,
+      ceilingMetalness: surfaces.ceiling.metalness,
+    };
+    const outside = Object.entries(shares).filter(([, share]) => !(share >= 0 && share <= 1));
+    expect(outside).toEqual([]);
+  });
+
+  test("should give the frame a border and a depth above 0", () => {
+    const { border, depth } = realismOfDark().frame;
+    expect({ isBorderAboveZero: border > 0, isDepthAboveZero: depth > 0 }).toEqual({
+      isBorderAboveZero: true,
+      isDepthAboveZero: true,
+    });
+  });
+
+  test("should write every colour of the room as #rrggbb", () => {
+    const template = dark();
+    const { surfaces, frame } = realismOfDark();
+    const colours = {
+      wall: template.surfaces.wall,
+      floor: template.surfaces.floor,
+      ceiling: template.surfaces.ceiling,
+      sky: template.light.sky,
+      ground: template.light.ground,
+      wallLook: surfaces.wall.colour,
+      floorLook: surfaces.floor.colour,
+      ceilingLook: surfaces.ceiling.colour,
+      frame: frame.colour,
+    };
+    const malformed = Object.entries(colours).filter(([, colour]) => !/^#[0-9a-f]{6}$/i.test(colour));
+    expect(malformed).toEqual([]);
   });
 });

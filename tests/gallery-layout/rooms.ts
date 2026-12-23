@@ -7,12 +7,18 @@ import {
   type Slot,
 } from "../../packages/gallery-layout/src/index.js";
 
-// The room minimal@1, for tests that need it to exist.
-export function minimal(): GalleryTemplate {
-  const template = findTemplate("minimal", 1);
-  if (template === undefined) throw new Error("The room minimal@1 is missing");
+// The room with the given id and version, for tests that need it to exist.
+export function roomOf(id: string, version: number): GalleryTemplate {
+  const template = findTemplate(id, version);
+  if (template === undefined) throw new Error(`The room ${id}@${version} is missing`);
   return template;
 }
+
+// The room minimal@1, for tests that need it to exist.
+export const minimal = (): GalleryTemplate => roomOf("minimal", 1);
+
+// The realistic room dark@1, for tests that need it to exist.
+export const dark = (): GalleryTemplate => roomOf("dark", 1);
 
 // The slot of a room with the given id, for tests that need it to exist.
 export function slotOf(template: GalleryTemplate, slotId: string): Slot {

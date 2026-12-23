@@ -10,7 +10,7 @@ import {
 } from "../../packages/gallery-layout/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
 import { artworkCorners, difference, dot, projectPoint } from "./projection.js";
-import { minimal, slotOf } from "./rooms.js";
+import { dark, minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-003, FR-007, FR-008, FR-010, SC-003: the camera faces a hung artwork from the nearest distance at
 // which the whole artwork lies in the middle 70% of the view, staying inside the room; the overview shows the whole
@@ -307,5 +307,49 @@ describe("artworkPose and overviewPose: the inputs", () => {
       artworkPose(otherRoom(), artwork, 0.2),
       overviewPose(otherRoom(), 0.2),
     ]);
+  });
+});
+
+// Spec 007b FR-001, FR-009: the camera rules of 006 hold in the realistic room dark@1 as in minimal@1 (AC-17).
+describe.each([
+  { name: "minimal@1", room: minimal },
+  { name: "dark@1", room: dark },
+])("the camera in $name at 16:9", ({ room }) => {
+  // The places a camera position leaves: inside the side walls, floor and ceiling, each by the wall margin.
+  function wallsTooNear(template: GalleryTemplate, { x, y }: Point3): string[] {
+    const { width, height } = template.room;
+    const { wallMargin } = template.camera;
+    return [
+      { wall: "left", isTooNear: x < -width / 2 + wallMargin - TOLERANCE },
+      { wall: "right", isTooNear: x > width / 2 - wallMargin + TOLERANCE },
+      { wall: "floor", isTooNear: y < wallMargin - TOLERANCE },
+      { wall: "ceiling", isTooNear: y > height - wallMargin + TOLERANCE },
+    ]
+      .filter(({ isTooNear }) => isTooNear)
+      .map(({ wall }) => wall);
+  }
+
+  test("should keep the overview between the side walls, the floor and the ceiling, at least the wall margin from each", () => {
+    const template = room();
+    expect(wallsTooNear(template, overviewPose(template, 16 / 9).position)).toEqual([]);
+  });
+
+  test("should face an artwork of the largest size in each slot from inside the room, at least the wall margin from every wall and not beyond the front", () => {
+    const template = room();
+    const { depth } = template.room;
+    const { wallMargin } = template.camera;
+    const outside = template.slots
+      .map((slot) => {
+        const artwork = hungIn(template, slot.id, { width: slot.maxWidth, height: slot.maxHeight });
+        const { position } = artworkPose(template, artwork, 16 / 9);
+        const walls = [
+          ...wallsTooNear(template, position),
+          ...(position.z < -depth / 2 + wallMargin - TOLERANCE ? ["back"] : []),
+          ...(position.z > depth / 2 + TOLERANCE ? ["front"] : []),
+        ];
+        return { slotId: slot.id, walls };
+      })
+      .filter(({ walls }) => walls.length > 0);
+    expect(outside).toEqual([]);
   });
 });

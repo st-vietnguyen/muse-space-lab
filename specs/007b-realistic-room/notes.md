@@ -8,6 +8,7 @@ Tokens and minutes are per agent run, where the tool reports them.
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 6 / 1 / 1 / 4 | needs-owner (HLD edit rests on an answer given in the session) answered by quoting the answer on #91 and in this file; the owner confirms the HLD wording at the PR. The other findings are fixed; the question is confirmed and fixed (`onFrameRate` is passed only with the switch on) | reviewer 90 663 · 3 |
 | spec | 2 | PASS | 0 / 0 / 0 / 0 / 1 | Nit not taken up (no change after round 2): T006's first test bullet names no file; it belongs to `tests/e2e/dark-room-look.spec.ts` | reviewer 107 025 (continued) · under 1 |
+| T001 tests | 1 | CHANGES, checked by the lead | 0 / 2 / 0 / 1 / 2 | 2 should-fix and 1 nit fixed (helper `roomOf` in `rooms.ts`, the minimal one reused because the reviewer asked; a dark@1 snapshot with `left-3` → `BadLayout`, fails today with `unknown-template`, would catch a room-specific skip of the layout check; roughness, metalness and frame size checked, would catch roughness 1.5 or depth 0). Nit not taken: the camera `describe.each` stays over both rooms as T001 words it. Question answered: FR-008's behaviour is T002's lightmap tests; T001 gives the data fields. Staged blobs: camera.test `ea86d53`, layout.test `7829904`, rooms `d90078f`, template.test `e186786`, snapshot.test `dcae05b` | implementer 97 971 · 5, fixes 106 311 (continued) · 1; reviewer 61 270 · 2 |
 
 ## Decisions while drafting
 

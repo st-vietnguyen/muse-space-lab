@@ -6,7 +6,7 @@ import { SnapshotReason } from "../../apps/web/src/enums/index.js";
 import { isSnapshotAnswer, readSnapshot, sceneOf } from "../../apps/web/src/visitor-experience/snapshot.js";
 import type { Snapshot } from "../../packages/contracts/src/snapshot.js";
 import referenceJson from "../fixtures/stories/the-chair-by-the-window.json" with { type: "json" };
-import { minimal } from "../gallery-layout/rooms.js";
+import { dark, minimal, slotOf } from "../gallery-layout/rooms.js";
 
 // Spec 004 FR-003, FR-004, FR-005 (missing snapshot), AC-11, AC-13.
 // Result shape (decided by the tests): { ok: true, snapshot } | { ok: false, reason }, with reason one of
@@ -510,7 +510,7 @@ describe("readSnapshot, the room and the slots", () => {
 
   test.each([
     ["minimal", 2],
-    ["dark", 1],
+    ["dark", 2],
     ["__proto__", 1],
   ])("should reject the room %s in version %i as unknown", (id, version) => {
     expect(reason({ ...base(), template: { id, version } })).toBe(SnapshotReason.UnknownTemplate);
@@ -710,7 +710,7 @@ describe("sceneOf", () => {
   });
 
   test.each([
-    ["dark", 1],
+    ["dark", 2],
     ["minimal", 2],
   ])("should give null for the room %s@%i, which the lookup does not know", (id, version) => {
     expect(sceneOf({ ...sampleSnapshot(), template: { id, version } })).toBeNull();
@@ -721,5 +721,45 @@ describe("sceneOf", () => {
     expect(
       sceneOf({ ...snapshot, artworks: snapshot.artworks.map((art) => ({ ...art, slotId: "back-2" })) }),
     ).toBeNull();
+  });
+});
+
+// Spec 007b FR-004: a snapshot may name the realistic room dark@1, on the same terms as minimal@1 (AC-17).
+describe("a snapshot in the room dark@1", () => {
+  // Three artworks in slots of dark@1, two of which minimal@1 does not have.
+  const inDark = (): Draft => ({
+    ...base(),
+    template: { id: "dark", version: 1 },
+    artworks: [
+      { ...artwork("a1"), slotId: "left-2" },
+      { ...artwork("a2"), slotId: "back-3" },
+      { ...artwork("a3"), slotId: "right-2" },
+    ],
+  });
+
+  test("should accept it and keep the room dark in version 1", () => {
+    const result = readSnapshot(inDark(), pageUrl);
+    expect(result.ok ? result.snapshot.template : result.reason).toEqual({ id: "dark", version: 1 });
+  });
+
+  test("should reject it with one artwork moved to left-3, a slot dark@1 does not have, as a bad layout", () => {
+    const draft = inDark();
+    draft.artworks = draft.artworks.map((art, index) => (index === 1 ? { ...art, slotId: "left-3" } : art));
+    expect(reason(draft)).toBe(SnapshotReason.BadLayout);
+  });
+
+  test("should give the room dark@1 and its hung artworks at their slots' centres", () => {
+    const result = readSnapshot(inDark(), pageUrl);
+    if (!result.ok) throw new Error(`the snapshot in dark@1 is refused: ${result.reason}`);
+    const scene = sceneOf(result.snapshot);
+    const template = dark();
+    expect(scene?.template).toBe(template);
+    expect(scene?.artworks.map(({ artworkId, slotId, center }) => ({ artworkId, slotId, center }))).toEqual(
+      ["left-2", "back-3", "right-2"].map((slotId, index) => ({
+        artworkId: `a${index + 1}`,
+        slotId,
+        center: slotOf(template, slotId).center,
+      })),
+    );
   });
 });
