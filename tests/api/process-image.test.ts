@@ -4,6 +4,7 @@ import { afterEach, describe, expect, test, vi } from "vitest";
 import { processImage } from "../../apps/api/src/media/process-image.js";
 import { ImageType, ImageVariant, MediaFailure } from "../../packages/contracts/src/index.js";
 import { IMAGE_COLOUR, imageOf, jpegClaiming, svgOf } from "../images.js";
+import { NOISE } from "../noise.js";
 
 // Spec 011 FR-003 to FR-005: the server reads a stored original as sharp sees its content, never as declared. It refuses
 // it with FR-003's reason (through the domain's `checkOriginal`), or makes three WebP copies whose long edge is at most
@@ -20,9 +21,6 @@ const QUOTA_BYTES = 200 * 1024 * 1024;
 // Every sharp instance, the ones `processImage` makes included, takes its methods from this prototype: a spy on it sees
 // their calls.
 const SHARP_PROTOTYPE: Sharp = Object.getPrototypeOf(sharp());
-
-// Bytes that are no image format.
-const NOISE = Buffer.from(Array.from({ length: 4096 }, (_, index) => (index * 7919 + 13) % 256));
 
 // How far a copy's colour may be from the original's after the copy is encoded.
 const COLOUR_TOLERANCE = 32;

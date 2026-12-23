@@ -1,0 +1,278 @@
+// Spec 012 FR-005 (the owner's answer 1 on #25), plan "The M4A sample length": an M4A's length is what the samples of
+// its one sound track add up to in its sample table, never what its header states. The file is untrusted: every box's
+// size is checked against its parent before the box is used, only the boxes on the way to the sample table are entered
+// (a fixed depth), and the table is read in place, keeping a few numbers whatever its size (FR-008). Anything the reader
+// cannot walk this way gives no length (FR-003, unreadable). Node runs this file as TypeScript itself: no enum.
+
+/** A part of the file holding boxes: the file itself, or a box's body. */
+type Span = { bodyStart: number; end: number };
+
+/** One box: its four-character type, and where its body starts and the box ends in the file. */
+type Box = Span & { type: string };
+
+/** How many boxes of one type a parent holds, and the last of them. */
+type Matches = { count: number; box?: Box };
+
+type MediaHeader = { timescale: number; durationTicks: bigint };
+
+/** What the sound track's sample table says: every sample but the last is one frame of `frameTicks`. */
+type SampleTable = { sampleRate: number; samples: number; frameTicks: number; lastTicks: number };
+
+/** Where an `mdhd` keeps its timescale and duration, and how many body bytes it needs, by its version. */
+type MediaHeaderLayout = {
+  bodyBytes: number;
+  timescaleOffset: number;
+  durationAt: (view: DataView, bodyStart: number) => bigint;
+};
+
+/** The bytes of a 32-bit size and the type. */
+const COMPACT_HEADER_BYTES = 8;
+/** The bytes of a header whose 64-bit size follows the type. */
+const LARGE_HEADER_BYTES = 16;
+/** The 32-bit size that says a 64-bit size follows the type. */
+const LARGE_SIZE_MARK = 1;
+/** The 32-bit size of a box that runs to the end of its parent. */
+const TO_END_SIZE = 0;
+
+/** The body of an `mdhd` of version 0, the shorter of the two versions read. */
+const SHORT_MEDIA_HEADER_BYTES = 24;
+
+/**
+ * The bytes of the fields read from each box before its children or table: a box shorter than them is refused like a
+ * box shorter than its header, so no field is read past its box.
+ */
+const FIXED_FIELD_BYTES = new Map([
+  ["mdhd", SHORT_MEDIA_HEADER_BYTES],
+  ["hdlr", 12],
+  ["stsd", 8],
+  ["mp4a", 28],
+  ["stts", 8],
+  ["stsz", 12],
+]);
+
+const MEDIA_HEADER_LAYOUTS = new Map<number, MediaHeaderLayout>([
+  [
+    0,
+    {
+      bodyBytes: SHORT_MEDIA_HEADER_BYTES,
+      timescaleOffset: 12,
+      durationAt: (view, bodyStart) => BigInt(view.getUint32(bodyStart + 16)),
+    },
+  ],
+  [1, { bodyBytes: 36, timescaleOffset: 20, durationAt: (view, bodyStart) => view.getBigUint64(bodyStart + 24) }],
+]);
+
+/** Where a full box's version and flags end and its own fields begin. */
+const FULL_BOX_FIELDS_START = 4;
+/** Where `hdlr` names the track's kind. */
+const HANDLER_TYPE_OFFSET = 8;
+/** Where an audio sample entry keeps its sample rate, a 16.16 number whose whole part is read. */
+const SAMPLE_RATE_OFFSET = 24;
+/** Where `stsd` ends its entry count and its entries begin. */
+const SAMPLE_ENTRIES_START = 8;
+/** Where `stts` ends its entry count and its entries of a sample count and a delta begin. */
+const TIME_TO_SAMPLE_ENTRIES_START = 8;
+const TIME_TO_SAMPLE_ENTRY_BYTES = 8;
+/** Where `stsz` keeps its sample count. */
+const SAMPLE_COUNT_OFFSET = 8;
+
+const SOUND_HANDLER = "soun";
+/** The audio samples one AAC frame decodes to: 1,024, or 2,048 for HE-AAC. */
+const AAC_FRAME_SAMPLES = [1024, 2048] as const;
+
+const NO_MATCHES: Matches = { count: 0 };
+
+const typeAt = (view: DataView, offset: number) =>
+  String.fromCharCode(
+    view.getUint8(offset),
+    view.getUint8(offset + 1),
+    view.getUint8(offset + 2),
+    view.getUint8(offset + 3),
+  );
+
+/** The 64-bit size, or one beyond `room` when it is larger, so it is refused without losing precision. */
+const largeBoxBytesAt = (view: DataView, offset: number, room: number) => {
+  const largeSize = view.getBigUint64(offset + COMPACT_HEADER_BYTES);
+  return largeSize > BigInt(room) ? room + 1 : Number(largeSize);
+};
+
+const sizeAt = (view: DataView, offset: number, room: number) => {
+  const size = view.getUint32(offset);
+  switch (size) {
+    case TO_END_SIZE:
+      return { headerBytes: COMPACT_HEADER_BYTES, boxBytes: room };
+    case LARGE_SIZE_MARK:
+      return {
+        headerBytes: LARGE_HEADER_BYTES,
+        boxBytes: room < LARGE_HEADER_BYTES ? 0 : largeBoxBytesAt(view, offset, room),
+      };
+    default:
+      return { headerBytes: COMPACT_HEADER_BYTES, boxBytes: size };
+  }
+};
+
+/** The box at `offset`, or `undefined` when it is shorter than its header and fields or runs past its parent. */
+const boxAt = (view: DataView, offset: number, parentEnd: number): Box | undefined => {
+  const room = parentEnd - offset;
+  if (room < COMPACT_HEADER_BYTES) return undefined;
+  const type = typeAt(view, offset + 4);
+  const { headerBytes, boxBytes } = sizeAt(view, offset, room);
+  if (boxBytes < headerBytes + (FIXED_FIELD_BYTES.get(type) ?? 0) || boxBytes > room) return undefined;
+  return { type, bodyStart: offset + headerBytes, end: offset + boxBytes };
+};
+
+/** Every box of `parent`, one after another, folded into a state; `undefined` when a box is malformed or a step says so. */
+const reduceChildren = <State>({
+  view,
+  parent,
+  initial,
+  step,
+}: {
+  view: DataView;
+  parent: Span;
+  initial: State;
+  step: (state: State, box: Box) => State | undefined;
+}) => {
+  let state: State | undefined = initial;
+  let offset = parent.bodyStart;
+  while (state !== undefined && offset < parent.end) {
+    const box = boxAt(view, offset, parent.end);
+    if (box === undefined) return undefined;
+    state = step(state, box);
+    offset = box.end;
+  }
+  return state;
+};
+
+const matchedOf = (matches: Matches, box: Box): Matches => ({ count: matches.count + 1, box });
+
+/** The one box of `type` in `parent`; `undefined` when there is none, more than one, or a malformed box. */
+const onlyChildOf = (view: DataView, parent: Span, type: string) => {
+  const matches = reduceChildren({
+    view,
+    parent,
+    initial: NO_MATCHES,
+    step: (found, box) => (box.type === type ? matchedOf(found, box) : found),
+  });
+  return matches?.count === 1 ? matches.box : undefined;
+};
+
+const handlerOf = (view: DataView, media: Box) => {
+  const handler = onlyChildOf(view, media, "hdlr");
+  return handler && typeAt(view, handler.bodyStart + HANDLER_TYPE_OFFSET);
+};
+
+/** The `mdia` of the movie's one sound track; `undefined` for a fragmented movie (`mvex`, its samples elsewhere). */
+const soundMediaOf = (view: DataView, movie: Box) => {
+  const soundMedia = reduceChildren({
+    view,
+    parent: movie,
+    initial: NO_MATCHES,
+    step: (found, box) => {
+      switch (box.type) {
+        case "mvex":
+          return undefined;
+        case "trak": {
+          // Every track is walked: one without exactly one mdia and one hdlr, or with a malformed box, ends the walk.
+          const media = onlyChildOf(view, box, "mdia");
+          const handler = media && handlerOf(view, media);
+          if (media === undefined || handler === undefined) return undefined;
+          return handler === SOUND_HANDLER ? matchedOf(found, media) : found;
+        }
+        default:
+          return found;
+      }
+    },
+  });
+  return soundMedia?.count === 1 ? soundMedia.box : undefined;
+};
+
+const mediaHeaderOf = (view: DataView, media: Box): MediaHeader | undefined => {
+  const header = onlyChildOf(view, media, "mdhd");
+  const layout = header && MEDIA_HEADER_LAYOUTS.get(view.getUint8(header.bodyStart));
+  if (header === undefined || layout === undefined || header.end - header.bodyStart < layout.bodyBytes) {
+    return undefined;
+  }
+  return {
+    timescale: view.getUint32(header.bodyStart + layout.timescaleOffset),
+    durationTicks: layout.durationAt(view, header.bodyStart),
+  };
+};
+
+/** The sample rate of the one `mp4a` entry of `stsd`. */
+const sampleRateOf = (view: DataView, sampleTable: Box) => {
+  const descriptions = onlyChildOf(view, sampleTable, "stsd");
+  const entries = descriptions && { bodyStart: descriptions.bodyStart + SAMPLE_ENTRIES_START, end: descriptions.end };
+  const entry = entries && onlyChildOf(view, entries, "mp4a");
+  return entry && view.getUint16(entry.bodyStart + SAMPLE_RATE_OFFSET);
+};
+
+const sampleCountOf = (view: DataView, sampleTable: Box) => {
+  const sizes = onlyChildOf(view, sampleTable, "stsz");
+  return sizes && view.getUint32(sizes.bodyStart + SAMPLE_COUNT_OFFSET);
+};
+
+/**
+ * The samples of `stts`, read in place: their number, the one delta every sample but the last has (a frame), and the
+ * last sample's delta; `undefined` when an entry runs past the box, when the deltas before the last differ, or when
+ * there is no frame (no samples, or one).
+ */
+const framesOf = (view: DataView, sampleTable: Box) => {
+  const timeToSample = onlyChildOf(view, sampleTable, "stts");
+  if (timeToSample === undefined) return undefined;
+  const entriesStart = timeToSample.bodyStart + TIME_TO_SAMPLE_ENTRIES_START;
+  const entryCount = view.getUint32(timeToSample.bodyStart + FULL_BOX_FIELDS_START);
+  if (entryCount > (timeToSample.end - entriesStart) / TIME_TO_SAMPLE_ENTRY_BYTES) return undefined;
+  let samples = 0;
+  let frameTicks: number | undefined;
+  let lastTicks: number | undefined;
+  const isFrame = (delta: number) => {
+    frameTicks ??= delta;
+    return delta === frameTicks;
+  };
+  // An index loop over the table in the file: an array of its entries would cost memory per entry (FR-008).
+  for (let entry = 0; entry < entryCount; entry += 1) {
+    const entryStart = entriesStart + entry * TIME_TO_SAMPLE_ENTRY_BYTES;
+    const count = view.getUint32(entryStart);
+    const delta = view.getUint32(entryStart + 4);
+    if (count === 0) continue;
+    // Samples follow, so the last sample before them is a frame, and so is every sample of this entry but its last.
+    const hasOnlyFrames = (lastTicks === undefined || isFrame(lastTicks)) && (count === 1 || isFrame(delta));
+    if (!hasOnlyFrames) return undefined;
+    samples += count;
+    lastTicks = delta;
+  }
+  return frameTicks === undefined || lastTicks === undefined ? undefined : { samples, frameTicks, lastTicks };
+};
+
+/** The sample table of the sound track's `mdia`, whose `stsz` counts as many samples as its `stts`. */
+const sampleTableOf = (view: DataView, media: Box): SampleTable | undefined => {
+  const information = onlyChildOf(view, media, "minf");
+  const sampleTable = information && onlyChildOf(view, information, "stbl");
+  const sampleRate = sampleTable && sampleRateOf(view, sampleTable);
+  const frames = sampleTable && framesOf(view, sampleTable);
+  const sampleCount = sampleTable && sampleCountOf(view, sampleTable);
+  return sampleRate && frames !== undefined && frames.samples === sampleCount ? { sampleRate, ...frames } : undefined;
+};
+
+/**
+ * The length in seconds of the samples of an M4A's one sound track, or `undefined` when the file is not one this reader
+ * can read: not exactly one `moov` and one sound track, a fragmented movie, no `mp4a` entry, a timescale or sample rate
+ * of 0, samples that are not AAC frames of one size (only the last may be shorter), or a header more than one frame off
+ * the samples.
+ */
+export const m4aSampleSecondsOf = (bytes: Uint8Array): number | undefined => {
+  const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
+  const movie = onlyChildOf(view, { bodyStart: 0, end: bytes.byteLength }, "moov");
+  const media = movie && soundMediaOf(view, movie);
+  const header = media && mediaHeaderOf(view, media);
+  const sampleTable = media && sampleTableOf(view, media);
+  if (!header?.timescale || sampleTable === undefined) return undefined;
+  const { timescale, durationTicks } = header;
+  const { sampleRate, samples, frameTicks, lastTicks } = sampleTable;
+  const isAacFrame = AAC_FRAME_SAMPLES.some((frameSamples) => frameTicks * sampleRate === frameSamples * timescale);
+  const sampleTicks = BigInt(samples - 1) * BigInt(frameTicks) + BigInt(lastTicks);
+  const headerOffTicks = durationTicks > sampleTicks ? durationTicks - sampleTicks : sampleTicks - durationTicks;
+  const isReadable = isAacFrame && lastTicks <= frameTicks && headerOffTicks <= BigInt(frameTicks);
+  return isReadable ? Number(sampleTicks) / timescale : undefined;
+};
