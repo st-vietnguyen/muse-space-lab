@@ -1,4 +1,4 @@
-import { ImageFault, ImageType } from "@musespace/contracts";
+import { ImageType, MediaFault } from "@musespace/contracts";
 import { useMutation } from "@tanstack/react-query";
 import { useState } from "react";
 import { z } from "zod";
@@ -10,7 +10,7 @@ import { imageConfirmationOf, imageRetryOf, imageUploadRequestOf, uploadImageFil
 
 const imageTypeSchema = z.enum(ImageType);
 /** A file whose type the server does not take is refused before anything is asked (FR-001, US1 scenario 4). */
-const UNSUPPORTED_TYPE = { fault: ImageFault.UnsupportedType } as const;
+const UNSUPPORTED_TYPE = { fault: MediaFault.UnsupportedType } as const;
 
 // Spec 011 FR-019 to FR-021: one upload at a time: the request, the file sent straight to storage, then the confirm,
 // each answer taken through `uploadStepOf`; and the retry of an image failed in processing. The images whose confirm or

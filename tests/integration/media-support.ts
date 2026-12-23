@@ -3,10 +3,10 @@ import { afterEach } from "vitest";
 import type { Database } from "../../apps/api/src/database/database.js";
 import { mediaStore } from "../../apps/api/src/media/media.js";
 import {
-  type ImageFailure,
   ImageType,
   type ImageUploadRequest,
   ImageVariant,
+  type MediaFailure,
   MediaStatus,
 } from "../../packages/contracts/src/index.js";
 import type { LocalSupabase } from "../../scripts/local-supabase.js";
@@ -123,7 +123,7 @@ export const markFailed = (
     failure,
     size = null,
     attempt = 1,
-  }: { id: string; failure: ImageFailure; size?: number | null; attempt?: number },
+  }: { id: string; failure: MediaFailure; size?: number | null; attempt?: number },
 ) =>
   database.execute(
     `update media_assets set status = '${MediaStatus.Failed}', failure = '${failure}', attempt = ${attempt},

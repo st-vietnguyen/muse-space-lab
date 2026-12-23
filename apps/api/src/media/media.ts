@@ -1,20 +1,20 @@
 import {
-  ImageFailure,
-  type ImageFault,
   type ImageType,
   type ImageVariant,
+  MediaFailure,
+  type MediaFault,
   type MediaImage,
   MediaStatus,
   PROCESSING_TIMEOUT_MS,
   UPLOAD_EXPIRY_SECONDS,
 } from "@musespace/contracts";
 import {
-  decideImageRead,
+  decideMediaRead,
   decideProcessing,
   decideUploadRequest,
   isUploadOver,
   statusAt,
-  type StoredImage,
+  type StoredMedia,
   usedBytesOf,
 } from "@musespace/domain";
 import { and, asc, desc, eq, gte, type SQL } from "drizzle-orm";
@@ -32,7 +32,7 @@ export type StoredMediaImage = Omit<MediaImage, "variants"> & {
 
 /** What an attempt ends with: the original rejected for a reason or failed, or ready with its size and copies. */
 export type FinishedImage =
-  | { failure: ImageFailure }
+  | { failure: MediaFailure }
   | {
       size: number;
       width: number;
@@ -55,7 +55,7 @@ type MediaRow = typeof mediaAssets.$inferSelect;
 /** Where the creator's original of the image is kept in the private bucket (plan "Storage"). */
 export const originalKeyOf = (creatorId: string, id: string) => `${creatorId}/${id}`;
 
-const storedImageOf = (row: MediaRow): StoredImage => ({
+const storedImageOf = (row: MediaRow): StoredMedia => ({
   ownerId: row.ownerId,
   status: row.status,
   failure: row.failure,
@@ -110,7 +110,7 @@ export const mediaStore = (database: Database) => ({
 
   read: async (creatorId: string, id: string, now: Date) => {
     const [row] = await database.select().from(mediaAssets).where(eq(mediaAssets.id, id));
-    const decision = decideImageRead({ stored: storedOrMissing(row), creatorId });
+    const decision = decideMediaRead({ stored: storedOrMissing(row), creatorId });
     return "fault" in decision ? decision : imageOf(foundRow(row), now);
   },
 
@@ -127,7 +127,7 @@ export const mediaStore = (database: Database) => ({
       if (row === undefined || !isUploadOver(storedImageOf(row), now)) return;
       await transaction
         .update(mediaAssets)
-        .set({ status: MediaStatus.Failed, failure: ImageFailure.NotUploaded })
+        .set({ status: MediaStatus.Failed, failure: MediaFailure.NotUploaded })
         .where(eq(mediaAssets.id, id));
     }),
 
@@ -135,7 +135,7 @@ export const mediaStore = (database: Database) => ({
     creatorId: string,
     request: ImageUploadBody,
     now: Date,
-  ): Promise<StoredMediaImage | { fault: ImageFault }> =>
+  ): Promise<StoredMediaImage | { fault: MediaFault }> =>
     database.transaction(async (transaction) => {
       await lockCreator(transaction, creatorId);
       const usedBytes = usedBytesOfRows(await rowsOfOwner(transaction, creatorId));
@@ -163,7 +163,7 @@ export const mediaStore = (database: Database) => ({
     creatorId: string,
     id: string,
     { isRetry, now, size }: { isRetry: boolean; now: Date; size?: number },
-  ): Promise<BegunProcessing | { fault: ImageFault }> =>
+  ): Promise<BegunProcessing | { fault: MediaFault }> =>
     database.transaction(async (transaction) => {
       await lockCreator(transaction, creatorId);
       const row = await lockedRow(transaction, eq(mediaAssets.id, id));

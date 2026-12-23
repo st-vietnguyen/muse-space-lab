@@ -8,6 +8,8 @@ Tokens and minutes are per agent run, where the tool reports them.
 |---|---|---|---|---|---|
 | spec | 1 | CHANGES | 0 / 4 / 1 / 0 / 4 | None rejected. The 4 should-fix and 4 nits fixed (checked in round 2); the M4A length and the needs-owner answered by the owner on #25 ("Hand-over") | reviewer 94 368 · 3.2 |
 | spec | 2 | CHANGES | 0 / 1 / 2 / 1 / 2 | None rejected. Fixed by the lead after the last round: the M4A reader moved into the worker, as option (a) said (the drafts had moved it to the main thread on the lead's own decision); the question confirmed (`stts` deltas as untrusted as the header) and fixed: every delta one AAC frame of 1,024 or 2,048 samples; the should-fix and 2 nits (issue mapping row, AC-14 in plan, T004's version). [needs-owner] HLD §9.2 (music-metadata measures the length) answered by the owner in the session: changed in this PR, T004 ("Hand-over") | reviewer 67 661 · 1.8 |
+| T001 tests | 1 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: media-routes.test a630c9e379, process-image.test aa697fc3e0, domain/media.test 6241e49fab, media-store.test 710fefac9d, media-support d6e6c63a81, integration/media.test 54a7f12fc4, image-upload.test 5994f28aac, media-api.test bd50c57f66 | implementer 61 144 · 1.8; reviewer 60 869 · 1.1 |
+| T001 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | — Lead run: lint, typecheck, unit 3893, coverage, integration (media) 91, e2e 383 pass | implementer 86 015 · 4.9 (both phases); reviewer 63 710 · 0.8 |
 
 ## Decisions taken while drafting
 

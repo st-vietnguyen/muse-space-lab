@@ -1,4 +1,4 @@
-import type { ImageFault, ImageUpload, MediaImage } from "@musespace/contracts";
+import type { ImageUpload, MediaFault, MediaImage } from "@musespace/contracts";
 
 import { UploadEventKind, UploadStep } from "../enums/index.js";
 import type { UNAVAILABLE } from "./api.js";
@@ -6,7 +6,7 @@ import type { ImageResult, UPLOADED } from "./media-api.js";
 
 /** Where the upload of a picked file stands; a refused request keeps its fault (FR-019). */
 export type UploadState =
-  { step: UploadStep.Refused; fault: ImageFault } | { step: Exclude<UploadStep, UploadStep.Refused> };
+  { step: UploadStep.Refused; fault: MediaFault } | { step: Exclude<UploadStep, UploadStep.Refused> };
 
 /** What happens to the upload: a file picked, and the answer of each request it makes. */
 export type UploadEvent =

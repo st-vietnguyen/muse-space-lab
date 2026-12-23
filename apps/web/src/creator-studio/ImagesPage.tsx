@@ -1,4 +1,4 @@
-import { ImageFault, type ImageLibrary, ImageType, type MediaImage, MediaStatus } from "@musespace/contracts";
+import { type ImageLibrary, ImageType, MediaFault, type MediaImage, MediaStatus } from "@musespace/contracts";
 import { useQuery } from "@tanstack/react-query";
 import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
@@ -18,17 +18,17 @@ const BYTES_PER_MB = 1024 * 1024;
 
 /** What the page says of a refused upload request; the server answers a request with no other fault (FR-001, FR-008). */
 const IMAGE_FAULT_KEYS = {
-  [ImageFault.UnsupportedType]: "imageFault.unsupportedType",
-  [ImageFault.TooLarge]: "imageFault.tooLarge",
-  [ImageFault.OverQuota]: "imageFault.overQuota",
-  [ImageFault.Invalid]: "imageFault.invalid",
-  [ImageFault.NotFound]: "studio.images.notUploaded",
-  [ImageFault.NotUploaded]: "studio.images.notUploaded",
-  [ImageFault.AlreadyProcessed]: "studio.images.notUploaded",
-  [ImageFault.Processing]: "studio.images.notUploaded",
-  [ImageFault.NotRetryable]: "studio.images.notUploaded",
-  [ImageFault.NotReady]: "studio.images.notUploaded",
-} as const satisfies Record<ImageFault, string>;
+  [MediaFault.UnsupportedType]: "imageFault.unsupportedType",
+  [MediaFault.TooLarge]: "imageFault.tooLarge",
+  [MediaFault.OverQuota]: "imageFault.overQuota",
+  [MediaFault.Invalid]: "imageFault.invalid",
+  [MediaFault.NotFound]: "studio.images.notUploaded",
+  [MediaFault.NotUploaded]: "studio.images.notUploaded",
+  [MediaFault.AlreadyProcessed]: "studio.images.notUploaded",
+  [MediaFault.Processing]: "studio.images.notUploaded",
+  [MediaFault.NotRetryable]: "studio.images.notUploaded",
+  [MediaFault.NotReady]: "studio.images.notUploaded",
+} as const satisfies Record<MediaFault, string>;
 
 type UploadAlertProps = {
   upload: UploadState;

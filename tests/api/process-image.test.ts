@@ -2,7 +2,7 @@ import sharp, { type Metadata, type Sharp } from "sharp";
 import { afterEach, describe, expect, test, vi } from "vitest";
 
 import { processImage } from "../../apps/api/src/media/process-image.js";
-import { ImageFailure, ImageType, ImageVariant } from "../../packages/contracts/src/index.js";
+import { ImageType, ImageVariant, MediaFailure } from "../../packages/contracts/src/index.js";
 import { IMAGE_COLOUR, imageOf, jpegClaiming, svgOf } from "../images.js";
 
 // Spec 011 FR-003 to FR-005: the server reads a stored original as sharp sees its content, never as declared. It refuses
@@ -188,7 +188,7 @@ describe("processImage of an accepted image", () => {
 
     expect(await processOriginal(original, ImageType.Jpeg, QUOTA_BYTES - original.length)).toEqual(READY_SOFT);
     expect(await processOriginal(original, ImageType.Jpeg, QUOTA_BYTES - original.length + 1)).toEqual({
-      failure: ImageFailure.OverQuota,
+      failure: MediaFailure.OverQuota,
     });
   });
 });
@@ -197,7 +197,7 @@ describe("processImage of a refused image", () => {
   test("should reject an image whose long edge is 1199 px as too small", async () => {
     const original = await imageOf({ type: ImageType.Jpeg, width: 1199, height: 800 });
 
-    expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: ImageFailure.TooSmall });
+    expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: MediaFailure.TooSmall });
   });
 
   test.each([
@@ -205,24 +205,24 @@ describe("processImage of a refused image", () => {
     { name: "a GIF", build: () => imageOf({ type: "image/gif", width: 1600, height: 1200 }) },
     { name: "a TIFF", build: () => imageOf({ type: "image/tiff", width: 1600, height: 1200 }) },
   ])("should reject $name declared as a JPEG as an unsupported type", async ({ build }) => {
-    expect(await processOriginal(await build(), ImageType.Jpeg)).toEqual({ failure: ImageFailure.UnsupportedType });
+    expect(await processOriginal(await build(), ImageType.Jpeg)).toEqual({ failure: MediaFailure.UnsupportedType });
   });
 
   test("should reject a PNG declared as a JPEG as a type mismatch", async () => {
     const original = await imageOf({ type: ImageType.Png, width: 1600, height: 1200 });
 
-    expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: ImageFailure.TypeMismatch });
+    expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: MediaFailure.TypeMismatch });
   });
 
   test("should reject bytes of no image format as unreadable", async () => {
-    expect(await processOriginal(NOISE, ImageType.Jpeg)).toEqual({ failure: ImageFailure.Unreadable });
+    expect(await processOriginal(NOISE, ImageType.Jpeg)).toEqual({ failure: MediaFailure.Unreadable });
   });
 
   test("should reject a JPEG cut in half as unreadable", async () => {
     const image = await imageOf({ type: ImageType.Jpeg, width: 3000, height: 2000 });
 
     expect(await processOriginal(image.subarray(0, Math.floor(image.length / 2)), ImageType.Jpeg)).toEqual({
-      failure: ImageFailure.Unreadable,
+      failure: MediaFailure.Unreadable,
     });
   });
 
@@ -233,7 +233,7 @@ describe("processImage of a refused image", () => {
     const original = await jpegClaiming(size);
     const decoding = vi.spyOn(SHARP_PROTOTYPE, "toBuffer");
 
-    expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: ImageFailure.TooManyPixels });
+    expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: MediaFailure.TooManyPixels });
     expect(decoding).not.toHaveBeenCalled();
   });
 
@@ -247,7 +247,7 @@ describe("processImage of a refused image", () => {
       vi.spyOn(SHARP_PROTOTYPE, "metadata").mockResolvedValue(metadata);
       const resizing = vi.spyOn(SHARP_PROTOTYPE, "resize");
 
-      expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: ImageFailure.Unreadable });
+      expect(await processOriginal(original, ImageType.Jpeg)).toEqual({ failure: MediaFailure.Unreadable });
       expect(resizing).not.toHaveBeenCalled();
     },
   );
@@ -318,7 +318,7 @@ describe("processImage within its deadline", () => {
     decoding.mockRejectedValueOnce(new Error("timeout: 1s"));
 
     expect(await processImage({ original, declaredType: ImageType.Jpeg, usedBytesOthers: 0, timeLeftMs })).toEqual({
-      failure: ImageFailure.Unreadable,
+      failure: MediaFailure.Unreadable,
     });
   });
 });

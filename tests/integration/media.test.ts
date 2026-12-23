@@ -8,7 +8,7 @@ import { mediaStore } from "../../apps/api/src/media/media.js";
 import { type OneAtATime, oneAtATime } from "../../apps/api/src/media/one-at-a-time.js";
 import { s3MediaStorage } from "../../apps/api/src/media/storage.js";
 import { buildServer } from "../../apps/api/src/server.js";
-import { ImageFailure, ImageType, type ImageUpload, type MediaImage } from "../../packages/contracts/src/index.js";
+import { ImageType, type ImageUpload, MediaFailure, type MediaImage } from "../../packages/contracts/src/index.js";
 import { exhibitionStoreWith, mediaWith } from "../api/support.js";
 import { imageOf, svgOf } from "../images.js";
 import { answerOf, type RouteRequest, useSignedInCreators, UUID_PATTERN } from "./exhibition-support.js";
@@ -249,12 +249,12 @@ describe("an image uploaded and confirmed by its owner", () => {
     {
       case: "an SVG named and declared as a JPEG",
       file: () => Promise.resolve(svgOf({ width: 3000, height: 2000 })),
-      failure: ImageFailure.UnsupportedType,
+      failure: MediaFailure.UnsupportedType,
     },
     {
       case: "a JPEG of 1100 px",
       file: () => imageOf({ type: ImageType.Jpeg, width: 1100, height: 733 }),
-      failure: ImageFailure.TooSmall,
+      failure: MediaFailure.TooSmall,
     },
   ])(
     "should answer the confirm of $case with the image failed $failure and no copy",
@@ -303,7 +303,7 @@ describe("the image of another creator", () => {
     { state: "ready", set: (id: string) => markReady(connection.database, { id, size: 1_000, variantsSize: 700 }) },
     {
       state: "failed processing-failed",
-      set: (id: string) => markFailed(connection.database, { id, failure: ImageFailure.ProcessingFailed, size: 1_000 }),
+      set: (id: string) => markFailed(connection.database, { id, failure: MediaFailure.ProcessingFailed, size: 1_000 }),
     },
   ];
 

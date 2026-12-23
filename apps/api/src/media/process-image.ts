@@ -1,4 +1,4 @@
-import { ImageFailure, ImageType, ImageVariant, VARIANT_LONG_EDGES } from "@musespace/contracts";
+import { ImageType, ImageVariant, MediaFailure, VARIANT_LONG_EDGES } from "@musespace/contracts";
 import { checkOriginal, copySizeOf } from "@musespace/domain";
 import sharp, { type FormatEnum, type SharpOptions } from "sharp";
 
@@ -32,7 +32,7 @@ export type ImageCopyFile = { body: Buffer; width: number; height: number };
 
 /** An original rejected with FR-003's reason, or ready with its upright size, the warning of FR-005 and its copies. */
 export type ProcessedImage =
-  | { failure: ImageFailure }
+  | { failure: MediaFailure }
   | { width: number; height: number; isSoft: boolean; copies: Record<ImageVariant, ImageCopyFile> };
 
 type TimeLeft = () => number;
@@ -110,10 +110,10 @@ export const processImage = async ({
 }): Promise<ProcessedImage> => {
   timeLeftOrThrow(timeLeftMs);
   const metadata = await readMetadata(original);
-  if (metadata === undefined) return { failure: ImageFailure.Unreadable };
+  if (metadata === undefined) return { failure: MediaFailure.Unreadable };
   // The size as shown, after the orientation tag; a reader that gives no whole size is not trusted with the checks.
   const { width, height } = metadata.autoOrient;
-  if (!Number.isInteger(width) || !Number.isInteger(height)) return { failure: ImageFailure.Unreadable };
+  if (!Number.isInteger(width) || !Number.isInteger(height)) return { failure: MediaFailure.Unreadable };
   const check = checkOriginal({
     declaredType,
     size: original.length,
@@ -128,6 +128,6 @@ export const processImage = async ({
     return { width, height, isSoft: check.isSoft, copies };
   } catch (error) {
     if (timeLeftMs() < SHARP_TIMEOUT_MARGIN_MS) throw error;
-    return { failure: ImageFailure.Unreadable };
+    return { failure: MediaFailure.Unreadable };
   }
 };

@@ -1,15 +1,15 @@
 import { randomUUID } from "node:crypto";
 
 import {
-  IMAGE_FAULT_STATUS_CODES,
   type ImageCopy,
-  ImageFailure,
-  ImageFault,
   type ImageLibrary,
-  type ImageRefused,
   type ImageUpload,
   ImageVariant,
+  MEDIA_FAULT_STATUS_CODES,
+  MediaFailure,
+  MediaFault,
   type MediaImage,
+  type MediaRefused,
   MediaStatus,
   PROCESSING_TIMEOUT_MS,
   STORAGE_QUOTA_BYTES,
@@ -35,13 +35,13 @@ import type { MediaStorage } from "./storage.js";
 /** What the media routes work with: the store, the storage, the queue that processes one image at a time, the clock. */
 export type MediaOptions = { store: MediaStore; storage: MediaStorage; queue: OneAtATime; now: () => Date };
 
-type ImageResult = StoredMediaImage | { fault: ImageFault };
+type ImageResult = StoredMediaImage | { fault: MediaFault };
 
-const PROCESSING_FAILED: FinishedImage = { failure: ImageFailure.ProcessingFailed };
+const PROCESSING_FAILED: FinishedImage = { failure: MediaFailure.ProcessingFailed };
 
-/** An image fault, with its status and its code alone. */
-const sendImageFault = (reply: FastifyReply, fault: ImageFault) =>
-  sendRefusal(reply, IMAGE_FAULT_STATUS_CODES, { error: fault } satisfies ImageRefused);
+/** A media fault, with its status and its code alone. */
+const sendMediaFault = (reply: FastifyReply, fault: MediaFault) =>
+  sendRefusal(reply, MEDIA_FAULT_STATUS_CODES, { error: fault } satisfies MediaRefused);
 
 /** A value for each copy, in one record typed by the variants. */
 const byVariant = <Value>(valueOf: (variant: ImageVariant) => Value): Record<ImageVariant, Value> => ({
@@ -72,7 +72,7 @@ export const mediaRoutes =
     });
 
     const sendResult = (reply: FastifyReply, result: ImageResult) =>
-      "fault" in result ? sendImageFault(reply, result.fault) : reply.send(answeredImageOf(result));
+      "fault" in result ? sendMediaFault(reply, result.fault) : reply.send(answeredImageOf(result));
 
     // The creator's images whose upload can no longer land and that have no stored original are failed never uploaded,
     // so they stop counting (FR-008); one with an original stays waiting.
@@ -136,7 +136,7 @@ export const mediaRoutes =
       }: { creatorId: string; id: string; startedAt: Date; isRetry: boolean; size?: number },
     ) => {
       const begun = await store.beginProcessing(creatorId, id, { isRetry, now: startedAt, size });
-      if ("fault" in begun) return sendImageFault(reply, begun.fault);
+      if ("fault" in begun) return sendMediaFault(reply, begun.fault);
       const deadline = startedAt.getTime() + PROCESSING_TIMEOUT_MS;
       await queue.run(async () => {
         // Any failure but the checks of FR-003 (a storage error, the deadline) can be retried (FR-006).
@@ -156,12 +156,12 @@ export const mediaRoutes =
 
     server.post("/media/images", async (request, reply) => {
       const body = imageUploadRequestSchema.safeParse(request.body);
-      if (!body.success) return sendImageFault(reply, ImageFault.Invalid);
+      if (!body.success) return sendMediaFault(reply, MediaFault.Invalid);
       const creatorId = creatorIdOf(request);
       const at = now();
       await settleUploadsOver(creatorId, at);
       const result = await store.requestUpload(creatorId, body.data, at);
-      if ("fault" in result) return sendImageFault(reply, result.fault);
+      if ("fault" in result) return sendMediaFault(reply, result.fault);
       const { type, size } = body.data;
       const upload = await storage.uploadAddressOf({ key: originalKeyOf(creatorId, result.id), type, size });
       return reply.code(CREATED_STATUS_CODE).send({ image: answeredImageOf(result), upload } satisfies ImageUpload);
@@ -169,7 +169,7 @@ export const mediaRoutes =
 
     server.get<IdPath>("/media/images/:id", async (request, reply) => {
       const id = pathIdOf(request);
-      if (id === undefined) return sendImageFault(reply, ImageFault.NotFound);
+      if (id === undefined) return sendMediaFault(reply, MediaFault.NotFound);
       return sendResult(reply, await store.read(creatorIdOf(request), id, now()));
     });
 
@@ -177,24 +177,24 @@ export const mediaRoutes =
     // upload is over, then it is failed never uploaded; with one, processing begins with its real size (FR-008).
     server.post<IdPath>("/media/images/:id/confirm", async (request, reply) => {
       const id = pathIdOf(request);
-      if (id === undefined) return sendImageFault(reply, ImageFault.NotFound);
+      if (id === undefined) return sendMediaFault(reply, MediaFault.NotFound);
       const creatorId = creatorIdOf(request);
       const startedAt = now();
       const image = await store.read(creatorId, id, startedAt);
-      if ("fault" in image) return sendImageFault(reply, image.fault);
+      if ("fault" in image) return sendMediaFault(reply, image.fault);
       if (image.status !== MediaStatus.Pending)
         return processInTurn(reply, { creatorId, id, startedAt, isRetry: false });
       const size = await storage.sizeOf(originalKeyOf(creatorId, id));
       if (size !== undefined) return processInTurn(reply, { creatorId, id, startedAt, isRetry: false, size });
       const pendingOver = await store.pendingOver(creatorId, startedAt);
-      if (!pendingOver.some((over) => over.id === id)) return sendImageFault(reply, ImageFault.NotUploaded);
+      if (!pendingOver.some((over) => over.id === id)) return sendMediaFault(reply, MediaFault.NotUploaded);
       await store.settle(creatorId, id, startedAt);
       return sendResult(reply, await store.read(creatorId, id, startedAt));
     });
 
     server.post<IdPath>("/media/images/:id/retry", async (request, reply) => {
       const id = pathIdOf(request);
-      if (id === undefined) return sendImageFault(reply, ImageFault.NotFound);
+      if (id === undefined) return sendMediaFault(reply, MediaFault.NotFound);
       return processInTurn(reply, { creatorId: creatorIdOf(request), id, startedAt: now(), isRetry: true });
     });
   };

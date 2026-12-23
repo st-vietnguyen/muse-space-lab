@@ -8,12 +8,12 @@ import {
   retryImage,
   uploadImageFile,
 } from "../../apps/web/src/creator-studio/media-api.js";
-import { ApiRefusal, ImageFailure, ImageFault, ImageType, MediaStatus } from "../../packages/contracts/src/index.js";
+import { ApiRefusal, ImageType, MediaFailure, MediaFault, MediaStatus } from "../../packages/contracts/src/index.js";
 import { jsonAnswer, sentRequestOf, sessionWith, stubFetch } from "./support.js";
 
 // Spec 011 T007, FR-019 to FR-021 (plan, "The website"): the images page's requests. The four requests to our server
 // send the kept access token as Bearer (without one: not signed in, nothing sent) and give the data the server answered;
-// a fault only with its own status (`IMAGE_FAULT_STATUS_CODES`); a refusal as `fetchMe` reads one; anything else, an
+// a fault only with its own status (`MEDIA_FAULT_STATUS_CODES`); a refusal as `fetchMe` reads one; anything else, an
 // answer of the wrong shape, another status or no answer at all, is unavailable, as `exhibitions-api.ts` does. An
 // image's id must be a UUID, as it goes into the confirm's and the retry's addresses. The file itself goes to the
 // storage's upload address with that address's headers and no token (it is not our server). Shape decided by the
@@ -59,7 +59,7 @@ const FAILED_IMAGE = {
   id: "0d9e8f7a-6b5c-4d3e-8f1a-2b3c4d5e6f70",
   fileName: "harbour.png",
   status: MediaStatus.Failed,
-  failure: ImageFailure.TooSmall,
+  failure: MediaFailure.TooSmall,
   width: 1100,
   height: 800,
   createdAt: "2026-12-17T09:00:00.000Z",
@@ -123,30 +123,30 @@ const WITH_IMAGE = [CONFIRM, RETRY];
 
 /** Each request's own faults, with the status that comes with each (FR-001, FR-003, FR-007, FR-008, FR-011). */
 const OWN_FAULTS = [
-  { request: REQUEST_UPLOAD, fault: ImageFault.Invalid, status: 400 },
-  { request: REQUEST_UPLOAD, fault: ImageFault.UnsupportedType, status: 415 },
-  { request: REQUEST_UPLOAD, fault: ImageFault.TooLarge, status: 413 },
-  { request: REQUEST_UPLOAD, fault: ImageFault.OverQuota, status: 409 },
-  { request: CONFIRM, fault: ImageFault.NotFound, status: 404 },
-  { request: CONFIRM, fault: ImageFault.NotUploaded, status: 409 },
-  { request: CONFIRM, fault: ImageFault.AlreadyProcessed, status: 409 },
-  { request: CONFIRM, fault: ImageFault.Processing, status: 409 },
-  { request: CONFIRM, fault: ImageFault.NotRetryable, status: 409 },
-  { request: RETRY, fault: ImageFault.NotFound, status: 404 },
-  { request: RETRY, fault: ImageFault.NotUploaded, status: 409 },
-  { request: RETRY, fault: ImageFault.AlreadyProcessed, status: 409 },
-  { request: RETRY, fault: ImageFault.Processing, status: 409 },
-  { request: RETRY, fault: ImageFault.NotRetryable, status: 409 },
+  { request: REQUEST_UPLOAD, fault: MediaFault.Invalid, status: 400 },
+  { request: REQUEST_UPLOAD, fault: MediaFault.UnsupportedType, status: 415 },
+  { request: REQUEST_UPLOAD, fault: MediaFault.TooLarge, status: 413 },
+  { request: REQUEST_UPLOAD, fault: MediaFault.OverQuota, status: 409 },
+  { request: CONFIRM, fault: MediaFault.NotFound, status: 404 },
+  { request: CONFIRM, fault: MediaFault.NotUploaded, status: 409 },
+  { request: CONFIRM, fault: MediaFault.AlreadyProcessed, status: 409 },
+  { request: CONFIRM, fault: MediaFault.Processing, status: 409 },
+  { request: CONFIRM, fault: MediaFault.NotRetryable, status: 409 },
+  { request: RETRY, fault: MediaFault.NotFound, status: 404 },
+  { request: RETRY, fault: MediaFault.NotUploaded, status: 409 },
+  { request: RETRY, fault: MediaFault.AlreadyProcessed, status: 409 },
+  { request: RETRY, fault: MediaFault.Processing, status: 409 },
+  { request: RETRY, fault: MediaFault.NotRetryable, status: 409 },
 ].map((ownFault) => ({ ...ownFault, name: ownFault.request.name }));
 
 /** A fault's code with a status that is not its own. */
 const FAULTS_WITH_ANOTHER_STATUS = [
-  { request: LIST, fault: ImageFault.NotFound, status: 409 },
-  { request: REQUEST_UPLOAD, fault: ImageFault.OverQuota, status: 413 },
-  { request: REQUEST_UPLOAD, fault: ImageFault.UnsupportedType, status: 400 },
-  { request: CONFIRM, fault: ImageFault.NotFound, status: 409 },
-  { request: CONFIRM, fault: ImageFault.NotUploaded, status: 500 },
-  { request: RETRY, fault: ImageFault.NotRetryable, status: 404 },
+  { request: LIST, fault: MediaFault.NotFound, status: 409 },
+  { request: REQUEST_UPLOAD, fault: MediaFault.OverQuota, status: 413 },
+  { request: REQUEST_UPLOAD, fault: MediaFault.UnsupportedType, status: 400 },
+  { request: CONFIRM, fault: MediaFault.NotFound, status: 409 },
+  { request: CONFIRM, fault: MediaFault.NotUploaded, status: 500 },
+  { request: RETRY, fault: MediaFault.NotRetryable, status: 404 },
 ].map((wrongFault) => ({ ...wrongFault, name: wrongFault.request.name }));
 
 /** Answers that are no image: each would let a wrong value into the page or a request's address. */
@@ -163,7 +163,7 @@ const NOT_AN_IMAGE = [
     { ...READY_IMAGE, variants: { ...READY_IMAGE.variants, thumb: { url: 1, width: 400, height: 267 } } },
   ],
   ["no time of creation", { ...READY_IMAGE, createdAt: undefined }],
-  ["a fault's body", { error: ImageFault.NotFound }],
+  ["a fault's body", { error: MediaFault.NotFound }],
   ["null", null],
 ] as const;
 
@@ -229,7 +229,7 @@ describe.each(REQUESTS)("$name", (request) => {
 
   test.each([
     ["a 403 not-signed-in", { error: ApiRefusal.NotSignedIn }, 403],
-    ["a 401 not-found", { error: ImageFault.NotFound }, 401],
+    ["a 401 not-found", { error: MediaFault.NotFound }, 401],
     ["a 404 with the framework's own body", { message: "Route not found", error: "Not Found", statusCode: 404 }, 404],
     ["a 409 with a code that is not ours", { error: "gone" }, 409],
     ["a 502 with no code", {}, 502],

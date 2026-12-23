@@ -2,7 +2,7 @@ import { describe, expect, test } from "vitest";
 
 import { type UploadEvent, type UploadState, uploadStepOf } from "../../apps/web/src/creator-studio/image-upload.js";
 import { UploadEventKind, UploadStep } from "../../apps/web/src/enums/index.js";
-import { ApiRefusal, ImageFailure, ImageFault, ImageVariant, MediaStatus } from "../../packages/contracts/src/index.js";
+import { ApiRefusal, ImageVariant, MediaFailure, MediaFault, MediaStatus } from "../../packages/contracts/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
 
 // Spec 011 T008, FR-019 to FR-021 (plan, "The website"): the steps of one upload on the images page, taken out of
@@ -20,7 +20,7 @@ const REQUESTING: UploadState = { step: UploadStep.Requesting };
 const UPLOADING: UploadState = { step: UploadStep.Uploading };
 const PROCESSING: UploadState = { step: UploadStep.Processing };
 const FAILED: UploadState = { step: UploadStep.Failed };
-const REFUSED: UploadState = { step: UploadStep.Refused, fault: ImageFault.OverQuota };
+const REFUSED: UploadState = { step: UploadStep.Refused, fault: MediaFault.OverQuota };
 
 const PENDING_IMAGE = {
   id: "3b241101-e2bb-4255-8caf-4136c566a962",
@@ -47,7 +47,7 @@ const READY_IMAGE = {
 const PROCESSING_FAILED_IMAGE = {
   ...PENDING_IMAGE,
   status: MediaStatus.Failed,
-  failure: ImageFailure.ProcessingFailed,
+  failure: MediaFailure.ProcessingFailed,
 };
 const UPLOAD = {
   image: PENDING_IMAGE,
@@ -95,7 +95,7 @@ describe("uploadStepOf, the upload request's answer", () => {
     expect(stepOf(REQUESTING, requestAnswerOf(UPLOAD))).toStrictEqual(UPLOADING);
   });
 
-  test.each(Object.values(ImageFault))("should show the refusal %s with its fault and upload nothing", (fault) => {
+  test.each(Object.values(MediaFault))("should show the refusal %s with its fault and upload nothing", (fault) => {
     expect(stepOf(REQUESTING, requestAnswerOf({ fault }))).toStrictEqual({ step: UploadStep.Refused, fault });
   });
 
@@ -122,7 +122,7 @@ describe("uploadStepOf, the confirm's answer", () => {
   test.each([
     ["the ready image", READY_IMAGE],
     ["the image failed processing", PROCESSING_FAILED_IMAGE],
-    ["a fault", { fault: ImageFault.NotUploaded }],
+    ["a fault", { fault: MediaFault.NotUploaded }],
   ])("should end the upload when the confirm answers %s", (_name, result) => {
     expect(stepOf(PROCESSING, confirmAnswerOf(result))).toStrictEqual(IDLE);
   });

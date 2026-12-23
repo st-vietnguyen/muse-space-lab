@@ -1,23 +1,23 @@
 import { describe, expect, test } from "vitest";
 
 import {
-  ImageFailure,
-  ImageFault,
   ImageType,
   ImageVariant,
+  MediaFailure,
+  MediaFault,
   MediaStatus,
   VARIANT_LONG_EDGES,
 } from "../../packages/contracts/src/index.js";
 import {
   checkOriginal,
   copySizeOf,
-  decideImageRead,
+  decideMediaRead,
   decideProcessing,
   decideUploadRequest,
   decideUse,
   isUploadOver,
   statusAt,
-  type StoredImage,
+  type StoredMedia,
   usedBytesOf,
 } from "../../packages/domain/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
@@ -41,14 +41,14 @@ const UPLOAD_WINDOW_MS = 900_000;
 
 const NOW = new Date("2026-12-16T12:00:00.000Z");
 const ALLOWED = { isAllowed: true };
-const NOT_FOUND = { fault: ImageFault.NotFound };
+const NOT_FOUND = { fault: MediaFault.NotFound };
 
 // A time `milliseconds` after `NOW` (before it when negative).
 const atOffset = (milliseconds: number): Date => new Date(NOW.getTime() + milliseconds);
 
 const IMAGE_TYPES = Object.values(ImageType);
-const FAILURES_OTHER_THAN_PROCESSING = Object.values(ImageFailure).filter(
-  (failure) => failure !== ImageFailure.ProcessingFailed,
+const FAILURES_OTHER_THAN_PROCESSING = Object.values(MediaFailure).filter(
+  (failure) => failure !== MediaFailure.ProcessingFailed,
 );
 
 // Creator ids that are not the owner's: each must be answered as for an image that does not exist.
@@ -60,7 +60,7 @@ const NOT_THE_OWNER = [
 
 // The owner's image as stored, waiting for its upload whose address expires 15 minutes after `NOW`; a test changes
 // fields from here.
-const storedImage = (changes: Partial<StoredImage> = {}): StoredImage => ({
+const storedImage = (changes: Partial<StoredMedia> = {}): StoredMedia => ({
   ownerId: CREATOR_ID,
   status: MediaStatus.Pending,
   failure: null,
@@ -72,13 +72,13 @@ const storedImage = (changes: Partial<StoredImage> = {}): StoredImage => ({
   ...changes,
 });
 
-const processingFor = (milliseconds: number): Partial<StoredImage> => ({
+const processingFor = (milliseconds: number): Partial<StoredMedia> => ({
   status: MediaStatus.Processing,
   uploadExpiresAt: atOffset(-UPLOAD_WINDOW_MS),
   processingStartedAt: atOffset(-milliseconds),
 });
 
-const READY: Partial<StoredImage> = {
+const READY: Partial<StoredMedia> = {
   status: MediaStatus.Ready,
   size: 2_000_000,
   variantsSize: 600_000,
@@ -86,52 +86,52 @@ const READY: Partial<StoredImage> = {
   processingStartedAt: atOffset(-UPLOAD_WINDOW_MS),
 };
 
-const failedWith = (failure: ImageFailure): Partial<StoredImage> => ({
+const failedWith = (failure: MediaFailure): Partial<StoredMedia> => ({
   status: MediaStatus.Failed,
   failure,
-  size: failure === ImageFailure.NotUploaded ? null : 2_000_000,
+  size: failure === MediaFailure.NotUploaded ? null : 2_000_000,
   uploadExpiresAt: atOffset(-2 * UPLOAD_WINDOW_MS),
-  processingStartedAt: failure === ImageFailure.NotUploaded ? null : atOffset(-UPLOAD_WINDOW_MS),
+  processingStartedAt: failure === MediaFailure.NotUploaded ? null : atOffset(-UPLOAD_WINDOW_MS),
 });
 
 // Every state `statusAt` can answer, with FR-007's answer to a confirm and to a retry by the owner.
 const STATES = [
-  { state: "pending", changes: {}, confirm: ALLOWED, retry: { fault: ImageFault.NotUploaded } },
+  { state: "pending", changes: {}, confirm: ALLOWED, retry: { fault: MediaFault.NotUploaded } },
   {
     state: "processing for 1 minute",
     changes: processingFor(60_000),
-    confirm: { fault: ImageFault.Processing },
-    retry: { fault: ImageFault.Processing },
+    confirm: { fault: MediaFault.Processing },
+    retry: { fault: MediaFault.Processing },
   },
   {
     state: "processing for exactly 10 minutes",
     changes: processingFor(TEN_MINUTES_MS),
-    confirm: { fault: ImageFault.Processing },
-    retry: { fault: ImageFault.Processing },
+    confirm: { fault: MediaFault.Processing },
+    retry: { fault: MediaFault.Processing },
   },
   {
     state: "processing for 10 minutes and 1 ms",
     changes: processingFor(TEN_MINUTES_MS + 1),
-    confirm: { fault: ImageFault.AlreadyProcessed },
+    confirm: { fault: MediaFault.AlreadyProcessed },
     retry: ALLOWED,
   },
   {
     state: "ready",
     changes: READY,
-    confirm: { fault: ImageFault.AlreadyProcessed },
-    retry: { fault: ImageFault.AlreadyProcessed },
+    confirm: { fault: MediaFault.AlreadyProcessed },
+    retry: { fault: MediaFault.AlreadyProcessed },
   },
   {
-    state: `failed ${ImageFailure.ProcessingFailed}`,
-    changes: failedWith(ImageFailure.ProcessingFailed),
-    confirm: { fault: ImageFault.AlreadyProcessed },
+    state: `failed ${MediaFailure.ProcessingFailed}`,
+    changes: failedWith(MediaFailure.ProcessingFailed),
+    confirm: { fault: MediaFault.AlreadyProcessed },
     retry: ALLOWED,
   },
   ...FAILURES_OTHER_THAN_PROCESSING.map((failure) => ({
     state: `failed ${failure}`,
     changes: failedWith(failure),
-    confirm: { fault: ImageFault.NotRetryable },
-    retry: { fault: ImageFault.NotRetryable },
+    confirm: { fault: MediaFault.NotRetryable },
+    retry: { fault: MediaFault.NotRetryable },
   })),
 ];
 
@@ -158,7 +158,7 @@ describe("decideUploadRequest", () => {
 
   test.each(IMAGE_TYPES)("should refuse %s one byte over 20 MB as too large", (type) => {
     expect(decideUploadRequest(requestOf({ type, size: TWENTY_MB + 1 }))).toStrictEqual({
-      fault: ImageFault.TooLarge,
+      fault: MediaFault.TooLarge,
     });
   });
 
@@ -175,7 +175,7 @@ describe("decideUploadRequest", () => {
     { which: "a name every object has", type: "constructor" },
     { which: "the prototype's name", type: "__proto__" },
   ])("should refuse $which ($type) as an unsupported type", ({ type }) => {
-    expect(decideUploadRequest(requestOf({ type }))).toStrictEqual({ fault: ImageFault.UnsupportedType });
+    expect(decideUploadRequest(requestOf({ type }))).toStrictEqual({ fault: MediaFault.UnsupportedType });
   });
 
   test.each([
@@ -186,7 +186,7 @@ describe("decideUploadRequest", () => {
     { which: "a size that is not a number", size: Number.NaN },
     { which: "an infinite size", size: Number.POSITIVE_INFINITY },
   ])("should refuse $which as invalid", ({ size }) => {
-    expect(decideUploadRequest(requestOf({ size }))).toStrictEqual({ fault: ImageFault.Invalid });
+    expect(decideUploadRequest(requestOf({ size }))).toStrictEqual({ fault: MediaFault.Invalid });
   });
 
   test.each([
@@ -194,19 +194,19 @@ describe("decideUploadRequest", () => {
     { which: "a size over 20 MB", size: TWENTY_MB + 1 },
   ])("should refuse an SVG of $which as an unsupported type first", ({ size }) => {
     expect(decideUploadRequest(requestOf({ type: "image/svg+xml", size }))).toStrictEqual({
-      fault: ImageFault.UnsupportedType,
+      fault: MediaFault.UnsupportedType,
     });
   });
 
   test("should refuse a file one byte over 20 MB as too large even when the quota is full", () => {
     expect(decideUploadRequest(requestOf({ size: TWENTY_MB + 1, usedBytes: QUOTA_BYTES }))).toStrictEqual({
-      fault: ImageFault.TooLarge,
+      fault: MediaFault.TooLarge,
     });
   });
 
   test("should refuse an upload that takes the storage one byte over 200 MB as over quota", () => {
     expect(decideUploadRequest(requestOf({ size: 1_001, usedBytes: QUOTA_BYTES - 1_000 }))).toStrictEqual({
-      fault: ImageFault.OverQuota,
+      fault: MediaFault.OverQuota,
     });
   });
 
@@ -251,59 +251,59 @@ describe("checkOriginal", () => {
   });
 
   test("should reject a file one byte over 20 MB as too large", () => {
-    expect(checkOriginal(originalOf({ size: TWENTY_MB + 1 }))).toStrictEqual({ failure: ImageFailure.TooLarge });
+    expect(checkOriginal(originalOf({ size: TWENTY_MB + 1 }))).toStrictEqual({ failure: MediaFailure.TooLarge });
   });
 
   test("should reject a file that is both too large and an SVG as too large", () => {
     expect(checkOriginal(originalOf({ size: TWENTY_MB + 1, format: "svg" }))).toStrictEqual({
-      failure: ImageFailure.TooLarge,
+      failure: MediaFailure.TooLarge,
     });
   });
 
   test("should reject a file that is both too large and of too many pixels as too large", () => {
     expect(checkOriginal(originalOf({ size: TWENTY_MB + 1, width: 14_041, height: 3_561 }))).toStrictEqual({
-      failure: ImageFailure.TooLarge,
+      failure: MediaFailure.TooLarge,
     });
   });
 
   test("should reject a file that is both too large and over quota as too large", () => {
     expect(checkOriginal(originalOf({ size: TWENTY_MB + 1, usedBytesOthers: QUOTA_BYTES }))).toStrictEqual({
-      failure: ImageFailure.TooLarge,
+      failure: MediaFailure.TooLarge,
     });
   });
 
   test("should reject a file that is both too large and unreadable as too large", () => {
     expect(checkOriginal(originalOf({ size: TWENTY_MB + 1, format: undefined }))).toStrictEqual({
-      failure: ImageFailure.TooLarge,
+      failure: MediaFailure.TooLarge,
     });
   });
 
   test("should reject a file with no format read from it as unreadable", () => {
-    expect(checkOriginal(originalOf({ format: undefined }))).toStrictEqual({ failure: ImageFailure.Unreadable });
+    expect(checkOriginal(originalOf({ format: undefined }))).toStrictEqual({ failure: MediaFailure.Unreadable });
   });
 
   test.each(["svg", "gif", "heif", "tiff", "pdf"])(
     "should reject a file read as %s as an unsupported type",
     (format) => {
-      expect(checkOriginal(originalOf({ format }))).toStrictEqual({ failure: ImageFailure.UnsupportedType });
+      expect(checkOriginal(originalOf({ format }))).toStrictEqual({ failure: MediaFailure.UnsupportedType });
     },
   );
 
   test("should reject an SVG declared JPEG as an unsupported type, not a type mismatch", () => {
     expect(checkOriginal(originalOf({ declaredType: ImageType.Jpeg, format: "svg" }))).toStrictEqual({
-      failure: ImageFailure.UnsupportedType,
+      failure: MediaFailure.UnsupportedType,
     });
   });
 
   test("should reject a file that is both an SVG and of too many pixels as an unsupported type", () => {
     expect(checkOriginal(originalOf({ format: "svg", width: 14_041, height: 3_561 }))).toStrictEqual({
-      failure: ImageFailure.UnsupportedType,
+      failure: MediaFailure.UnsupportedType,
     });
   });
 
   test("should reject a file that is both an SVG and too small as an unsupported type", () => {
     expect(checkOriginal(originalOf({ format: "svg", width: 800, height: 600 }))).toStrictEqual({
-      failure: ImageFailure.UnsupportedType,
+      failure: MediaFailure.UnsupportedType,
     });
   });
 
@@ -312,19 +312,19 @@ describe("checkOriginal", () => {
       IMAGE_TYPES.filter((format) => format !== declaredType).map((format) => ({ declaredType, format })),
     ),
   )("should reject a $format declared $declaredType as a type mismatch", ({ declaredType, format }) => {
-    expect(checkOriginal(originalOf({ declaredType, format }))).toStrictEqual({ failure: ImageFailure.TypeMismatch });
+    expect(checkOriginal(originalOf({ declaredType, format }))).toStrictEqual({ failure: MediaFailure.TypeMismatch });
   });
 
   test("should reject a PNG declared JPEG that also has too many pixels as a type mismatch", () => {
     expect(
       checkOriginal(originalOf({ declaredType: ImageType.Jpeg, format: ImageType.Png, width: 14_041, height: 3_561 })),
-    ).toStrictEqual({ failure: ImageFailure.TypeMismatch });
+    ).toStrictEqual({ failure: MediaFailure.TypeMismatch });
   });
 
   test("should reject a PNG declared JPEG that is also too small as a type mismatch", () => {
     expect(
       checkOriginal(originalOf({ declaredType: ImageType.Jpeg, format: ImageType.Png, width: 800, height: 600 })),
-    ).toStrictEqual({ failure: ImageFailure.TypeMismatch });
+    ).toStrictEqual({ failure: MediaFailure.TypeMismatch });
   });
 
   test.each([
@@ -338,12 +338,12 @@ describe("checkOriginal", () => {
     { width: 14_041, height: 3_561 },
     { width: 3_561, height: 14_041 },
   ])("should reject 50,000,001 pixels ($width × $height) as too many pixels", ({ width, height }) => {
-    expect(checkOriginal(originalOf({ width, height }))).toStrictEqual({ failure: ImageFailure.TooManyPixels });
+    expect(checkOriginal(originalOf({ width, height }))).toStrictEqual({ failure: MediaFailure.TooManyPixels });
   });
 
   test("should reject too many pixels before the quota", () => {
     expect(checkOriginal(originalOf({ width: 14_041, height: 3_561, usedBytesOthers: QUOTA_BYTES }))).toStrictEqual({
-      failure: ImageFailure.TooManyPixels,
+      failure: MediaFailure.TooManyPixels,
     });
   });
 
@@ -352,7 +352,7 @@ describe("checkOriginal", () => {
     { orientation: "portrait", width: 800, height: 1199 },
     { orientation: "square", width: 1199, height: 1199 },
   ])("should reject a $orientation image with a long edge of 1199 px as too small", ({ width, height }) => {
-    expect(checkOriginal(originalOf({ width, height }))).toStrictEqual({ failure: ImageFailure.TooSmall });
+    expect(checkOriginal(originalOf({ width, height }))).toStrictEqual({ failure: MediaFailure.TooSmall });
   });
 
   test.each([
@@ -373,7 +373,7 @@ describe("checkOriginal", () => {
 
   test("should reject a file that takes the storage one byte over 200 MB as over quota", () => {
     expect(checkOriginal(originalOf({ size: 1_001, usedBytesOthers: QUOTA_BYTES - 1_000 }))).toStrictEqual({
-      failure: ImageFailure.OverQuota,
+      failure: MediaFailure.OverQuota,
     });
   });
 
@@ -387,7 +387,7 @@ describe("checkOriginal", () => {
   test("should reject a file that is both too small and over quota as too small", () => {
     expect(
       checkOriginal(originalOf({ width: 800, height: 600, size: 1_001, usedBytesOthers: QUOTA_BYTES - 1_000 })),
-    ).toStrictEqual({ failure: ImageFailure.TooSmall });
+    ).toStrictEqual({ failure: MediaFailure.TooSmall });
   });
 });
 
@@ -499,7 +499,7 @@ describe("statusAt", () => {
   test("should answer an image processing for 10 minutes and 1 ms as failed, processing failed", () => {
     expect(statusAt(deepFreeze(storedImage(processingFor(TEN_MINUTES_MS + 1))), NOW)).toStrictEqual({
       status: MediaStatus.Failed,
-      failure: ImageFailure.ProcessingFailed,
+      failure: MediaFailure.ProcessingFailed,
     });
   });
 
@@ -507,26 +507,26 @@ describe("statusAt", () => {
     { state: "pending", changes: {} },
     { state: "pending, its address expired an hour ago", changes: { uploadExpiresAt: atOffset(-3_600_000) } },
     { state: "ready", changes: READY },
-    ...Object.values(ImageFailure).map((failure) => ({ state: `failed ${failure}`, changes: failedWith(failure) })),
+    ...Object.values(MediaFailure).map((failure) => ({ state: `failed ${failure}`, changes: failedWith(failure) })),
   ])("should keep a $state image as stored", ({ changes }) => {
     const stored = storedImage(changes);
     expect(statusAt(deepFreeze(stored), NOW)).toStrictEqual({ status: stored.status, failure: stored.failure });
   });
 });
 
-describe("decideImageRead", () => {
+describe("decideMediaRead", () => {
   test.each(STATES)("should allow the owner to read their $state image", ({ changes }) => {
-    expect(decideImageRead(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID }))).toStrictEqual(ALLOWED);
+    expect(decideMediaRead(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID }))).toStrictEqual(ALLOWED);
   });
 
   test("should answer not found when there is no image", () => {
-    expect(decideImageRead(deepFreeze({ stored: undefined, creatorId: CREATOR_ID }))).toStrictEqual(NOT_FOUND);
+    expect(decideMediaRead(deepFreeze({ stored: undefined, creatorId: CREATOR_ID }))).toStrictEqual(NOT_FOUND);
   });
 
   test.each(NOT_THE_OWNER.flatMap((intruder) => STATES.map(({ state, changes }) => ({ ...intruder, state, changes }))))(
     "should answer not found to $who for a $state image",
     ({ creatorId, changes }) => {
-      expect(decideImageRead(deepFreeze({ stored: storedImage(changes), creatorId }))).toStrictEqual(NOT_FOUND);
+      expect(decideMediaRead(deepFreeze({ stored: storedImage(changes), creatorId }))).toStrictEqual(NOT_FOUND);
     },
   );
 });
@@ -577,8 +577,8 @@ describe("usedBytesOf", () => {
   test.each([
     { state: "processing", changes: { ...processingFor(60_000), size: 3_000 } },
     { state: "processing for 10 minutes and 1 ms", changes: { ...processingFor(TEN_MINUTES_MS + 1), size: 3_000 } },
-    ...Object.values(ImageFailure)
-      .filter((failure) => failure !== ImageFailure.NotUploaded)
+    ...Object.values(MediaFailure)
+      .filter((failure) => failure !== MediaFailure.NotUploaded)
       .map((failure) => ({ state: `failed ${failure}`, changes: { ...failedWith(failure), size: 3_000 } })),
   ])("should count the stored size of a $state image, not its declared size", ({ changes }) => {
     expect(usedBytesOf(deepFreeze([storedImage({ ...changes, declaredSize: 2_000 })]))).toBe(3_000);
@@ -593,7 +593,7 @@ describe("usedBytesOf", () => {
   test("should not count copies of an image that is not ready", () => {
     expect(
       usedBytesOf(
-        deepFreeze([storedImage({ ...failedWith(ImageFailure.ProcessingFailed), size: 3_000, variantsSize: 700 })]),
+        deepFreeze([storedImage({ ...failedWith(MediaFailure.ProcessingFailed), size: 3_000, variantsSize: 700 })]),
       ),
     ).toBe(3_000);
   });
@@ -608,7 +608,7 @@ describe("usedBytesOf", () => {
   // A net for a confirmed image whose real size was not stored: it counts what was declared.
   test.each([
     { state: "processing", changes: processingFor(60_000) },
-    { state: `failed ${ImageFailure.ProcessingFailed}`, changes: failedWith(ImageFailure.ProcessingFailed) },
+    { state: `failed ${MediaFailure.ProcessingFailed}`, changes: failedWith(MediaFailure.ProcessingFailed) },
   ])("should count the declared size of a $state image with no stored size", ({ changes }) => {
     expect(usedBytesOf(deepFreeze([storedImage({ ...changes, size: null, declaredSize: 2_000 })]))).toBe(2_000);
   });
@@ -622,7 +622,7 @@ describe("usedBytesOf", () => {
   test("should count 0 for an image failed not uploaded, which has no stored size", () => {
     expect(
       usedBytesOf(
-        deepFreeze([storedImage({ ...failedWith(ImageFailure.NotUploaded), size: null, declaredSize: 2_000 })]),
+        deepFreeze([storedImage({ ...failedWith(MediaFailure.NotUploaded), size: null, declaredSize: 2_000 })]),
       ),
     ).toBe(0);
   });
@@ -632,8 +632,8 @@ describe("usedBytesOf", () => {
       storedImage({ declaredSize: 1_000 }),
       storedImage({ ...processingFor(60_000), declaredSize: 9, size: 20_000 }),
       storedImage({ ...READY, declaredSize: 9, size: 300_000, variantsSize: 4_000 }),
-      storedImage({ ...failedWith(ImageFailure.TooSmall), declaredSize: 9, size: 50_000 }),
-      storedImage({ ...failedWith(ImageFailure.NotUploaded), declaredSize: 7_000 }),
+      storedImage({ ...failedWith(MediaFailure.TooSmall), declaredSize: 9, size: 50_000 }),
+      storedImage({ ...failedWith(MediaFailure.NotUploaded), declaredSize: 7_000 }),
     ];
     expect(usedBytesOf(deepFreeze(images))).toBe(375_000);
   });
@@ -679,7 +679,7 @@ describe("decideUse", () => {
 
   test.each(NOT_READY_STATES)("should refuse the owner's $state image as not ready", ({ changes }) => {
     expect(decideUse(deepFreeze({ stored: storedImage(changes), creatorId: CREATOR_ID, now: NOW }))).toStrictEqual({
-      fault: ImageFault.NotReady,
+      fault: MediaFault.NotReady,
     });
   });
 

@@ -1,5 +1,5 @@
-/** Why the server refused a request about images (spec 011 FR-001, FR-003, FR-007, FR-011, FR-012); nothing changed. */
-export enum ImageFault {
+/** Why the server refused a request about media files (spec 011 FR-001, FR-003, FR-007, FR-011, FR-012); nothing changed. */
+export enum MediaFault {
   NotFound = "not-found",
   Invalid = "invalid",
   UnsupportedType = "unsupported-type",

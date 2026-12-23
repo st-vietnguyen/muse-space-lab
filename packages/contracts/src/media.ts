@@ -1,4 +1,4 @@
-import { type ImageFailure, ImageFault, type ImageType, ImageVariant, type MediaStatus } from "./enums/index.js";
+import { type ImageType, ImageVariant, type MediaFailure, MediaFault, type MediaStatus } from "./enums/index.js";
 
 /** The largest image file, 20 MiB (spec 011 FR-001, FR-003, OQ-11). */
 export const IMAGE_MAX_BYTES = 20 * 1024 * 1024;
@@ -45,7 +45,7 @@ export type MediaImage = {
   id: string;
   fileName: string;
   status: MediaStatus;
-  failure: ImageFailure | null;
+  failure: MediaFailure | null;
   isSoft: boolean;
   width: number | null;
   height: number | null;
@@ -60,18 +60,18 @@ export type ImageUpload = { image: MediaImage; upload: { url: string; headers: R
 export type ImageLibrary = { images: MediaImage[]; usedBytes: number; quotaBytes: number };
 
 /** The body of a refused image request: its code and nothing more. */
-export type ImageRefused = { error: ImageFault };
+export type MediaRefused = { error: MediaFault };
 
 /** The HTTP status that comes with each image fault: sent by the server, checked by the website. */
-export const IMAGE_FAULT_STATUS_CODES = {
-  [ImageFault.NotFound]: 404,
-  [ImageFault.Invalid]: 400,
-  [ImageFault.UnsupportedType]: 415,
-  [ImageFault.TooLarge]: 413,
-  [ImageFault.OverQuota]: 409,
-  [ImageFault.NotUploaded]: 409,
-  [ImageFault.AlreadyProcessed]: 409,
-  [ImageFault.Processing]: 409,
-  [ImageFault.NotRetryable]: 409,
-  [ImageFault.NotReady]: 409,
-} as const satisfies Record<ImageFault, number>;
+export const MEDIA_FAULT_STATUS_CODES = {
+  [MediaFault.NotFound]: 404,
+  [MediaFault.Invalid]: 400,
+  [MediaFault.UnsupportedType]: 415,
+  [MediaFault.TooLarge]: 413,
+  [MediaFault.OverQuota]: 409,
+  [MediaFault.NotUploaded]: 409,
+  [MediaFault.AlreadyProcessed]: 409,
+  [MediaFault.Processing]: 409,
+  [MediaFault.NotRetryable]: 409,
+  [MediaFault.NotReady]: 409,
+} as const satisfies Record<MediaFault, number>;

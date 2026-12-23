@@ -22,7 +22,7 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
 
 ## US1, US2 — The rules
 
-- [ ] **T001** `logic` Kind-neutral names for the media rules 011 built. No behaviour changes. Security-sensitive (permissions, quota): the rules are renamed, not changed.
+- [x] **T001** `logic` Kind-neutral names for the media rules 011 built. No behaviour changes. Security-sensitive (permissions, quota): the rules are renamed, not changed.
   Tests: none new. The existing tests pin the behaviour and change only in the names they import (`tests/domain/media.test.ts`, `tests/api/process-image.test.ts`, `tests/api/media-routes.test.ts`, `tests/integration/media-support.ts`, `media-store.test.ts`, `media.test.ts`, `tests/web/media-api.test.ts`, `tests/web/image-upload.test.ts`); they pass before and after, which is the reason given (CLAUDE.md §2 Implement step 1). The tests review checks that each change in them is a name.
   Files: `packages/contracts/src/enums/image-fault.ts` → `media-fault.ts`, `image-failure.ts` → `media-failure.ts`, `packages/contracts/src/enums/media-kind.ts` (moved from `apps/api/src/enums/media-kind.ts`), `packages/contracts/src/enums/index.ts`, `packages/contracts/src/media.ts`, `packages/domain/src/media.ts`, `apps/api/src/enums/index.ts`, `apps/api/src/database/schema.ts`, `apps/api/src/media/media.ts`, `routes.ts`, `process-image.ts`, `apps/web/src/creator-studio/media-api.ts`, `image-upload.ts`, `useImageUpload.ts`, `ImagesPage.tsx`, `ImageCard.tsx`, and the tests above
   FR-012 (the names the audio rules share) · AC-13

@@ -1,11 +1,11 @@
 import {
-  IMAGE_FAULT_STATUS_CODES,
-  ImageFailure,
-  type ImageFault,
   type ImageLibrary,
   type ImageUpload,
   type ImageUploadRequest,
   ImageVariant,
+  MEDIA_FAULT_STATUS_CODES,
+  MediaFailure,
+  type MediaFault,
   type MediaImage,
   MediaStatus,
   type RefusalResult,
@@ -20,7 +20,7 @@ import { CREATED_STATUS, handOverRefusal, OK_STATUS, requestWithFaults, UNAVAILA
  * The server's answer to an image request (spec 011 FR-019 to FR-021): its data, a fault's code, a refusal's code, or
  * unavailable.
  */
-export type ImageResult<Data> = Data | { fault: ImageFault } | RefusalResult | typeof UNAVAILABLE;
+export type ImageResult<Data> = Data | { fault: MediaFault } | RefusalResult | typeof UNAVAILABLE;
 
 /** A file the storage took at its upload address. */
 export const UPLOADED = { isUploaded: true } as const;
@@ -34,7 +34,7 @@ const imageSchema = z.object({
   id: z.uuid(),
   fileName: z.string(),
   status: z.enum(MediaStatus),
-  failure: z.enum(ImageFailure).nullable(),
+  failure: z.enum(MediaFailure).nullable(),
   isSoft: z.boolean(),
   width: z.number().nullable(),
   height: z.number().nullable(),
@@ -57,7 +57,7 @@ const imageOf = (body: unknown) => imageSchema.safeParse(body).data;
 export const listImages = (session: Session) =>
   requestWithFaults({
     session,
-    faultStatusCodes: IMAGE_FAULT_STATUS_CODES,
+    faultStatusCodes: MEDIA_FAULT_STATUS_CODES,
     path: IMAGES_REQUEST_PATH,
     successStatus: OK_STATUS,
     dataOf: (body) => librarySchema.safeParse(body).data,
@@ -67,7 +67,7 @@ export const listImages = (session: Session) =>
 export const requestImageUpload = (session: Session, request: ImageUploadRequest) =>
   requestWithFaults({
     session,
-    faultStatusCodes: IMAGE_FAULT_STATUS_CODES,
+    faultStatusCodes: MEDIA_FAULT_STATUS_CODES,
     path: IMAGES_REQUEST_PATH,
     method: "POST",
     body: request,
@@ -79,7 +79,7 @@ export const requestImageUpload = (session: Session, request: ImageUploadRequest
 export const confirmImage = (session: Session, id: string) =>
   requestWithFaults({
     session,
-    faultStatusCodes: IMAGE_FAULT_STATUS_CODES,
+    faultStatusCodes: MEDIA_FAULT_STATUS_CODES,
     path: `${IMAGES_REQUEST_PATH}/${id}/confirm`,
     method: "POST",
     successStatus: OK_STATUS,
@@ -90,7 +90,7 @@ export const confirmImage = (session: Session, id: string) =>
 export const retryImage = (session: Session, id: string) =>
   requestWithFaults({
     session,
-    faultStatusCodes: IMAGE_FAULT_STATUS_CODES,
+    faultStatusCodes: MEDIA_FAULT_STATUS_CODES,
     path: `${IMAGES_REQUEST_PATH}/${id}/retry`,
     method: "POST",
     successStatus: OK_STATUS,

@@ -5,16 +5,16 @@ import { type OneAtATime, oneAtATime } from "../../apps/api/src/media/one-at-a-t
 import { buildServer } from "../../apps/api/src/server.js";
 import {
   ApiRefusal,
-  ImageFailure,
-  ImageFault,
   ImageType,
   ImageVariant,
   type Me,
+  MediaFailure,
+  MediaFault,
   MediaStatus,
   type RefusalResult,
   Role,
 } from "../../packages/contracts/src/index.js";
-import { isUploadOver, type StoredImage } from "../../packages/domain/src/index.js";
+import { isUploadOver, type StoredMedia } from "../../packages/domain/src/index.js";
 import { imageOf } from "../images.js";
 import {
   authenticateGiving,
@@ -104,12 +104,12 @@ const PROCESSING_IMAGE: StoredMediaImage = { ...PENDING_IMAGE, status: MediaStat
 const FAILED_IMAGE: StoredMediaImage = {
   ...PENDING_IMAGE,
   status: MediaStatus.Failed,
-  failure: ImageFailure.ProcessingFailed,
+  failure: MediaFailure.ProcessingFailed,
 };
 const NOT_UPLOADED_IMAGE: StoredMediaImage = {
   ...PENDING_IMAGE,
   status: MediaStatus.Failed,
-  failure: ImageFailure.NotUploaded,
+  failure: MediaFailure.NotUploaded,
 };
 
 // The same on the wire. Literals on purpose: a changed enum value fails.
@@ -148,16 +148,16 @@ const UPLOAD_BODY = { fileName: "harbour.jpg", type: "image/jpeg", size: 1_048_5
 
 // The status of each fault (FR-001, FR-007, FR-011): literals, so a changed table fails.
 const FAULT_STATUSES = [
-  { fault: ImageFault.NotFound, statusCode: 404 },
-  { fault: ImageFault.Invalid, statusCode: 400 },
-  { fault: ImageFault.UnsupportedType, statusCode: 415 },
-  { fault: ImageFault.TooLarge, statusCode: 413 },
-  { fault: ImageFault.OverQuota, statusCode: 409 },
-  { fault: ImageFault.NotUploaded, statusCode: 409 },
-  { fault: ImageFault.AlreadyProcessed, statusCode: 409 },
-  { fault: ImageFault.Processing, statusCode: 409 },
-  { fault: ImageFault.NotRetryable, statusCode: 409 },
-  { fault: ImageFault.NotReady, statusCode: 409 },
+  { fault: MediaFault.NotFound, statusCode: 404 },
+  { fault: MediaFault.Invalid, statusCode: 400 },
+  { fault: MediaFault.UnsupportedType, statusCode: 415 },
+  { fault: MediaFault.TooLarge, statusCode: 413 },
+  { fault: MediaFault.OverQuota, statusCode: 409 },
+  { fault: MediaFault.NotUploaded, statusCode: 409 },
+  { fault: MediaFault.AlreadyProcessed, statusCode: 409 },
+  { fault: MediaFault.Processing, statusCode: 409 },
+  { fault: MediaFault.NotRetryable, statusCode: 409 },
+  { fault: MediaFault.NotReady, statusCode: 409 },
 ];
 
 // What a beginning of processing answers: the next attempt of a JPEG, with nothing else stored by the creator.
@@ -316,7 +316,7 @@ function finishedWith(store: MediaStoreStub) {
   return call[0];
 }
 
-const FAILED_RESULT: FinishedImage = { failure: ImageFailure.ProcessingFailed };
+const FAILED_RESULT: FinishedImage = { failure: MediaFailure.ProcessingFailed };
 
 describe("GET /media/images", () => {
   test("should answer 200 with the store's images, the ready one's copies at the storage's public addresses, the used bytes and the quota", async () => {
@@ -454,7 +454,7 @@ describe("POST /media/images", () => {
   test("should give the store a type it does not accept as it came, to be judged there", async () => {
     const store = mediaStoreWith({
       pendingOver: () => Promise.resolve([]),
-      requestUpload: resolvingFault(ImageFault.UnsupportedType),
+      requestUpload: resolvingFault(MediaFault.UnsupportedType),
     });
 
     const response = await send(serverWith({ store }), {
@@ -546,7 +546,7 @@ describe("POST /media/images", () => {
       });
 
       expect(response.statusCode).toBe(400);
-      expect(response.json()).toStrictEqual({ error: ImageFault.Invalid });
+      expect(response.json()).toStrictEqual({ error: MediaFault.Invalid });
       expect(callCountOf(store, storage)).toBe(0);
     },
   );
@@ -577,7 +577,7 @@ describe("GET /media/images/:id", () => {
   });
 
   test("should answer 404 with exactly the not-found code when the store does not find the creator's image", async () => {
-    const store = mediaStoreWith({ read: resolvingFault(ImageFault.NotFound) });
+    const store = mediaStoreWith({ read: resolvingFault(MediaFault.NotFound) });
 
     const response = await send(serverWith({ store }), { method: "GET", url: IMAGE_URL });
 
@@ -641,12 +641,12 @@ describe("POST /media/images/:id/confirm of an uploaded image", () => {
     {
       case: "the declared type the attempt began with is not the original's",
       begun: { ...BEGUN, declaredType: ImageType.Png },
-      failure: ImageFailure.TypeMismatch,
+      failure: MediaFailure.TypeMismatch,
     },
     {
       case: "the creator's other images and the original take the count one byte over the quota",
       begun: { ...BEGUN, usedBytesOthers: QUOTA_BYTES - ORIGINAL.length + 1 },
-      failure: ImageFailure.OverQuota,
+      failure: MediaFailure.OverQuota,
     },
   ])("should finish the attempt rejected with $failure, writing no copy, when $case", async ({ begun, failure }) => {
     const { store, storage } = processingParts({ begun, answered: { ...FAILED_IMAGE, failure } });
@@ -691,7 +691,7 @@ describe("POST /media/images/:id/confirm of an image whose original is not store
   // A store holding one pending image of the signed-in creator whose address expires at `EXPIRY`: it settles the image
   // only once its upload is over at the time it is given, as the real store does (T005).
   function pendingImageStore() {
-    const stored: StoredImage = {
+    const stored: StoredMedia = {
       ownerId: SIGNED_IN_USER_ID,
       status: MediaStatus.Pending,
       failure: null,
@@ -788,7 +788,7 @@ describe("POST /media/images/:id/confirm of an image whose original is not store
 
 describe("POST /media/images/:id/confirm refused", () => {
   test("should answer 404 for an image the store does not find for the creator, without asking the storage or beginning processing", async () => {
-    const store = mediaStoreWith({ read: resolvingFault(ImageFault.NotFound) });
+    const store = mediaStoreWith({ read: resolvingFault(MediaFault.NotFound) });
     const storage = mediaStorageWith();
 
     const response = await send(serverWith({ store, storage }), { method: "POST", url: CONFIRM_URL });
@@ -800,11 +800,11 @@ describe("POST /media/images/:id/confirm refused", () => {
   });
 
   test.each([
-    { fault: ImageFault.AlreadyProcessed, image: READY_IMAGE, statusCode: 409 },
-    { fault: ImageFault.Processing, image: PROCESSING_IMAGE, statusCode: 409 },
-    { fault: ImageFault.AlreadyProcessed, image: FAILED_IMAGE, statusCode: 409 },
-    { fault: ImageFault.NotRetryable, image: NOT_UPLOADED_IMAGE, statusCode: 409 },
-    { fault: ImageFault.NotFound, image: READY_IMAGE, statusCode: 404 },
+    { fault: MediaFault.AlreadyProcessed, image: READY_IMAGE, statusCode: 409 },
+    { fault: MediaFault.Processing, image: PROCESSING_IMAGE, statusCode: 409 },
+    { fault: MediaFault.AlreadyProcessed, image: FAILED_IMAGE, statusCode: 409 },
+    { fault: MediaFault.NotRetryable, image: NOT_UPLOADED_IMAGE, statusCode: 409 },
+    { fault: MediaFault.NotFound, image: READY_IMAGE, statusCode: 404 },
   ])(
     "should answer $statusCode with exactly $fault when beginning processing of a $image.status image is refused, nothing queued",
     async ({ fault, image, statusCode }) => {
@@ -858,11 +858,11 @@ describe("POST /media/images/:id/retry", () => {
   });
 
   test.each([
-    { fault: ImageFault.NotUploaded, statusCode: 409 },
-    { fault: ImageFault.AlreadyProcessed, statusCode: 409 },
-    { fault: ImageFault.Processing, statusCode: 409 },
-    { fault: ImageFault.NotRetryable, statusCode: 409 },
-    { fault: ImageFault.NotFound, statusCode: 404 },
+    { fault: MediaFault.NotUploaded, statusCode: 409 },
+    { fault: MediaFault.AlreadyProcessed, statusCode: 409 },
+    { fault: MediaFault.Processing, statusCode: 409 },
+    { fault: MediaFault.NotRetryable, statusCode: 409 },
+    { fault: MediaFault.NotFound, statusCode: 404 },
   ])(
     "should answer $statusCode with exactly $fault when the retry is refused, nothing queued or read",
     async ({ fault, statusCode }) => {
@@ -977,7 +977,7 @@ describe("the processing queue", () => {
       expect(abortedAfterMs).toBeGreaterThanOrEqual(LEFT_AT_TURN_MS - 50);
       expect(store.finish.mock.calls.map(([finished]) => [finished.id, finished.result])).toStrictEqual([
         [IMAGE_ID, FAILED_RESULT],
-        [SECOND_IMAGE_ID, { failure: ImageFailure.Unreadable }],
+        [SECOND_IMAGE_ID, { failure: MediaFailure.Unreadable }],
       ]);
     },
   );

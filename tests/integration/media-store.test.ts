@@ -3,7 +3,7 @@ import { randomUUID } from "node:crypto";
 import { describe, expect, test } from "vitest";
 
 import { mediaStore } from "../../apps/api/src/media/media.js";
-import { ImageFailure, ImageFault, ImageType, MediaStatus } from "../../packages/contracts/src/index.js";
+import { ImageType, MediaFailure, MediaFault, MediaStatus } from "../../packages/contracts/src/index.js";
 import { CHECK_VIOLATION_CODE, FOREIGN_KEY_VIOLATION_CODE, isoTimeOf, UUID_PATTERN } from "./exhibition-support.js";
 import {
   markFailed,
@@ -38,7 +38,7 @@ const UPLOAD_WINDOW_MS = 900_000;
 const SETTLE_MARGIN_MS = 900_000;
 const ONE_HOUR_MS = 3_600_000;
 const CONCURRENT_REQUESTS = 5;
-const NOT_FOUND = { fault: ImageFault.NotFound };
+const NOT_FOUND = { fault: MediaFault.NotFound };
 
 const NOW = new Date("2031-05-04T10:00:00.000Z");
 const PAST = new Date("2020-02-03T04:05:06.007Z");
@@ -132,9 +132,9 @@ const STATES: Record<StateName, (id: string) => Promise<unknown>> = {
     markProcessing(database(), { id, startedAt: atOffset(-TEN_MINUTES_MS - 1), size: 1_000 }),
   ready: (id: string) => markReady(database(), { id, size: 1_000, variantsSize: 700 }),
   "failed processing-failed": (id: string) =>
-    markFailed(database(), { id, failure: ImageFailure.ProcessingFailed, size: 1_000 }),
-  "failed too-small": (id: string) => markFailed(database(), { id, failure: ImageFailure.TooSmall, size: 1_000 }),
-  "failed not-uploaded": (id: string) => markFailed(database(), { id, failure: ImageFailure.NotUploaded, attempt: 0 }),
+    markFailed(database(), { id, failure: MediaFailure.ProcessingFailed, size: 1_000 }),
+  "failed too-small": (id: string) => markFailed(database(), { id, failure: MediaFailure.TooSmall, size: 1_000 }),
+  "failed not-uploaded": (id: string) => markFailed(database(), { id, failure: MediaFailure.NotUploaded, attempt: 0 }),
 };
 
 async function imageInState(creatorId: string, state: StateName) {
@@ -217,7 +217,7 @@ describe("requestUpload", () => {
       NOW,
     );
 
-    expect(refused).toStrictEqual({ fault: ImageFault.OverQuota });
+    expect(refused).toStrictEqual({ fault: MediaFault.OverQuota });
     expect(idsAfterRefusal).toStrictEqual([id]);
     expect(stored).toMatchObject({ fileName: "b.jpg", status: MediaStatus.Pending });
     expect(await imageIdsOf(creatorId)).toHaveLength(2);
@@ -241,7 +241,7 @@ describe("requestUpload", () => {
       NOW,
     );
 
-    expect(refused).toStrictEqual({ fault: ImageFault.OverQuota });
+    expect(refused).toStrictEqual({ fault: MediaFault.OverQuota });
     expect(stored).toMatchObject({ fileName: "b.jpg", status: MediaStatus.Pending });
   });
 
@@ -249,7 +249,7 @@ describe("requestUpload", () => {
     const creatorId = await newCreator();
     const otherCreatorId = await newCreator();
     const neverUploaded = await requestImage(database(), { creatorId, now: NOW, size: 5_000 });
-    await markFailed(database(), { id: neverUploaded.id, failure: ImageFailure.NotUploaded, attempt: 0 });
+    await markFailed(database(), { id: neverUploaded.id, failure: MediaFailure.NotUploaded, attempt: 0 });
     const ready = await requestImage(database(), { creatorId, now: NOW });
     await markReady(database(), { id: ready.id, size: QUOTA_BYTES - 1_000, variantsSize: 0 });
     const others = await requestImage(database(), { creatorId: otherCreatorId, now: NOW, size: TWENTY_MB });
@@ -274,7 +274,7 @@ describe("requestUpload", () => {
       NOW,
     );
 
-    expect(refused).toStrictEqual({ fault: ImageFault.TooLarge });
+    expect(refused).toStrictEqual({ fault: MediaFault.TooLarge });
     expect(await imageIdsOf(creatorId)).toStrictEqual([]);
   });
 
@@ -295,7 +295,7 @@ describe("requestUpload", () => {
     const refused = answers.filter((answer) => "fault" in answer);
 
     expect(refused).toStrictEqual(
-      Array.from({ length: CONCURRENT_REQUESTS - 1 }, () => ({ fault: ImageFault.OverQuota })),
+      Array.from({ length: CONCURRENT_REQUESTS - 1 }, () => ({ fault: MediaFault.OverQuota })),
     );
     expect(await imageIdsOf(creatorId)).toHaveLength(2);
     expect((await store().list(creatorId, NOW)).usedBytes).toBe(QUOTA_BYTES - 5 * 1024 * 1024);
@@ -334,11 +334,11 @@ describe("list", () => {
     const ready = await requestImage(database(), { creatorId, now: NOW, size: 4_001 });
     await markReady(database(), { id: ready.id, size: 4_000, variantsSize: 500 });
     const rejected = await requestImage(database(), { creatorId, now: NOW, size: 6_001 });
-    await markFailed(database(), { id: rejected.id, failure: ImageFailure.TooSmall, size: 6_000 });
+    await markFailed(database(), { id: rejected.id, failure: MediaFailure.TooSmall, size: 6_000 });
     const neverUploaded = await requestImage(database(), { creatorId, now: NOW, size: 7_000 });
-    await markFailed(database(), { id: neverUploaded.id, failure: ImageFailure.NotUploaded, attempt: 0 });
+    await markFailed(database(), { id: neverUploaded.id, failure: MediaFailure.NotUploaded, attempt: 0 });
     const retryable = await requestImage(database(), { creatorId, now: NOW, size: 8_001 });
-    await markFailed(database(), { id: retryable.id, failure: ImageFailure.ProcessingFailed, size: 8_000 });
+    await markFailed(database(), { id: retryable.id, failure: MediaFailure.ProcessingFailed, size: 8_000 });
     await requestImage(database(), { creatorId: otherCreatorId, now: NOW, size: 99_999 });
 
     const listed = await store().list(creatorId, NOW);
@@ -360,7 +360,7 @@ describe("list", () => {
     expect(atRequest.usedBytes).toBe(5_000);
     expect(atUploadOver.usedBytes).toBe(5_000);
     expect(afterSettling.usedBytes).toBe(0);
-    expect(afterSettling.images).toMatchObject([{ id, status: MediaStatus.Failed, failure: ImageFailure.NotUploaded }]);
+    expect(afterSettling.images).toMatchObject([{ id, status: MediaStatus.Failed, failure: MediaFailure.NotUploaded }]);
   });
 
   test("should answer an image processing for more than 10 minutes as failed processing-failed", async () => {
@@ -371,7 +371,7 @@ describe("list", () => {
     const listed = await store().list(creatorId, atOffset(TEN_MINUTES_MS + 1));
 
     expect(listed.images).toStrictEqual([
-      { ...pendingAnswerOf(await storedRow(id)), status: MediaStatus.Failed, failure: ImageFailure.ProcessingFailed },
+      { ...pendingAnswerOf(await storedRow(id)), status: MediaStatus.Failed, failure: MediaFailure.ProcessingFailed },
     ]);
   });
 });
@@ -398,7 +398,7 @@ describe("read", () => {
     expect(await store().read(creatorId, id, atOffset(TEN_MINUTES_MS + 1))).toStrictEqual({
       ...answer,
       status: MediaStatus.Failed,
-      failure: ImageFailure.ProcessingFailed,
+      failure: MediaFailure.ProcessingFailed,
     });
   });
 
@@ -440,7 +440,7 @@ describe("beginProcessing", () => {
     const ready = await requestImage(database(), { creatorId, now: NOW, size: 4_001 });
     await markReady(database(), { id: ready.id, size: 4_000, variantsSize: 700 });
     const neverUploaded = await requestImage(database(), { creatorId, now: NOW, size: 9_000 });
-    await markFailed(database(), { id: neverUploaded.id, failure: ImageFailure.NotUploaded, attempt: 0 });
+    await markFailed(database(), { id: neverUploaded.id, failure: MediaFailure.NotUploaded, attempt: 0 });
     await requestImage(database(), { creatorId: otherCreatorId, now: NOW, size: 5_000 });
 
     const begun = await store().beginProcessing(creatorId, id, { isRetry: false, now: NOW, size: 1_000 });
@@ -451,7 +451,7 @@ describe("beginProcessing", () => {
   test("should set a retried processing-failed image processing in the next attempt from now, keep its stored size and clear its failure", async () => {
     const creatorId = await newCreator();
     const { id } = await requestImage(database(), { creatorId, now: atOffset(-ONE_HOUR_MS) });
-    await markFailed(database(), { id, failure: ImageFailure.ProcessingFailed, size: 2_500, attempt: 3 });
+    await markFailed(database(), { id, failure: MediaFailure.ProcessingFailed, size: 2_500, attempt: 3 });
     const before = await storedRow(id);
 
     const begun = await store().beginProcessing(creatorId, id, { isRetry: true, now: NOW });
@@ -505,22 +505,22 @@ describe("beginProcessing", () => {
       { attempt: 1, declaredType: ImageType.Jpeg, originalKey: `${creatorId}/${id}`, usedBytesOthers: 0 },
     ]);
     expect(refused).toStrictEqual(
-      Array.from({ length: CONCURRENT_REQUESTS - 1 }, () => ({ fault: ImageFault.Processing })),
+      Array.from({ length: CONCURRENT_REQUESTS - 1 }, () => ({ fault: MediaFault.Processing })),
     );
     expect(await storedRow(id)).toMatchObject({ status: "processing", attempt: 1 });
   });
 
   test.each([
-    { state: "pending", isRetry: true, fault: ImageFault.NotUploaded },
-    { state: "processing for exactly 10 minutes", isRetry: false, fault: ImageFault.Processing },
-    { state: "processing for exactly 10 minutes", isRetry: true, fault: ImageFault.Processing },
-    { state: "ready", isRetry: false, fault: ImageFault.AlreadyProcessed },
-    { state: "ready", isRetry: true, fault: ImageFault.AlreadyProcessed },
-    { state: "failed processing-failed", isRetry: false, fault: ImageFault.AlreadyProcessed },
-    { state: "failed too-small", isRetry: false, fault: ImageFault.NotRetryable },
-    { state: "failed too-small", isRetry: true, fault: ImageFault.NotRetryable },
-    { state: "failed not-uploaded", isRetry: false, fault: ImageFault.NotRetryable },
-    { state: "failed not-uploaded", isRetry: true, fault: ImageFault.NotRetryable },
+    { state: "pending", isRetry: true, fault: MediaFault.NotUploaded },
+    { state: "processing for exactly 10 minutes", isRetry: false, fault: MediaFault.Processing },
+    { state: "processing for exactly 10 minutes", isRetry: true, fault: MediaFault.Processing },
+    { state: "ready", isRetry: false, fault: MediaFault.AlreadyProcessed },
+    { state: "ready", isRetry: true, fault: MediaFault.AlreadyProcessed },
+    { state: "failed processing-failed", isRetry: false, fault: MediaFault.AlreadyProcessed },
+    { state: "failed too-small", isRetry: false, fault: MediaFault.NotRetryable },
+    { state: "failed too-small", isRetry: true, fault: MediaFault.NotRetryable },
+    { state: "failed not-uploaded", isRetry: false, fault: MediaFault.NotRetryable },
+    { state: "failed not-uploaded", isRetry: true, fault: MediaFault.NotRetryable },
   ] as const)(
     "should answer $fault to the owner's $state image (retry: $isRetry) and change nothing",
     async ({ state, isRetry, fault }) => {
@@ -573,12 +573,12 @@ describe("finish", () => {
     const { creatorId, id } = await confirmedImage();
     const before = await storedRow(id);
 
-    await store().finish({ id, attempt: 1, result: { failure: ImageFailure.TooSmall }, now: atOffset(5_000) });
+    await store().finish({ id, attempt: 1, result: { failure: MediaFailure.TooSmall }, now: atOffset(5_000) });
 
     expect(await storedRow(id)).toStrictEqual({ ...before, status: "failed", failure: "too-small", size: 1_000 });
     expect(await store().read(creatorId, id, atOffset(5_000))).toMatchObject({
       status: MediaStatus.Failed,
-      failure: ImageFailure.TooSmall,
+      failure: MediaFailure.TooSmall,
       variants: null,
     });
   });
@@ -602,7 +602,7 @@ describe("finish", () => {
     expect(await store().read(creatorId, id, late)).toStrictEqual({
       ...pendingAnswerOf(before),
       status: MediaStatus.Failed,
-      failure: ImageFailure.ProcessingFailed,
+      failure: MediaFailure.ProcessingFailed,
     });
   });
 
@@ -616,14 +616,14 @@ describe("finish", () => {
     expect(await storedRow(id)).toStrictEqual(before);
     expect(await store().read(creatorId, id, NOW)).toMatchObject({
       status: MediaStatus.Failed,
-      failure: ImageFailure.ProcessingFailed,
+      failure: MediaFailure.ProcessingFailed,
       variants: null,
     });
   });
 
   test("should change nothing for an older attempt's result, and store the current attempt's", async () => {
     const { creatorId, id } = await confirmedImage();
-    await store().finish({ id, attempt: 1, result: { failure: ImageFailure.ProcessingFailed }, now: atOffset(1_000) });
+    await store().finish({ id, attempt: 1, result: { failure: MediaFailure.ProcessingFailed }, now: atOffset(1_000) });
     await store().beginProcessing(creatorId, id, { isRetry: true, now: atOffset(2_000) });
     const retried = await storedRow(id);
 
@@ -642,13 +642,13 @@ describe("finish", () => {
     const ready = await storedRow(id);
     const later = atOffset(ONE_HOUR_MS);
 
-    await store().finish({ id, attempt: 1, result: { failure: ImageFailure.ProcessingFailed }, now: atOffset(2_000) });
+    await store().finish({ id, attempt: 1, result: { failure: MediaFailure.ProcessingFailed }, now: atOffset(2_000) });
     const confirmed = await store().beginProcessing(creatorId, id, { isRetry: false, now: later, size: 5 });
     const retried = await store().beginProcessing(creatorId, id, { isRetry: true, now: later });
     await store().settle(creatorId, id, atOffset(UPLOAD_WINDOW_MS + SETTLE_MARGIN_MS + ONE_HOUR_MS));
 
-    expect(confirmed).toStrictEqual({ fault: ImageFault.AlreadyProcessed });
-    expect(retried).toStrictEqual({ fault: ImageFault.AlreadyProcessed });
+    expect(confirmed).toStrictEqual({ fault: MediaFault.AlreadyProcessed });
+    expect(retried).toStrictEqual({ fault: MediaFault.AlreadyProcessed });
     expect(await storedRow(id)).toStrictEqual(ready);
   });
 });
@@ -672,7 +672,7 @@ describe("the clock", () => {
       size: 1_000,
     });
 
-    expect(answer).toStrictEqual({ fault: ImageFault.Processing });
+    expect(answer).toStrictEqual({ fault: MediaFault.Processing });
   });
 
   test("should find the upload of an image requested years before the database's clock over only 30 minutes after its request", async () => {

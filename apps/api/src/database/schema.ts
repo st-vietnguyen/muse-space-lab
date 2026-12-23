@@ -3,17 +3,16 @@ import {
   ExhibitionStatus,
   IMAGE_MAX_BYTES,
   type ImageCopy,
-  ImageFailure,
   ImageType,
   type ImageVariant,
+  MediaFailure,
+  MediaKind,
   MediaStatus,
   Role,
   RoomTemplate,
 } from "@musespace/contracts";
 import { sql } from "drizzle-orm";
 import { boolean, check, index, integer, jsonb, pgTable, text, timestamp, uuid } from "drizzle-orm/pg-core";
-
-import { MediaKind } from "../enums/index.js";
 
 // The Drizzle schema. Each table is declared with `.enableRLS()` and no policy (spec 008). A named value is a text
 // column with a check, not a Postgres enum type: a new type would carry PUBLIC's default `USAGE` grant (plan 009, "The
@@ -98,7 +97,7 @@ export const mediaAssets = pgTable(
     declaredSize: integer("declared_size").notNull(),
     size: integer("size"),
     status: text("status").$type<MediaStatus>().notNull().default(MediaStatus.Pending),
-    failure: text("failure").$type<ImageFailure>(),
+    failure: text("failure").$type<MediaFailure>(),
     attempt: integer("attempt").notNull().default(0),
     processingStartedAt: timestamp("processing_started_at", { withTimezone: true }),
     uploadExpiresAt: timestamp("upload_expires_at", { withTimezone: true }).notNull(),
@@ -117,7 +116,7 @@ export const mediaAssets = pgTable(
       sql`${table.declaredSize} between 1 and ${sql.raw(String(IMAGE_MAX_BYTES))}`,
     ),
     check("media_assets_status_check", sql`${table.status} in (${sqlValuesOf(MediaStatus)})`),
-    check("media_assets_failure_check", sql`${table.failure} in (${sqlValuesOf(ImageFailure)})`),
+    check("media_assets_failure_check", sql`${table.failure} in (${sqlValuesOf(MediaFailure)})`),
     check("media_assets_attempt_check", sql`${table.attempt} >= 0`),
     check(
       "media_assets_variants_check",
