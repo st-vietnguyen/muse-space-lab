@@ -1,5 +1,8 @@
 import type { GalleryTemplate, Slot, Spotlight } from "../template.js";
 
+// The surfaces' base colours, which the lightmaps multiply: one value each, for `surfaces` and the realistic look.
+const COLOURS = { wall: "#2b2a2e", floor: "#3a3836", ceiling: "#1e1d20" } as const;
+
 const SLOT_SIZE = { maxWidth: 2.2, maxHeight: 1.7 } as const;
 
 // The spotlights hang from the ceiling, this far into the room from the wall they light, and this high.
@@ -25,7 +28,7 @@ const spotlightOf = ({ id, center, normal }: Slot): Spotlight => ({
     z: center.z + normal.z * SPOTLIGHT_REACH,
   },
   target: center,
-  coneDegrees: 24,
+  coneDegrees: 32,
   softness: 0.35,
   brightness: 1,
 });
@@ -36,21 +39,21 @@ export const DARK_1: GalleryTemplate = {
   id: "dark",
   version: 1,
   room: { width: 14, depth: 9, height: 4.2 },
-  surfaces: { wall: "#2b2a2e", floor: "#3a3836", ceiling: "#1e1d20" },
+  surfaces: COLOURS,
   light: { sky: "#d8d4cc", ground: "#2a2826", intensity: 0.6 },
   camera: { verticalFovDegrees: 50, fill: 0.7, wallMargin: 0.5 },
   slots: SLOTS,
   realism: {
     surfaces: {
-      wall: { colour: "#2b2a2e", roughness: 0.9, metalness: 0 },
-      floor: { colour: "#3a3836", roughness: 0.35, metalness: 0 },
-      ceiling: { colour: "#1e1d20", roughness: 0.95, metalness: 0 },
+      wall: { colour: COLOURS.wall, roughness: 0.9, metalness: 0 },
+      floor: { colour: COLOURS.floor, roughness: 0.35, metalness: 0 },
+      ceiling: { colour: COLOURS.ceiling, roughness: 0.95, metalness: 0 },
     },
     spotlights: SLOTS.map(spotlightOf),
     roomBrightness: 0.12,
     edgeDarkening: { width: 0.6, strength: 0.45 },
     environmentIntensity: 0.25,
-    frame: { border: 0.05, depth: 0.04, colour: "#1a1816", shadow: { spread: 0.08, drop: 0.05, strength: 0.55 } },
+    frame: { border: 0.05, depth: 0.04, colour: "#1a1816", shadow: { spread: 0.08, drop: 0.05, strength: 0.7 } },
     reflection: { strength: 0.25 },
     glow: { strength: 0.6, radius: 0.4, threshold: 0.85 },
   },

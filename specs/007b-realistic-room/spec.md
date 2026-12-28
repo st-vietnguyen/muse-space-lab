@@ -110,8 +110,8 @@ As the owner, I see on every push that the dark room still works.
 
 ### Loading
 
-- **FR-011** The room MUST be shown (the first view) once what it needs for that view has arrived: its shape, its surfaces at their base size, its light, its frames and every gallery image (006 FR-015). Until then "Loading gallery…" is shown, as today.
-- **FR-012** Sharper surfaces MAY arrive after the first view. While they load the Visitor can move as usual. When one arrives, the picture MUST NOT jump or flash: no change of the camera, no blank frame, and no change of brightness the Visitor can see as a flash.
+- **FR-011** The room MUST be shown (the first view) once what it needs for that view has arrived: its shape, its surfaces at their base size, its light (the baked light of its surfaces; the environment light that gives them their sheen MAY follow, FR-012), its frames and every gallery image (006 FR-015). Until then "Loading gallery…" is shown, as today.
+- **FR-012** Sharper surfaces, and the environment light that gives the surfaces their sheen, MAY arrive after the first view. While they load the Visitor can move as usual. When one arrives, the picture MUST NOT jump or flash: no change of the camera, no blank frame, and no change of brightness the Visitor can see as a flash.
 - **FR-013** A failure of what FR-011 needs MUST fail the room (the grid, spec 007); a failure of a sharper surface MUST NOT.
 - **FR-014** Before the first view, the dark sample MUST download at most 3 MB in all (the page, its code and the room's files; HLD §12.1). This one target does not depend on the device, so a test checks it.
 

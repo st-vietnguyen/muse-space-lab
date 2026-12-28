@@ -5,17 +5,26 @@ import {
   overviewPose,
   type Point3,
   type Pose,
+  type RealisticLook,
 } from "@musespace/gallery-layout";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { memo, useEffect, useRef, useState } from "react";
-import { type Camera, Quaternion, type Texture, TextureLoader, Vector3 } from "three";
+import { AlwaysStencilFunc, type Camera, ReplaceStencilOp, type Texture, TextureLoader } from "three";
 
 import { directionOf, MOVE_MS, poseDuring } from "./camera-move.js";
 import { GalleryStatus } from "./enums/index.js";
+import { ARTWORK_STENCIL, loadRoomTextures, RealisticRoom, type RoomTextures } from "./realistic-room.js";
+import { roomFilesOf } from "./rooms/index.js";
+import { turnedToFace } from "./turned-to-face.js";
 
 export type GalleryArtwork = HungArtwork & { imageUrl: string };
 
-type LoadedTextures = { artworks: readonly GalleryArtwork[]; byArtworkId: ReadonlyMap<string, Texture> };
+// A realistic room's look and its loaded files.
+type RealisticTextures = { look: RealisticLook; textures: RoomTextures };
+
+type GalleryTextures = { byArtworkId: ReadonlyMap<string, Texture>; room: RealisticTextures | null };
+
+type LoadedTextures = GalleryTextures & { artworks: readonly GalleryArtwork[]; template: GalleryTemplate };
 
 // A move under way: the pose it started from and the time of its first frame (`null` until that frame).
 type CameraMove = { from: Pose; startedAt: number | null };
@@ -29,15 +38,13 @@ type ViewedPoseInput = {
 
 // How far an artwork hangs in front of its wall, in metres, so that the two never draw into each other.
 const WALL_GAP = 0.01;
+// In a realistic room the artworks are drawn after everything else.
+const OVER_ROOM_ORDER = 1;
+// A realistic room's glow needs a stencil buffer; minimal@1 keeps the canvas it has (spec 007b FR-003).
+const REALISTIC_CANVAS = { stencil: true } as const;
 // A room's light intensity counts 1 as the light that shows a surface facing it in the surface's own colour; Three.js
 // divides diffuse light by π.
 const LIGHT_UNIT = Math.PI;
-// A plane faces along +z before it is turned.
-const PLANE_FACING = new Vector3(0, 0, 1);
-
-const turnedToFace = ({ x, y, z }: Point3): Quaternion =>
-  new Quaternion().setFromUnitVectors(PLANE_FACING, new Vector3(x, y, z));
-
 // Spec 006 FR-007, FR-008: the pose that shows the viewed artwork, or the whole room, for the view's shape.
 const viewedPose = ({ template, artworks, viewedArtworkId, aspect }: ViewedPoseInput): Pose => {
   const viewed = artworks.find(({ artworkId }) => artworkId === viewedArtworkId);
@@ -51,13 +58,15 @@ const placeCamera = (camera: Camera, pose: Pose): Pose => {
   return pose;
 };
 
-// Spec 006 FR-015: every gallery image is loaded before the room is shown; one failure fails the room. `Ready` is
-// reported by the camera rig, once the room is in the canvas. The textures are disposed when the artworks change or
+// Spec 006 FR-015: every gallery image is loaded before the room is shown; one failure fails the room. Spec 007b
+// FR-011, FR-013: a realistic room's base pictures and lightmaps load with them, on the same terms. `Ready` is reported
+// by the camera rig, once the room is in the canvas. The textures are disposed when the artworks or the room change or
 // the view leaves the page: React Three Fiber does not dispose them.
 const useGalleryTextures = (
+  template: GalleryTemplate,
   artworks: readonly GalleryArtwork[],
   onStatusChange: (status: GalleryStatus) => void,
-): ReadonlyMap<string, Texture> | null => {
+): GalleryTextures | null => {
   const [loaded, setLoaded] = useState<LoadedTextures | null>(null);
 
   useEffect(() => {
@@ -68,18 +77,24 @@ const useGalleryTextures = (
       isActive = false;
       textures.splice(0).forEach((texture) => texture.dispose());
     };
-    const load = async ({ artworkId, imageUrl }: GalleryArtwork): Promise<[string, Texture]> => {
-      const texture = await loader.loadAsync(imageUrl);
+    const load = async (url: string): Promise<Texture> => {
+      const texture = await loader.loadAsync(url);
       // A texture that arrives after a failure or a clean-up is not kept.
       if (isActive) textures.push(texture);
       else texture.dispose();
-      return [artworkId, texture];
+      return texture;
     };
+    const loadArtwork = async ({ artworkId, imageUrl }: GalleryArtwork): Promise<[string, Texture]> => [
+      artworkId,
+      await load(imageUrl),
+    ];
+    const loadRoom = async (look: RealisticLook | undefined): Promise<RealisticTextures | null> =>
+      look === undefined ? null : { look, textures: await loadRoomTextures(roomFilesOf(template), load) };
     onStatusChange(GalleryStatus.Loading);
-    Promise.all(artworks.map(load)).then(
-      (entries) => {
+    Promise.all([Promise.all(artworks.map(loadArtwork)), loadRoom(template.realism)]).then(
+      ([entries, room]) => {
         if (!isActive) return;
-        setLoaded({ artworks, byArtworkId: new Map(entries) });
+        setLoaded({ artworks, template, byArtworkId: new Map(entries), room });
       },
       () => {
         if (!isActive) return;
@@ -88,9 +103,9 @@ const useGalleryTextures = (
       },
     );
     return release;
-  }, [artworks, onStatusChange]);
+  }, [template, artworks, onStatusChange]);
 
-  return loaded?.artworks === artworks ? loaded.byArtworkId : null;
+  return loaded?.artworks === artworks && loaded.template === template ? loaded : null;
 };
 
 type SurfaceProps = { center: Point3; normal: Point3; width: number; height: number; colour: string };
@@ -149,18 +164,40 @@ const Room = ({ template: { room, surfaces, light } }: RoomProps) => {
   );
 };
 
-type ArtworkProps = { artwork: GalleryArtwork; texture: Texture | undefined; onSelect: (artworkId: string) => void };
+type ArtworkProps = {
+  artwork: GalleryArtwork;
+  texture: Texture | undefined;
+  isOverRoom: boolean;
+  onSelect: (artworkId: string) => void;
+};
 
 // Spec 006 FR-013: unlit and without tone mapping, so the image's own colours reach the screen. FR-016: a click on it
-// is reported; the room's surfaces have no handler, so a click on them reports nothing.
-const Artwork = ({ artwork: { artworkId, center, normal, width, height }, texture, onSelect }: ArtworkProps) => (
+// is reported; the room's surfaces have no handler, so a click on them reports nothing. Spec 007b FR-006, FR-007: in a
+// realistic room (`isOverRoom`) it is drawn last and over everything of the room, so neither its frame's depth nor a
+// shadow covers any of it, and it marks its pixels in the stencil, which the glow leaves alone.
+const Artwork = ({
+  artwork: { artworkId, center, normal, width, height },
+  texture,
+  isOverRoom,
+  onSelect,
+}: ArtworkProps) => (
   <mesh
     position={[center.x + normal.x * WALL_GAP, center.y + normal.y * WALL_GAP, center.z + normal.z * WALL_GAP]}
     quaternion={turnedToFace(normal)}
+    renderOrder={isOverRoom ? OVER_ROOM_ORDER : 0}
     onClick={() => onSelect(artworkId)}
   >
     <planeGeometry args={[width, height]} />
-    <meshBasicMaterial map={texture} toneMapped={false} />
+    <meshBasicMaterial
+      map={texture}
+      toneMapped={false}
+      transparent={isOverRoom}
+      depthTest={!isOverRoom}
+      stencilWrite={isOverRoom}
+      stencilRef={ARTWORK_STENCIL}
+      stencilFunc={AlwaysStencilFunc}
+      stencilZPass={ReplaceStencilOp}
+    />
   </mesh>
 );
 
@@ -276,7 +313,7 @@ const GalleryScene = ({
   onMovingChange,
   onStatusChange,
 }: GalleryCanvasProps) => {
-  const textures = useGalleryTextures(artworks, onStatusChange);
+  const textures = useGalleryTextures(template, artworks, onStatusChange);
 
   if (textures === null) return null;
   return (
@@ -285,6 +322,7 @@ const GalleryScene = ({
       frameloop={isPaused ? "never" : "demand"}
       resize={{ scroll: false }}
       camera={{ fov: template.camera.verticalFovDegrees }}
+      gl={textures.room === null ? undefined : REALISTIC_CANVAS}
     >
       <CameraRig
         template={template}
@@ -294,12 +332,17 @@ const GalleryScene = ({
         onMovingChange={onMovingChange}
         onStatusChange={onStatusChange}
       />
-      <Room template={template} />
+      {textures.room === null ? (
+        <Room template={template} />
+      ) : (
+        <RealisticRoom template={template} artworks={artworks} {...textures.room} />
+      )}
       {artworks.map((artwork) => (
         <Artwork
           key={artwork.artworkId}
           artwork={artwork}
-          texture={textures.get(artwork.artworkId)}
+          texture={textures.byArtworkId.get(artwork.artworkId)}
+          isOverRoom={textures.room !== null}
           onSelect={onSelect}
         />
       ))}
