@@ -34,6 +34,9 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T006 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: audio-memory.test b32a857589, image-memory.test 8a0ad13375, integration/media-support 41aad35fb3 | implementer (fix) 83 845 · 2.0; reviewer 72 747 · 0.8 |
 | T006 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | None rejected. Should-fix (the memory sampling copied from the image child) and 1 nit (deadline written two ways) fixed (checked in round 2): `measure-memory.ts`. Nit left: the names `worst`/`valid` in both the child and the reviewed test | implementer 90 094 · 5.6, fix 98 579 · 2.1; reviewer 81 538 · 0.8 |
 | T006 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Lead run: lint, typecheck, unit 4527, coverage, integration audio-memory + image-memory 12 pass; peaks: worst audio 236–261 MB (4–6 s), valid 172–196 MB, image 257 MB; e2e not applicable | reviewer 91 296 · 0.4 |
+| T007 tests | 1 | CHANGES | 0 / 0 / 0 / 1 / 0 | [needs-owner] `docs/HLD.md` on the branch (not T007): closed in round 2 with the owner's two answers word for word (lines 64, 71). T007 itself: no findings | implementer 30 678 · 1.0; reviewer 39 872 · 0.8 |
+| T007 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blob: integration/storage.test ba92c73f5f | reviewer 42 246 · 1.2 |
+| T007 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | — No source code; lead run: lint, typecheck, unit 4527, coverage, integration storage 14 pass; e2e not applicable. Box and log in a second commit (the first carried only the test) | reviewer 30 125 · 0.5 |
 
 ## Decisions taken while drafting
 

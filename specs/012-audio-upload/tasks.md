@@ -73,7 +73,7 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
 
 ## US1, US2 — Storage, the table, the routes
 
-- [ ] **T007** `logic` (it changes a reviewed test file, so the tests review checks that no check is lost) `tests/integration/storage.test.ts` uses `removeStoredFiles` of `tests/integration/media-support.ts` for its clean-up instead of its own copy (011 "Outside this feature"). No behaviour changes.
+- [x] **T007** `logic` (it changes a reviewed test file, so the tests review checks that no check is lost) `tests/integration/storage.test.ts` uses `removeStoredFiles` of `tests/integration/media-support.ts` for its clean-up instead of its own copy (011 "Outside this feature"). No behaviour changes.
   Tests: the file's existing tests pin it; they pass before and after (the reason given, CLAUDE.md §2 Implement step 1); `removeStoredFiles` is unchanged.
   Files: `tests/integration/storage.test.ts`
 
