@@ -26,7 +26,7 @@ const server = buildServer({
   }),
   webOrigin,
   exhibitions: exhibitionStore(connection.database),
-  // One queue per server process: one image is processed at a time (FR-014).
+  // One queue per server process: one file is processed at a time, images and audio together (spec 012 FR-015).
   media: {
     store: mediaStore(connection.database),
     storage: s3MediaStorage(storage),

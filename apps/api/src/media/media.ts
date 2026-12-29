@@ -40,10 +40,10 @@ export type StoredMediaAudio = Omit<MediaAudio, "variants"> & {
 };
 
 /** A file of each kind as the store answers it. */
-type StoredFileOf = { [MediaKind.Image]: StoredMediaImage; [MediaKind.Audio]: StoredMediaAudio };
+export type StoredFileOf = { [MediaKind.Image]: StoredMediaImage; [MediaKind.Audio]: StoredMediaAudio };
 
 /** The creator's files of one kind, under the name the API gives them, with the storage used by every kind (FR-011). */
-type StoredLibraryOf = {
+export type StoredLibraryOf = {
   [MediaKind.Image]: { images: StoredMediaImage[]; usedBytes: number };
   [MediaKind.Audio]: { audio: StoredMediaAudio[]; usedBytes: number };
 };
@@ -73,7 +73,7 @@ export type FinishedAudio =
       variantsSize: number;
     };
 
-type FinishedOf = { [MediaKind.Image]: FinishedImage; [MediaKind.Audio]: FinishedAudio };
+export type FinishedOf = { [MediaKind.Image]: FinishedImage; [MediaKind.Audio]: FinishedAudio };
 
 /** What a processing attempt of a file of the kind needs, once it has begun. */
 export type BegunProcessing<Kind extends MediaKind = MediaKind> = {

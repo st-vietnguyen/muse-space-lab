@@ -8,11 +8,21 @@ import { mediaStore } from "../../apps/api/src/media/media.js";
 import { type OneAtATime, oneAtATime } from "../../apps/api/src/media/one-at-a-time.js";
 import { s3MediaStorage } from "../../apps/api/src/media/storage.js";
 import { buildServer } from "../../apps/api/src/server.js";
-import { ImageType, type ImageUpload, MediaFailure, type MediaImage } from "../../packages/contracts/src/index.js";
+import {
+  AudioType,
+  type AudioUpload,
+  ImageType,
+  type ImageUpload,
+  type MediaAudio,
+  MediaFailure,
+  type MediaImage,
+} from "../../packages/contracts/src/index.js";
 import { exhibitionStoreWith, mediaWith } from "../api/support.js";
+import { m4aOf, MIXED_MP3, mp3Of, wavOf } from "../audio.js";
 import { imageOf, svgOf } from "../images.js";
 import { answerOf, type RouteRequest, useSignedInCreators, UUID_PATTERN } from "./exhibition-support.js";
 import {
+  markAudioReady,
   markFailed,
   markReady,
   removeStoredFiles,
@@ -31,6 +41,11 @@ import { useLocalDatabase } from "./support.js";
 // nothing. Five confirms at once are processed one at a time: every storage read and write of an attempt, and its
 // finish, happen inside the one task the queue runs. Every address is new to the sign-in service; the invitations,
 // creator records, images and stored files a test makes are removed after it or after the file.
+// Spec 012 T010: the same for narration files at `/media/audio` (FR-001 to FR-017, SC-003, SC-004): an MP3 and an M4A
+// are ready with their lengths, their copy byte for byte the original with its type; a WAV, an M4A whose header and
+// samples disagree, and an MP3 over 5 minutes are rejected with their reasons. A file asked for at the routes of the
+// other kind, and a second creator's every request on the first's narration, are answered not-found and change nothing.
+// An image and two narration files confirmed at once are processed one at a time in the one queue.
 
 const WEB_ORIGIN = "http://localhost:5173";
 const ORIGINAL_BUCKET = "media-original";
@@ -130,23 +145,43 @@ async function mediaCreator(label: string) {
   return creator;
 }
 
-// An upload request of the file, which must be accepted; its original's key is removed after the file.
-async function requestUpload(
-  { userId, authorization }: { userId: string; authorization: string },
-  file: Buffer,
-  { fileName = "harbour.jpg", type = ImageType.Jpeg }: { fileName?: string; type?: ImageType } = {},
+type Creator = { userId: string; authorization: string };
+
+// An upload request at the kind's path, which must be accepted; its original's key is removed after the file.
+async function acceptedUpload<Upload>(
+  { userId, authorization }: Creator,
+  { url, body, idOf }: { url: string; body: Record<string, unknown>; idOf: (accepted: Upload) => string },
 ) {
-  const answer = await send({
-    method: "POST",
-    url: "/media/images",
-    authorization,
-    body: { fileName, type, size: file.length },
-  });
+  const answer = await send({ method: "POST", url, authorization, body });
   if (answer.statusCode !== 201) throw new Error(`The upload request answered ${answer.statusCode}`);
-  const accepted = answer.body as ImageUpload;
-  originalKeys.push(`${userId}/${accepted.image.id}`);
+  const accepted = answer.body as Upload;
+  originalKeys.push(`${userId}/${idOf(accepted)}`);
   return accepted;
 }
+
+// An upload request of the image file, which must be accepted.
+const requestUpload = (
+  creator: Creator,
+  file: Buffer,
+  { fileName = "harbour.jpg", type = ImageType.Jpeg }: { fileName?: string; type?: ImageType } = {},
+) =>
+  acceptedUpload<ImageUpload>(creator, {
+    url: "/media/images",
+    body: { fileName, type, size: file.length },
+    idOf: ({ image }) => image.id,
+  });
+
+// Spec 012: an upload request of the narration file, which must be accepted.
+const requestAudioUpload = (
+  creator: Creator,
+  file: Buffer,
+  { fileName = "narration.mp3", type = AudioType.Mpeg }: { fileName?: string; type?: AudioType } = {},
+) =>
+  acceptedUpload<AudioUpload>(creator, {
+    url: "/media/audio",
+    body: { fileName, type, size: file.length },
+    idOf: ({ audio }) => audio.id,
+  });
 
 // The file sent to the upload address with fetch, as the website sends it; storage must store it.
 async function put({ url, headers }: ImageUpload["upload"], file: Buffer) {
@@ -161,8 +196,18 @@ async function uploadedImage(creator: { userId: string; authorization: string },
   return image.id;
 }
 
+// A narration file of the creator uploaded and not yet confirmed: its id.
+async function uploadedAudio(creator: Creator, file: Buffer, type = AudioType.Mpeg) {
+  const { audio, upload } = await requestAudioUpload(creator, file, { type });
+  await put(upload, file);
+  return audio.id;
+}
+
 const confirm = (authorization: string, id: string) =>
   send({ method: "POST", url: `/media/images/${id}/confirm`, authorization });
+
+const confirmAudio = (authorization: string, id: string) =>
+  send({ method: "POST", url: `/media/audio/${id}/confirm`, authorization });
 
 async function storedRow(id: string) {
   const row = await storedImageRowOf(connection.database, id);
@@ -355,6 +400,269 @@ describe("five confirms at once", () => {
       expect(record.taskCount).toBe(CONCURRENT_CONFIRMS);
       // Per attempt: one read of the original, three copies written, one finish.
       expect(record.runningAtWork).toStrictEqual(Array.from({ length: CONCURRENT_CONFIRMS * 5 }, () => 1));
+    },
+  );
+});
+
+// Spec 012 T010: the audio routes on the same server, store, storage and queue (FR-001 to FR-017, SC-003, SC-004).
+
+// The UUID of `UUID_PATTERN` without its anchors, inside a copy's address.
+const UUID_SOURCE = UUID_PATTERN.source.slice(1, -1);
+const AUDIO_COPY_URL_PATTERN = (extension: string) => new RegExp(`/audio/${UUID_SOURCE}/audio\\.${extension}$`);
+
+// The shortest MP3 over 5 minutes: 11,485 MPEG-1 frames of 1,152 samples at 44.1 kHz, 300,016 ms once rounded. Frames of
+// the other versions and sample rates last 24, 36, 48 or 72 ms, or 26.12 or 52.24 ms like these, and none of their
+// counts lands nearer above 300,000 ms; no MP3 lasts exactly 300,001 ms (`tests/api/process-audio.test.ts`).
+const TOO_LONG_MP3 = mp3Of({ bitRates: Array.from({ length: 11_485 }, () => 32) });
+
+describe("a narration file uploaded and confirmed by its owner", () => {
+  test.each([
+    {
+      format: "an MP3 of mixed bit rates",
+      file: MIXED_MP3,
+      fileName: "narration.mp3",
+      type: AudioType.Mpeg,
+      extension: "mp3",
+      durationMs: 26_122,
+    },
+    {
+      format: "an M4A of 42.5 s",
+      file: m4aOf({ seconds: 42.5 }),
+      fileName: "narration.m4a",
+      type: AudioType.Mp4,
+      extension: "m4a",
+      durationMs: 42_500,
+    },
+  ])(
+    "should answer $format ready with its length after a request, a PUT and a confirm, its copy byte for byte the original at its address with its type",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async ({ file, fileName, type, extension, durationMs }) => {
+      const creator = await mediaCreator("audio-ready");
+
+      const { audio, upload } = await requestAudioUpload(creator, file, { fileName, type });
+      expect(audio).toStrictEqual({
+        id: expect.stringMatching(UUID_PATTERN),
+        fileName,
+        status: "pending",
+        failure: null,
+        durationMs: null,
+        variants: null,
+        createdAt: expect.stringMatching(ISO_TIME_PATTERN),
+      });
+      expect(upload.headers).toStrictEqual({ "content-type": type });
+      await put(upload, file);
+
+      const answer = await confirmAudio(creator.authorization, audio.id);
+
+      expect(answer).toStrictEqual({
+        statusCode: 200,
+        body: {
+          ...audio,
+          status: "ready",
+          durationMs,
+          variants: { audio: { url: expect.stringMatching(AUDIO_COPY_URL_PATTERN(extension)) } },
+        },
+      });
+      const { variants } = answer.body as MediaAudio;
+      if (variants === null) throw new Error("A ready narration file has its copy");
+      expect(variants.audio.url.startsWith(`${publicUrl}/audio/`)).toBe(true);
+      const copy = await fetch(variants.audio.url);
+      expect(copy.status).toBe(200);
+      expect(copy.headers.get("content-type")).toBe(type);
+      expect(Buffer.compare(Buffer.from(await copy.arrayBuffer()), file)).toBe(0);
+      // The list counts the original and its copy, and holds only narration (FR-009, FR-011).
+      expect(await send({ method: "GET", url: "/media/audio", authorization: creator.authorization })).toStrictEqual({
+        statusCode: 200,
+        body: { audio: [answer.body], usedBytes: 2 * file.length, quotaBytes: QUOTA_BYTES },
+      });
+      expect(await send({ method: "GET", url: "/media/images", authorization: creator.authorization })).toStrictEqual({
+        statusCode: 200,
+        body: { images: [], usedBytes: 2 * file.length, quotaBytes: QUOTA_BYTES },
+      });
+      expect(await storedRow(audio.id)).toMatchObject({
+        kind: "audio",
+        declaredType: type,
+        status: "ready",
+        size: file.length,
+        durationMs,
+        variantsSize: file.length,
+        attempt: 1,
+      });
+    },
+  );
+
+  test.each([
+    {
+      case: "a WAV declared as an MP3",
+      file: wavOf({ seconds: 1 }),
+      type: AudioType.Mpeg,
+      failure: MediaFailure.UnsupportedType,
+    },
+    {
+      case: "an M4A whose header states 60 s over samples of 1,800 s",
+      file: m4aOf({ seconds: 1800, headerSeconds: 60 }),
+      type: AudioType.Mp4,
+      failure: MediaFailure.Unreadable,
+    },
+    { case: "an MP3 of 300,016 ms", file: TOO_LONG_MP3, type: AudioType.Mpeg, failure: MediaFailure.TooLong },
+  ])(
+    "should answer the confirm of $case with the file failed $failure, no length and no copy",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async ({ file, type, failure }) => {
+      const creator = await mediaCreator("audio-rejected");
+      const id = await uploadedAudio(creator, file, type);
+
+      const answer = await confirmAudio(creator.authorization, id);
+
+      expect(answer).toMatchObject({
+        statusCode: 200,
+        body: { id, status: "failed", failure, durationMs: null, variants: null },
+      });
+      expect(await storedRow(id)).toMatchObject({ status: "failed", failure, durationMs: null, variants: null });
+    },
+  );
+
+  test.each([
+    { type: "audio/wav", statusCode: 415, error: "unsupported-type" },
+    { type: "image/jpeg", statusCode: 415, error: "unsupported-type" },
+  ])(
+    "should refuse an audio upload request declared $type with $statusCode, storing nothing",
+    async ({ type, statusCode, error }) => {
+      const creator = await mediaCreator("audio-refused");
+
+      const answer = await send({
+        method: "POST",
+        url: "/media/audio",
+        authorization: creator.authorization,
+        body: { fileName: "narration.wav", type, size: 1_000 },
+      });
+
+      expect(answer).toStrictEqual({ statusCode, body: { error } });
+      expect(await send({ method: "GET", url: "/media/audio", authorization: creator.authorization })).toStrictEqual({
+        statusCode: 200,
+        body: { audio: [], usedBytes: 0, quotaBytes: QUOTA_BYTES },
+      });
+    },
+  );
+});
+
+// A file of the creator in each state a request could change, with its original stored, so a confirm or a retry that
+// reached it would process it: waiting, waiting with its upload over, ready, and failed so that a retry would process it.
+const ownFileStates = ({ markFileReady }: { markFileReady: (id: string) => Promise<unknown> }) => [
+  { state: "pending", set: () => Promise.resolve() },
+  {
+    state: "pending, its upload over",
+    set: (id: string) => setUploadExpiry(connection.database, id, new Date(Date.now() - LONG_AGO_MS)),
+  },
+  { state: "ready", set: markFileReady },
+  {
+    state: "failed processing-failed",
+    set: (id: string) => markFailed(connection.database, { id, failure: MediaFailure.ProcessingFailed, size: 1_000 }),
+  },
+];
+
+const IMAGE_STATES = ownFileStates({
+  markFileReady: (id) => markReady(connection.database, { id, size: 1_000, variantsSize: 700 }),
+});
+const AUDIO_STATES = ownFileStates({
+  markFileReady: (id) => markAudioReady(connection.database, { id, size: 1_000, variantsSize: 1_000 }),
+});
+
+// The three requests on one file at the routes of a kind, each sent after the one before it answered.
+async function answersOnFile(authorization: string, fileUrl: string) {
+  const answers = [];
+  for (const request of [
+    { method: "GET" as const, url: fileUrl },
+    { method: "POST" as const, url: `${fileUrl}/confirm` },
+    { method: "POST" as const, url: `${fileUrl}/retry` },
+  ]) {
+    answers.push(await send({ ...request, authorization }));
+  }
+  return answers;
+}
+
+describe("a file asked for at the routes of the other kind", () => {
+  test.each(IMAGE_STATES)(
+    "should answer every audio request on the owner's $state image not-found and leave its row unchanged",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async ({ set }) => {
+      const creator = await mediaCreator("audio-kind-image");
+      const id = await uploadedImage(creator, await imageOf({ type: ImageType.Jpeg, width: 1200, height: 800 }));
+      await set(id);
+      const before = await storedRow(id);
+
+      const answers = await answersOnFile(creator.authorization, `/media/audio/${id}`);
+
+      expect(answers).toStrictEqual([NOT_FOUND, NOT_FOUND, NOT_FOUND]);
+      expect(await storedRow(id)).toStrictEqual(before);
+    },
+  );
+
+  test.each(AUDIO_STATES)(
+    "should answer every image request on the owner's $state narration file not-found and leave its row unchanged",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async ({ set }) => {
+      const creator = await mediaCreator("audio-kind-audio");
+      const id = await uploadedAudio(creator, MIXED_MP3);
+      await set(id);
+      const before = await storedRow(id);
+
+      const answers = await answersOnFile(creator.authorization, `/media/images/${id}`);
+
+      expect(answers).toStrictEqual([NOT_FOUND, NOT_FOUND, NOT_FOUND]);
+      expect(await storedRow(id)).toStrictEqual(before);
+    },
+  );
+});
+
+describe("the narration file of another creator", () => {
+  test.each(AUDIO_STATES)(
+    "should answer every request of a second creator on the first's $state narration file not-found and leave its row unchanged",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async ({ set }) => {
+      const first = await mediaCreator("audio-owner");
+      const second = await mediaCreator("audio-other");
+      const id = await uploadedAudio(first, MIXED_MP3);
+      await set(id);
+      const before = await storedRow(id);
+
+      const answers = await answersOnFile(second.authorization, `/media/audio/${id}`);
+      const list = await send({ method: "GET", url: "/media/audio", authorization: second.authorization });
+      const ownRequest = await requestAudioUpload(second, Buffer.alloc(500));
+
+      expect(answers).toStrictEqual([NOT_FOUND, NOT_FOUND, NOT_FOUND]);
+      expect(list).toStrictEqual({ statusCode: 200, body: { audio: [], usedBytes: 0, quotaBytes: QUOTA_BYTES } });
+      expect(ownRequest.audio.id).not.toBe(id);
+      expect(await storedRow(id)).toStrictEqual(before);
+    },
+  );
+});
+
+describe("an image and two narration files confirmed at once", () => {
+  test(
+    "should process the files one at a time, every storage call and finish of an attempt inside the queue's one task",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async () => {
+      const creator = await mediaCreator("audio-together");
+      const imageId = await uploadedImage(creator, await imageOf({ type: ImageType.Jpeg, width: 1200, height: 800 }));
+      const audioIds = [await uploadedAudio(creator, MIXED_MP3), await uploadedAudio(creator, MIXED_MP3)];
+      Object.assign(record, { taskCount: 0, running: 0, runningAtWork: [] });
+
+      const answers = await Promise.all([
+        confirm(creator.authorization, imageId),
+        ...audioIds.map((id) => confirmAudio(creator.authorization, id)),
+      ]);
+
+      expect(
+        answers.map(({ statusCode, body }) => [statusCode, (body as MediaAudio | MediaImage).status]),
+      ).toStrictEqual([
+        [200, "ready"],
+        [200, "ready"],
+        [200, "ready"],
+      ]);
+      expect(record.taskCount).toBe(3);
+      // The image: one read, three copies, one finish; each narration file: one read, one copy, one finish.
+      expect(record.runningAtWork).toStrictEqual(Array.from({ length: 5 + 2 * 3 }, () => 1));
     },
   );
 });
