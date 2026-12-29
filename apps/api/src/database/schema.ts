@@ -1,6 +1,8 @@
 import {
   AUDIO_MAX_BYTES,
+  type AudioCopy,
   AudioType,
+  type AudioVariant,
   ContentLanguage,
   ExhibitionStatus,
   IMAGE_MAX_BYTES,
@@ -80,8 +82,12 @@ export const exhibitions = pgTable(
 /** One copy of a ready image as `media_assets.variants` holds it: its key in the public bucket and its size. */
 export type StoredImageCopy = Omit<ImageCopy, "url"> & { key: string };
 
+/** The copy of a ready narration file as `media_assets.variants` holds it: its key in the public bucket (spec 012). */
+export type StoredAudioCopy = Omit<AudioCopy, "url"> & { key: string };
+
 /**
- * A creator's uploaded file (spec 011, HLD §8.1): for now an image, waiting for its upload, processing, ready or failed.
+ * A creator's uploaded file (spec 011, spec 012, HLD §8.1): an image or narration audio, waiting for its upload,
+ * processing, ready or failed.
  * `size` is the original's real size, stored from the confirm on; `variants` holds the copies, exactly when ready (FR-012);
  * a processing row always has its start, so it times out (FR-006). The times compared are written from the server's
  * clock. No cascade from `users`: the app never deletes a user (HLD §8.4).
@@ -95,7 +101,7 @@ export const mediaAssets = pgTable(
       .references(() => users.id),
     kind: text("kind").$type<MediaKind>().notNull().default(MediaKind.Image),
     fileName: text("file_name").notNull(),
-    declaredType: text("declared_type").$type<ImageType>().notNull(),
+    declaredType: text("declared_type").$type<ImageType | AudioType>().notNull(),
     declaredSize: integer("declared_size").notNull(),
     size: integer("size"),
     status: text("status").$type<MediaStatus>().notNull().default(MediaStatus.Pending),
@@ -106,7 +112,7 @@ export const mediaAssets = pgTable(
     width: integer("width"),
     height: integer("height"),
     isSoft: boolean("is_soft").notNull().default(false),
-    variants: jsonb("variants").$type<Record<ImageVariant, StoredImageCopy>>(),
+    variants: jsonb("variants").$type<Record<ImageVariant, StoredImageCopy> | Record<AudioVariant, StoredAudioCopy>>(),
     variantsSize: integer("variants_size").notNull().default(0),
     durationMs: integer("duration_ms"),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),

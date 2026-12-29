@@ -338,7 +338,7 @@ describe("GET /media/images", () => {
       usedBytes: 12_345,
       quotaBytes: QUOTA_BYTES,
     });
-    expect(store.list.mock.calls).toStrictEqual([[SIGNED_IN_USER_ID, NOW]]);
+    expect(store.list.mock.calls).toStrictEqual([[SIGNED_IN_USER_ID, MediaKind.Image, NOW]]);
   });
 
   test("should ask the store for the signed-in creator's images when the query names another creator", async () => {
@@ -351,7 +351,7 @@ describe("GET /media/images", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toStrictEqual({ images: [], usedBytes: 0, quotaBytes: QUOTA_BYTES });
-    expect(store.list.mock.calls).toStrictEqual([[SIGNED_IN_USER_ID, NOW]]);
+    expect(store.list.mock.calls).toStrictEqual([[SIGNED_IN_USER_ID, MediaKind.Image, NOW]]);
   });
 });
 
@@ -373,7 +373,11 @@ describe("POST /media/images", () => {
     expect(response.headers["content-type"]).toContain(JSON_TYPE);
     expect(response.json()).toStrictEqual({ image: PENDING_BODY, upload: UPLOAD_ADDRESS });
     expect(store.requestUpload.mock.calls).toStrictEqual([
-      [SIGNED_IN_USER_ID, { fileName: "harbour.jpg", type: ImageType.Jpeg, size: 1_048_576 }, NOW],
+      [
+        SIGNED_IN_USER_ID,
+        { kind: MediaKind.Image, fileName: "harbour.jpg", type: ImageType.Jpeg, size: 1_048_576 },
+        NOW,
+      ],
     ]);
     expect(storage.uploadAddressOf.mock.calls).toEqual([
       [expect.objectContaining({ key: ORIGINAL_KEY, type: ImageType.Jpeg, size: 1_048_576 })],
@@ -467,6 +471,7 @@ describe("POST /media/images", () => {
     expect(response.statusCode).toBe(415);
     expect(response.json()).toStrictEqual({ error: "unsupported-type" });
     expect(store.requestUpload.mock.calls[0]?.[1]).toStrictEqual({
+      kind: MediaKind.Image,
       fileName: "harbour.jpg",
       type: "image/svg+xml",
       size: 1_048_576,
@@ -561,7 +566,7 @@ describe("GET /media/images/:id", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toStrictEqual(READY_BODY);
-    expect(store.read.mock.calls).toStrictEqual([[SIGNED_IN_USER_ID, IMAGE_ID, NOW]]);
+    expect(store.read.mock.calls).toStrictEqual([[SIGNED_IN_USER_ID, MediaKind.Image, IMAGE_ID, NOW]]);
   });
 
   test.each([
@@ -597,12 +602,12 @@ describe("POST /media/images/:id/confirm of an uploaded image", () => {
     expect(response.json()).toStrictEqual(READY_BODY);
     expect(storage.sizeOf.mock.calls.map(([key]) => key)).toStrictEqual([ORIGINAL_KEY]);
     expect(store.beginProcessing.mock.calls).toEqual([
-      [SIGNED_IN_USER_ID, IMAGE_ID, { isRetry: false, now: NOW, size: ORIGINAL.length }],
+      [SIGNED_IN_USER_ID, MediaKind.Image, IMAGE_ID, { isRetry: false, now: NOW, size: ORIGINAL.length }],
     ]);
     expect(storage.sizeOf.mock.invocationCallOrder[0]).toBeLessThan(
       store.beginProcessing.mock.invocationCallOrder[0] ?? 0,
     );
-    expect(store.read.mock.calls.at(-1)).toStrictEqual([SIGNED_IN_USER_ID, IMAGE_ID, NOW]);
+    expect(store.read.mock.calls.at(-1)).toStrictEqual([SIGNED_IN_USER_ID, MediaKind.Image, IMAGE_ID, NOW]);
     expect(store.read.mock.invocationCallOrder.at(-1)).toBeGreaterThan(store.finish.mock.invocationCallOrder[0] ?? 0);
   });
 
@@ -834,8 +839,10 @@ describe("POST /media/images/:id/retry", () => {
 
     expect(response.statusCode).toBe(200);
     expect(response.json()).toStrictEqual(READY_BODY);
-    expect(store.beginProcessing.mock.calls).toEqual([[SIGNED_IN_USER_ID, IMAGE_ID, { isRetry: true, now: NOW }]]);
-    expect(store.beginProcessing.mock.calls[0]?.[2].size).toBeUndefined();
+    expect(store.beginProcessing.mock.calls).toEqual([
+      [SIGNED_IN_USER_ID, MediaKind.Image, IMAGE_ID, { isRetry: true, now: NOW }],
+    ]);
+    expect(store.beginProcessing.mock.calls[0]?.[3].size).toBeUndefined();
     expect(storage.readOriginal.mock.calls.map(([key]) => key)).toStrictEqual([ORIGINAL_KEY]);
     expect(finishedWith(store)).toMatchObject({
       id: IMAGE_ID,
@@ -933,7 +940,7 @@ describe("the processing queue", () => {
 
       expect(response.statusCode).toBe(200);
       expect(response.json()).toStrictEqual(FAILED_BODY);
-      expect(store.beginProcessing.mock.calls[0]?.[2].now).toStrictEqual(NOW);
+      expect(store.beginProcessing.mock.calls[0]?.[3].now).toStrictEqual(NOW);
       expect(finishedWith(store)).toStrictEqual({ id: IMAGE_ID, attempt: 3, result: FAILED_RESULT, now: turnAt });
       expect(storage.readOriginal).not.toHaveBeenCalled();
       expect(storage.writeCopy).not.toHaveBeenCalled();
@@ -950,8 +957,8 @@ describe("the processing queue", () => {
       const queue = queueMovingClock(clock, [atOffset(TEN_MINUTES_MS - LEFT_AT_TURN_MS), atOffset(1_000)]);
       const begunOf = (id: string): BegunProcessing => ({ ...BEGUN, originalKey: `${SIGNED_IN_USER_ID}/${id}` });
       const store = mediaStoreWith({
-        read: (_creatorId, id) => Promise.resolve({ ...FAILED_IMAGE, id }),
-        beginProcessing: (_creatorId, id) => Promise.resolve(begunOf(id)),
+        read: (_creatorId, _kind, id) => Promise.resolve({ ...FAILED_IMAGE, id }),
+        beginProcessing: (_creatorId, _kind, id) => Promise.resolve(begunOf(id)),
         finish: () => Promise.resolve(),
       });
       let abortedAfterMs: number | undefined;

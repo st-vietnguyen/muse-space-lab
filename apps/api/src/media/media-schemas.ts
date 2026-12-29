@@ -1,4 +1,4 @@
-import { FILE_NAME_MAX_LENGTH } from "@musespace/contracts";
+import { FILE_NAME_MAX_LENGTH, type MediaKind } from "@musespace/contracts";
 import { z } from "zod";
 
 import { hasNoNullCharacter } from "../text.js";
@@ -22,3 +22,6 @@ export const imageUploadRequestSchema = z.strictObject({
 
 /** An upload request as the schema gives it: the declared type not yet judged. */
 export type ImageUploadBody = z.output<typeof imageUploadRequestSchema>;
+
+/** An upload request as the store takes it: the schema's body with the kind of the routes it came through. */
+export type MediaUploadRequest<Kind extends MediaKind = MediaKind> = ImageUploadBody & { kind: Kind };

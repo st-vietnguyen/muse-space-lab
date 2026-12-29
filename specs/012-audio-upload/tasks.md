@@ -85,14 +85,14 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
   Files: `supabase/config.toml`, `apps/api/src/media/storage.ts`, `apps/api/src/media/routes.ts` (the image copies pass `image/webp`), `tests/integration/global-setup.ts`, `tests/integration/storage.test.ts`, `tests/api/media-routes.test.ts`, `README.md` (`supabase seed buckets` also after this feature)
   FR-002, FR-004, FR-016
 
-- [ ] **T009** `logic` The store takes a kind (the table is T002's). Security-sensitive (permissions, quota).
+- [x] **T009** `logic` The store takes a kind (the table is T002's). Security-sensitive (permissions, quota).
   Tests (`tests/integration/media-store.test.ts`, `useLocalDatabase`; `tests/integration/media-support.ts` gains `NEW_AUDIO`, `requestAudio`, `markAudioReady`, and `storedImageRowOf` reads `duration_ms` too, replacing the local `storedDurationOf` of `media-store.test.ts` (T002 tests review, nit), so the row is read one way only):
   - `requestUpload` with `kind: Audio` stores a pending audio file; `OverQuota` when images and audio together would pass 200 MB (each kind both ways); two requests at once, one image and one audio, that each fit but not together: one stored, one `OverQuota`.
   - `list(creatorId, kind, now)` gives only that kind, newest first, with `usedBytes` over both kinds (a ready audio file counts its size and its copy).
   - `read`, `beginProcessing` with the other kind → `NotFound`, the row unchanged; with the right kind as in 011.
   - `finish` with an audio result stores `duration_ms`, the `audio` variant and its size; `pendingOver` and `settle` cover both kinds.
   - Reviewed tests that change (they go to the tests review with this task): `tests/integration/media-store.test.ts` and `media-support.ts` (each store call given `MediaKind.Image`).
-  Files: `apps/api/src/media/media.ts`, `apps/api/src/media/media-schemas.ts` (the store's request type), `apps/api/src/media/routes.ts` (images pass their kind), `tests/integration/media-support.ts`, `tests/integration/media-store.test.ts`, `tests/integration/media.test.ts` and `tests/api/media-routes.test.ts` (the store calls they check, given the image kind)
+  Files: `apps/api/src/media/media.ts`, `apps/api/src/database/schema.ts` (the Drizzle types of `declared_type` and `variants` take audio; added in the code), `apps/api/src/media/media-schemas.ts` (the store's request type), `apps/api/src/media/routes.ts` (images pass their kind), `tests/integration/media-support.ts`, `tests/integration/media-store.test.ts`, `tests/integration/media.test.ts` and `tests/api/media-routes.test.ts` (the store calls they check, given the image kind)
   FR-009 to FR-014 · AC-13
 
 - [ ] **T010** `logic` The audio routes, sharing the image routes' flow. Security-sensitive (permissions).

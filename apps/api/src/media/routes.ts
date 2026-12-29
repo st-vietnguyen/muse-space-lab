@@ -10,6 +10,7 @@ import {
   MediaFailure,
   MediaFault,
   type MediaImage,
+  MediaKind,
   type MediaRefused,
   MediaStatus,
   PROCESSING_TIMEOUT_MS,
@@ -25,6 +26,7 @@ import {
   type BegunProcessing,
   type FinishedImage,
   type MediaStore,
+  type MediaStoreOf,
   originalKeyOf,
   type StoredMediaImage,
 } from "./media.js";
@@ -60,6 +62,10 @@ const byVariant = <Value>(valueOf: (variant: ImageVariant) => Value): Record<Ima
 export const mediaRoutes =
   ({ store, storage, queue, now }: MediaOptions) =>
   async (server: FastifyInstance) => {
+    // The store answers each call with files of the kind asked for (`mediaStore`'s own types say so): asked for
+    // images, it answers images.
+    const imageStore = store as MediaStoreOf<MediaKind.Image>;
+
     // A ready image's copies at their public addresses; an image that is not ready has none (FR-012).
     const answeredImageOf = ({ variants, ...image }: StoredMediaImage): MediaImage => ({
       ...image,
@@ -92,7 +98,7 @@ export const mediaRoutes =
       begun: { declaredType, originalKey, usedBytesOthers },
       deadline,
     }: {
-      begun: BegunProcessing;
+      begun: BegunProcessing<MediaKind.Image>;
       deadline: number;
     }): Promise<FinishedImage> => {
       const timeLeftMs = () => deadline - now().getTime();
@@ -136,7 +142,7 @@ export const mediaRoutes =
         size,
       }: { creatorId: string; id: string; startedAt: Date; isRetry: boolean; size?: number },
     ) => {
-      const begun = await store.beginProcessing(creatorId, id, { isRetry, now: startedAt, size });
+      const begun = await imageStore.beginProcessing(creatorId, MediaKind.Image, id, { isRetry, now: startedAt, size });
       if ("fault" in begun) return sendMediaFault(reply, begun.fault);
       const deadline = startedAt.getTime() + PROCESSING_TIMEOUT_MS;
       await queue.run(async () => {
@@ -145,13 +151,13 @@ export const mediaRoutes =
           server.log.error(error);
           return PROCESSING_FAILED;
         });
-        await store.finish({ id, attempt: begun.attempt, result, now: now() });
+        await imageStore.finish({ id, attempt: begun.attempt, result, now: now() });
       });
-      return sendResult(reply, await store.read(creatorId, id, now()));
+      return sendResult(reply, await imageStore.read(creatorId, MediaKind.Image, id, now()));
     };
 
     server.get("/media/images", async (request) => {
-      const { images, usedBytes } = await store.list(creatorIdOf(request), now());
+      const { images, usedBytes } = await imageStore.list(creatorIdOf(request), MediaKind.Image, now());
       return { images: images.map(answeredImageOf), usedBytes, quotaBytes: STORAGE_QUOTA_BYTES } satisfies ImageLibrary;
     });
 
@@ -161,7 +167,7 @@ export const mediaRoutes =
       const creatorId = creatorIdOf(request);
       const at = now();
       await settleUploadsOver(creatorId, at);
-      const result = await store.requestUpload(creatorId, body.data, at);
+      const result = await imageStore.requestUpload(creatorId, { kind: MediaKind.Image, ...body.data }, at);
       if ("fault" in result) return sendMediaFault(reply, result.fault);
       const { type, size } = body.data;
       const upload = await storage.uploadAddressOf({ key: originalKeyOf(creatorId, result.id), type, size });
@@ -171,7 +177,7 @@ export const mediaRoutes =
     server.get<IdPath>("/media/images/:id", async (request, reply) => {
       const id = pathIdOf(request);
       if (id === undefined) return sendMediaFault(reply, MediaFault.NotFound);
-      return sendResult(reply, await store.read(creatorIdOf(request), id, now()));
+      return sendResult(reply, await imageStore.read(creatorIdOf(request), MediaKind.Image, id, now()));
     });
 
     // A confirm looks for the stored original before anything changes (FR-003): with none, the image waits until its
@@ -181,7 +187,7 @@ export const mediaRoutes =
       if (id === undefined) return sendMediaFault(reply, MediaFault.NotFound);
       const creatorId = creatorIdOf(request);
       const startedAt = now();
-      const image = await store.read(creatorId, id, startedAt);
+      const image = await imageStore.read(creatorId, MediaKind.Image, id, startedAt);
       if ("fault" in image) return sendMediaFault(reply, image.fault);
       if (image.status !== MediaStatus.Pending)
         return processInTurn(reply, { creatorId, id, startedAt, isRetry: false });
@@ -190,7 +196,7 @@ export const mediaRoutes =
       const pendingOver = await store.pendingOver(creatorId, startedAt);
       if (!pendingOver.some((over) => over.id === id)) return sendMediaFault(reply, MediaFault.NotUploaded);
       await store.settle(creatorId, id, startedAt);
-      return sendResult(reply, await store.read(creatorId, id, startedAt));
+      return sendResult(reply, await imageStore.read(creatorId, MediaKind.Image, id, startedAt));
     });
 
     server.post<IdPath>("/media/images/:id/retry", async (request, reply) => {
