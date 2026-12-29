@@ -1,4 +1,4 @@
-import { afterEach } from "vitest";
+import { afterEach, expect } from "vitest";
 
 import type { Database } from "../../apps/api/src/database/database.js";
 import { mediaStore } from "../../apps/api/src/media/media.js";
@@ -10,6 +10,7 @@ import {
   MediaStatus,
 } from "../../packages/contracts/src/index.js";
 import type { LocalSupabase } from "../../scripts/local-supabase.js";
+import type { runTsx } from "../support/processes.js";
 import { trackedUserIds } from "./auth-support.js";
 import { type DatabaseConnection, useCreators, utcTime } from "./exhibition-support.js";
 
@@ -179,3 +180,24 @@ export const removeStoredFiles = (
     headers: { authorization: `Bearer ${serviceRoleKey}`, apikey: serviceRoleKey, "content-type": "application/json" },
     body: JSON.stringify({ prefixes: keys }),
   });
+
+// The memory measurements of the largest uploads (spec 011 T003, spec 012 T006): a child process processes one file
+// and prints one JSON line with its peak memory and its time.
+
+export const BYTES_PER_MB = 1024 * 1024;
+
+/** The highest resident memory processing one upload may reach (spec 011 OQ-11, spec 012 FR-008, HLD §9.2). */
+export const PEAK_LIMIT_BYTES = 350 * BYTES_PER_MB;
+
+export const inMegabytes = (bytes: number) => `${(bytes / BYTES_PER_MB).toFixed(1)} MB`;
+
+/** The line a measuring child printed, once it ended by itself with exit code 0 and nothing on stderr. */
+export const measurementOf = <Measurement>({
+  exitCode,
+  hasTimedOut,
+  stderr,
+  stdout,
+}: Awaited<ReturnType<typeof runTsx>>) => {
+  expect({ exitCode, hasTimedOut, stderr }).toEqual({ exitCode: 0, hasTimedOut: false, stderr: "" });
+  return JSON.parse(stdout) as Measurement;
+};
