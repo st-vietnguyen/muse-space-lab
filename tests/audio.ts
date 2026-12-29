@@ -1,7 +1,7 @@
 // Test audio for spec 012, built in memory byte by byte: MPEG-4 audio files (M4A) whose sample table, header and boxes
 // the test chooses, and single boxes for the files the server must refuse. The box names are the format's own codes.
-// Also MP3 files of silent layer III frames with the tags and bytes around them the test chooses, a WAV file around
-// the data the test gives, and the repo's own encoded narration.
+// Also MP3 files of silent layer III frames with the tags and bytes around them the test chooses, the worst MP3 for a
+// reader's memory, a WAV file around the data the test gives or of silent PCM, and the repo's own encoded narration.
 
 import { readFileSync } from "node:fs";
 
@@ -773,6 +773,39 @@ export const wavFileOf = ({ format, data }: { format: WavFormat; data: Uint8Arra
     chunkOf("data", data),
   );
 };
+
+/** The `fmt ` of plain PCM: stereo, 16 bits, at 44.1 kHz. */
+const PCM_FORMAT: WavFormat = {
+  code: 1,
+  channels: CHANNELS,
+  sampleRate: SAMPLE_RATE,
+  bytesPerSecond: SAMPLE_RATE * CHANNELS * (SAMPLE_BITS / 8),
+  blockBytes: CHANNELS * (SAMPLE_BITS / 8),
+  sampleBits: SAMPLE_BITS,
+};
+
+/** A WAV file of `seconds` of silent PCM, which the server must refuse as another type. */
+export const wavOf = ({ seconds }: { seconds: number }) =>
+  wavFileOf({
+    format: PCM_FORMAT,
+    data: Buffer.alloc(Math.round(seconds * SAMPLE_RATE) * PCM_FORMAT.blockBytes),
+  });
+
+/** `count` frames cycling through every layer III bit rate of the version's table: a variable bit rate. */
+export const mixedBitRatesOf = (count: number, version: MpegVersion = "1") =>
+  Array.from({ length: Math.ceil(count / MP3_BIT_RATES[version].length) }, () => MP3_BIT_RATES[version])
+    .flat()
+    .slice(0, count);
+
+/** 1,000 MPEG-1 frames of mixed bit rates at 44.1 kHz and no information frame: 1,000 × 1,152 / 44,100 s, 26,122 ms. */
+export const MIXED_MP3 = mp3Of({ bitRates: mixedBitRatesOf(1000) });
+
+/**
+ * The worst file of plan 012 "Measuring": two frames, then `fillerBytes` of `0xFF`, each pair of which a reader that
+ * scans for frames takes as the start of one more and warns about, holding every warning.
+ */
+export const worstMp3Of = ({ fillerBytes }: { fillerBytes: number }) =>
+  Buffer.concat([mp3Of({ bitRates: [128, 128] }), Buffer.alloc(fillerBytes, 0xff)]);
 
 /**
  * The repo's encoded narration (LAME, MPEG-1 layer III at 64 kbit/s and 44,100 Hz, frames padded as the bit rate

@@ -3,6 +3,7 @@ import { checkOriginal, copySizeOf } from "@musespace/domain";
 import sharp, { type FormatEnum, type SharpOptions } from "sharp";
 
 import { MS_PER_SECOND } from "../time.js";
+import { type TimeLeft, timeLeftOrThrow } from "./time-left.js";
 
 // Memory (FR-015): libvips works on one thread and keeps no decoded image between calls.
 sharp.concurrency(1);
@@ -34,14 +35,6 @@ export type ImageCopyFile = { body: Buffer; width: number; height: number };
 export type ProcessedImage =
   | { failure: MediaFailure }
   | { width: number; height: number; isSoft: boolean; copies: Record<ImageVariant, ImageCopyFile> };
-
-type TimeLeft = () => number;
-
-const timeLeftOrThrow = (timeLeftMs: TimeLeft) => {
-  const left = timeLeftMs();
-  if (left <= 0) throw new Error("No time left for the processing attempt");
-  return left;
-};
 
 const readMetadata = async (original: Buffer) => {
   try {

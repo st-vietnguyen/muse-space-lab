@@ -6,7 +6,7 @@ import {
   id3v1TagOf,
   id3v2TagOf,
   m4aOf,
-  MP3_BIT_RATES,
+  mixedBitRatesOf,
   MP3_FRAME_SAMPLES,
   MP3_IN_WAV_FORMAT,
   mp3Of,
@@ -34,12 +34,6 @@ const secondsOf = ({
   version?: MpegVersion;
   sampleRate?: number;
 }) => (frames * MP3_FRAME_SAMPLES[version]) / sampleRate;
-
-/** `count` frames cycling through every bit rate of the version's table: a variable bit rate. */
-const mixedBitRatesOf = (count: number, version: MpegVersion = "1") =>
-  Array.from({ length: Math.ceil(count / MP3_BIT_RATES[version].length) }, () => MP3_BIT_RATES[version])
-    .flat()
-    .slice(0, count);
 
 const MIXED_BIT_RATES = mixedBitRatesOf(1000);
 

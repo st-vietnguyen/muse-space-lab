@@ -8,6 +8,14 @@
 // first to the last, each header read within the file, and only a few numbers are kept. Bytes before, between or
 // after the frames that are neither a tag nor zero padding could hide frames a browser still plays, so they give no
 // length. Node runs this file as TypeScript itself: no enum.
+//
+// Plan "Measuring" (FR-003, FR-008): loaded as a worker thread, the file reads the bytes it is given with music-metadata,
+// which recognises what the content is, and with both length readers, and posts these plain facts back; music-metadata's
+// own length is never posted (it trusts the headers). `measure-audio.ts` sets the thread's memory limit and deadline.
+
+import { isMainThread, parentPort, workerData } from "node:worker_threads";
+
+import { parseBuffer } from "music-metadata";
 
 /** A part of the file holding boxes: the file itself, or a box's body. */
 type Span = { bodyStart: number; end: number };
@@ -427,3 +435,41 @@ export const mp3FrameSecondsOf = (bytes: Uint8Array): number | undefined => {
   const isRestReadable = hasId3v1 ? offset === end : isCutShort || bytes.subarray(offset).every((byte) => byte === 0);
   return frames > 0 && isRestReadable ? (frames * first.frameSamples) / first.sampleRate : undefined;
 };
+
+/**
+ * What the worker posts back: the codec and container music-metadata recognised, whether there is video, and the length
+ * each of our readers gives; or, when music-metadata cannot read the content, the name of its error.
+ */
+export type MeasuredContent =
+  | {
+      codec: string | undefined;
+      container: string | undefined;
+      hasVideo: boolean;
+      mp3Seconds: number | undefined;
+      m4aSeconds: number | undefined;
+    }
+  | { errorName: string };
+
+/**
+ * No type hint: the content decides. `duration` makes music-metadata read the whole MPEG stream, so the thread's memory
+ * limit and deadline bound its full read; its length is not used.
+ */
+const READ_OPTIONS = { duration: true, skipCovers: true } as const;
+
+const measuredContentOf = async (bytes: Uint8Array): Promise<MeasuredContent> => {
+  try {
+    const { format } = await parseBuffer(bytes, undefined, READ_OPTIONS);
+    return {
+      codec: format.codec,
+      container: format.container,
+      hasVideo: format.hasVideo === true,
+      mp3Seconds: mp3FrameSecondsOf(bytes),
+      m4aSeconds: m4aSampleSecondsOf(bytes),
+    };
+  } catch (error) {
+    return { errorName: error instanceof Error ? error.name : typeof error };
+  }
+};
+
+// The thread's entry: in the main thread (the readers' unit tests) the file only exports.
+if (!isMainThread) parentPort?.postMessage(await measuredContentOf(workerData));

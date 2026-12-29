@@ -323,7 +323,7 @@ Only `ready` media can be used in a gallery or story. Limits (OQ-11): images JPE
 | `thumb` | Grid, dashboard | 400 px |
 | `gallery` | 3D texture | 2048 px |
 | `story` | Living Canvas, deep zoom | 4096 px |
-| `audio` | Narration, ambient | — (stored as uploaded: MP3 and M4A both play on the supported desktop browsers, OQ-10; duration measured on the server with music-metadata, scanning the whole file so VBR MP3 without a Xing header is still exact, and stored) |
+| `audio` | Narration, ambient | — (stored as uploaded: MP3 and M4A both play on the supported desktop browsers, OQ-10; on the server music-metadata recognises the content, and the duration is read by our own reader of the whole file: for MP3 the sum of its frames, whatever a Xing, Info or VBRI header claims, for M4A its sample table, never the header's length (spec 012); stored in whole milliseconds) |
 
 **Bucket settings.** `media-public` allows cross-origin `GET` from the web origins (CORS), because `/e/{slug}` runs on a different origin. Snapshot files are served with `Cache-Control: max-age=60` (OQ-07). Variants live under random UUID paths and never change, so they are served as `immutable`.
 
@@ -440,7 +440,7 @@ Only `apps/api` and the sign-in part of `apps/web` (`apps/web/src/auth/`) may im
 | Auth | Supabase Auth |
 | Media Storage | Supabase Storage (S3 API); Cloudflare R2 as fallback |
 | Image Processing | sharp |
-| Audio Metadata | music-metadata (server-side duration of MP3/M4A; ESM-only, needs Node ≥ 22; approved by the owner 2026-11-18) |
+| Audio Metadata | music-metadata (recognises the type of an uploaded MP3/M4A on the server; the length is our own readers', §9.2; ESM-only, needs Node ≥ 22; approved by the owner 2026-11-18) |
 | Visitor analytics | Cloudflare Web Analytics: page views only, no cookies, no custom events (OQ-18); it is a third-party beacon, not our API, so AC-11 holds |
 | Background Jobs | None in MVP: media processing runs inline (ADR-012); pg-boss when a queue is needed |
 | Local Environment | Supabase CLI, Dev Containers (Docker-in-Docker: the local Supabase runs in the dev container's own Docker, not the host's; owner decision 2026-12-08) |
