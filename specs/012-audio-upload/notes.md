@@ -33,7 +33,7 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T006 tests | 1 | CHANGES | 0 / 2 / 0 / 0 / 1 | None rejected. Two deviations accepted by the lead (worst file filled to exactly 20 MiB; the valid 20 MiB MP3 is TooLong with its measured length, SC-002 asks "measured"). 2 should-fix fixed (checked in round 2). Nit kept for the code review: the child builds `worstMp3Of` itself and samples RSS only around `processAudio` | implementer 67 007 · 2.1; reviewer 60 047 · 1.5 |
 | T006 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: audio-memory.test b32a857589, image-memory.test 8a0ad13375, integration/media-support 41aad35fb3 | implementer (fix) 83 845 · 2.0; reviewer 72 747 · 0.8 |
 | T006 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 2 | None rejected. Should-fix (the memory sampling copied from the image child) and 1 nit (deadline written two ways) fixed (checked in round 2): `measure-memory.ts`. Nit left: the names `worst`/`valid` in both the child and the reviewed test | implementer 90 094 · 5.6, fix 98 579 · 2.1; reviewer 81 538 · 0.8 |
-| T006 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Lead run: lint, typecheck, unit 4527, coverage, integration audio-memory + image-memory 12 pass; peaks: worst audio 236–261 MB (4–6 s), valid 172–196 MB, image 257 MB; e2e not applicable | reviewer 84 000 · 0.8 |
+| T006 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Lead run: lint, typecheck, unit 4527, coverage, integration audio-memory + image-memory 12 pass; peaks: worst audio 236–261 MB (4–6 s), valid 172–196 MB, image 257 MB; e2e not applicable | reviewer 91 296 · 0.4 |
 
 ## Decisions taken while drafting
 
