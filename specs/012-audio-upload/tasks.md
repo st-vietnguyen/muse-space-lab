@@ -77,11 +77,12 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
   Tests: the file's existing tests pin it; they pass before and after (the reason given, CLAUDE.md §2 Implement step 1); `removeStoredFiles` is unchanged.
   Files: `tests/integration/storage.test.ts`
 
-- [ ] **T008** `logic` Storage for audio: the private bucket takes audio, a copy takes its content type.
+- [x] **T008** `logic` Storage for audio: the private bucket takes audio, a copy takes its content type.
   Tests:
   - `tests/integration/storage.test.ts`: an upload address made for `audio/mpeg` and one for `audio/mp4` store the file `PUT` with that type; one for `audio/wav` is refused by the bucket (`allowed_mime_types`); `writeCopy` with `audio/mpeg` → the public address answers 200 with `content-type: audio/mpeg`, the cache control of 011 and `access-control-allow-origin` for another origin; `writeCopy` of an image copy still gives `image/webp` (its existing test, now passing the type).
   - `tests/integration/global-setup.ts`: the bucket check also asks that `media-original` allows an audio type (not tested, as 011's check: test set-up).
-  Files: `supabase/config.toml`, `apps/api/src/media/storage.ts`, `apps/api/src/media/routes.ts` (the image copies pass `image/webp`), `tests/integration/global-setup.ts`, `tests/integration/storage.test.ts`, `README.md` (`supabase seed buckets` also after this feature)
+  - `tests/api/media-routes.test.ts` (added after the code, code review round 1): the three image copies are written with `type` `image/webp`.
+  Files: `supabase/config.toml`, `apps/api/src/media/storage.ts`, `apps/api/src/media/routes.ts` (the image copies pass `image/webp`), `tests/integration/global-setup.ts`, `tests/integration/storage.test.ts`, `tests/api/media-routes.test.ts`, `README.md` (`supabase seed buckets` also after this feature)
   FR-002, FR-004, FR-016
 
 - [ ] **T009** `logic` The store takes a kind (the table is T002's). Security-sensitive (permissions, quota).

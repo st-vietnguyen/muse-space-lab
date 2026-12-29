@@ -3,6 +3,7 @@ import { randomUUID } from "node:crypto";
 import {
   type ImageCopy,
   type ImageLibrary,
+  ImageType,
   type ImageUpload,
   ImageVariant,
   MEDIA_FAULT_STATUS_CODES,
@@ -107,7 +108,7 @@ export const mediaRoutes =
       const keys = byVariant((variant) => `${folder}/${variant}.webp`);
       await Promise.all(
         Object.values(ImageVariant).map((variant) =>
-          storage.writeCopy({ key: keys[variant], body: copies[variant].body, abortSignal }),
+          storage.writeCopy({ key: keys[variant], body: copies[variant].body, type: ImageType.Webp, abortSignal }),
         ),
       );
       return {

@@ -4,7 +4,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterAll, describe, expect, inject, test } from "vitest";
 
 import { s3MediaStorage } from "../../apps/api/src/media/storage.js";
-import { ImageType, UPLOAD_EXPIRY_SECONDS } from "../../packages/contracts/src/index.js";
+import { AudioType, ImageType, UPLOAD_EXPIRY_SECONDS } from "../../packages/contracts/src/index.js";
+import { m4aOf, mp3Of, wavOf } from "../audio.js";
 import { imageOf } from "../images.js";
 import { removeStoredFiles } from "./media-support.js";
 
@@ -13,6 +14,8 @@ import { removeStoredFiles } from "./media-support.js";
 // its expiry; a copy is served from the public bucket to any origin, cached for a year. What the trials while planning
 // found (notes.md) is pinned here, also the second `PUT` to one address that the owner accepted (FR-013). A call
 // given an aborted signal ends at once, as at the deadline of a processing attempt (plan "Processing").
+// Spec 012 T008: the private bucket also takes the two audio types and refuses other audio (FR-002); a copy is served
+// with the type it is written with, an audio copy with its real type (FR-004, FR-016).
 // The files a test stores are removed after the file. Assertions on an address compare booleans, so a failing one
 // never prints the secret key.
 
@@ -29,6 +32,9 @@ const COPY_ALLOWED_ORIGINS = ["*", VISITOR_ORIGIN];
 const WRONG_LENGTH_STATUS = 403;
 const EXPIRED_STATUS = 400;
 const NOT_PUBLIC_STATUS = 400;
+// What the local storage answers a type its bucket's `allowed_mime_types` does not hold.
+const REFUSED_TYPE_STATUS = 415;
+const WAV_TYPE = "audio/wav";
 const SHORT_EXPIRY_SECONDS = 1;
 const SHORT_EXPIRY_WAIT_MS = 2_000;
 const SHORT_EXPIRY_TEST_LIMIT_MS = 15_000;
@@ -56,6 +62,7 @@ function newOriginalKey() {
 }
 
 const smallJpeg = () => imageOf({ type: ImageType.Jpeg, width: 32, height: 24 });
+const shortMp3 = () => mp3Of({ bitRates: [128, 128, 128] });
 
 // The same JPEG with one byte of its picture data changed: another file of the same length.
 function changedCopyOf(file: Buffer) {
@@ -168,6 +175,32 @@ describe("s3MediaStorage upload address", () => {
     expect(secondResponse.status).toBe(200);
     expect(Buffer.from(await storage.readOriginal(key))).toEqual(second);
   });
+
+  test.each([
+    [AudioType.Mpeg, shortMp3],
+    [AudioType.Mp4, () => m4aOf({ seconds: 1 })],
+  ])("should store an audio file sent to an address made for %s, with that type", async (type, fileOf) => {
+    const file = fileOf();
+    const key = newOriginalKey();
+    const upload = await storage.uploadAddressOf({ key, type, size: file.length });
+
+    const response = await put(upload.url, upload.headers, file);
+
+    expect(upload.headers).toEqual({ "content-type": type });
+    expect(response.status).toBe(200);
+    expect(Buffer.from(await storage.readOriginal(key))).toEqual(file);
+  });
+
+  test("should refuse a WAV file sent to an address made for audio/wav and store nothing", async () => {
+    const file = wavOf({ seconds: 1 });
+    const key = newOriginalKey();
+    const upload = await storage.uploadAddressOf({ key, type: WAV_TYPE, size: file.length });
+
+    const response = await put(upload.url, upload.headers, file);
+
+    expect(response.status).toBe(REFUSED_TYPE_STATUS);
+    expect(await storage.sizeOf(key)).toBeUndefined();
+  });
 });
 
 describe("s3MediaStorage originals", () => {
@@ -199,13 +232,28 @@ describe("s3MediaStorage copies", () => {
     const key = `images/${randomUUID()}/thumb.webp`;
     copyKeys.push(key);
 
-    await storage.writeCopy({ key, body: copy });
+    await storage.writeCopy({ key, body: copy, type: ImageType.Webp });
     const url = storage.publicUrlOf(key);
     const response = await fetch(url, { headers: { origin: VISITOR_ORIGIN } });
 
     expect(url).toBe(`${localSupabase.storage.publicUrl}/${key}`);
     expect(response.status).toBe(200);
     expect(response.headers.get("content-type")).toBe("image/webp");
+    expect(response.headers.get("cache-control")).toBe(COPY_CACHE_CONTROL);
+    expect(COPY_ALLOWED_ORIGINS).toContain(response.headers.get("access-control-allow-origin"));
+    expect(Buffer.from(await response.arrayBuffer())).toEqual(copy);
+  });
+
+  test("should serve an audio copy written as audio/mpeg with that type, cached for a year as never changing, to a page of another origin than the website's", async () => {
+    const copy = shortMp3();
+    const key = `audio/${randomUUID()}/audio.mp3`;
+    copyKeys.push(key);
+
+    await storage.writeCopy({ key, body: copy, type: AudioType.Mpeg });
+    const response = await fetch(storage.publicUrlOf(key), { headers: { origin: VISITOR_ORIGIN } });
+
+    expect(response.status).toBe(200);
+    expect(response.headers.get("content-type")).toBe(AudioType.Mpeg);
     expect(response.headers.get("cache-control")).toBe(COPY_CACHE_CONTROL);
     expect(COPY_ALLOWED_ORIGINS).toContain(response.headers.get("access-control-allow-origin"));
     expect(Buffer.from(await response.arrayBuffer())).toEqual(copy);
@@ -230,9 +278,9 @@ describe("s3MediaStorage with an aborted signal", () => {
     const key = `images/${randomUUID()}/thumb.webp`;
     copyKeys.push(key);
 
-    await expect(storage.writeCopy({ key, body: copy, abortSignal: AbortSignal.abort() })).rejects.toMatchObject(
-      ABORTED,
-    );
+    await expect(
+      storage.writeCopy({ key, body: copy, type: ImageType.Webp, abortSignal: AbortSignal.abort() }),
+    ).rejects.toMatchObject(ABORTED);
     const response = await fetch(storage.publicUrlOf(key));
 
     expect(response.ok).toBe(false);

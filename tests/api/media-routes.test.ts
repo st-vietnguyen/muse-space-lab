@@ -615,6 +615,7 @@ describe("POST /media/images/:id/confirm of an uploaded image", () => {
     const written = storage.writeCopy.mock.calls.map(([copy]) => copy);
     expect(written).toHaveLength(3);
     expect(written.every((copy) => isWebp(copy.body) && copy.abortSignal instanceof AbortSignal)).toBe(true);
+    expect(written.map((copy) => copy.type)).toStrictEqual([ImageType.Webp, ImageType.Webp, ImageType.Webp]);
     const keys = written.map((copy) => COPY_KEY_PATTERN.exec(copy.key));
     expect(new Set(keys.map((match) => match?.[1])).size).toBe(1);
     expect(keys.map((match) => match?.[2]).sort()).toStrictEqual(["gallery", "story", "thumb"]);

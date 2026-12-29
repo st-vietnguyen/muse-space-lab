@@ -37,6 +37,9 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T007 tests | 1 | CHANGES | 0 / 0 / 0 / 1 / 0 | [needs-owner] `docs/HLD.md` on the branch (not T007): closed in round 2 with the owner's two answers word for word (lines 64, 71). T007 itself: no findings | implementer 30 678 · 1.0; reviewer 39 872 · 0.8 |
 | T007 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blob: integration/storage.test ba92c73f5f | reviewer 42 246 · 1.2 |
 | T007 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | — No source code; lead run: lint, typecheck, unit 4527, coverage, integration storage 14 pass; e2e not applicable. Box and log in a second commit (the first carried only the test) | reviewer 30 125 · 0.5 |
+| T008 tests | 1 | PASS | 0 / 0 / 0 / 0 / 2 | Nits left: the WAV refusal test passes before the code (the bucket allowed only images; it pins that WAV stays refused); `global-setup.ts` writes the bucket names again, as the older test files do. Staged blobs: integration/global-setup 67c9a4ce22, integration/storage.test 47feccd3ab | implementer 54 513 · 2.5; reviewer 42 924 · 1.2 |
+| T008 code | 1 | CHANGES | 0 / 1 / 0 / 0 / 1 | Implementer stopped by the owner mid-run, then continued; its `test:integration` was refused by the auto-mode check, so the lead ran it with the owner's yes. 1 should-fix fixed (a missing test, added after the code: image copies' `type`). Nit: `storage.ts` lines 65-86 (`writeCopy`) run only in `tests/integration/storage.test.ts`, which coverage does not run, as before the task | implementer 69 448 · 2.0; reviewer 42 401 · 0.7 |
+| T008 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Added test reviewed in mode tests. Lead run: lint, typecheck, unit 4527, coverage; integration 16 files / 269 on the same source; e2e not applicable. Staged blob: api/media-routes.test (see commit) | implementer (fix) 73 902 · 1.1; reviewer · round 2 |
 
 ## Decisions taken while drafting
 

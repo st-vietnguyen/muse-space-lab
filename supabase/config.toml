@@ -132,11 +132,12 @@ file_size_limit = "50MiB"
 # allowed_mime_types = ["image/png", "image/jpeg"]
 # objects_path = "./images"
 
-# Spec 011: the creators' originals, private, at most 20 MiB, of the three image types a creator may upload (FR-001).
+# Spec 011: the creators' originals, private, at most 20 MiB, of the three image types a creator may upload (FR-001);
+# spec 012: and of the two audio types (MP3, M4A).
 [storage.buckets.media-original]
 public = false
 file_size_limit = "20MiB"
-allowed_mime_types = ["image/jpeg", "image/png", "image/webp"]
+allowed_mime_types = ["image/jpeg", "image/png", "image/webp", "audio/mpeg", "audio/mp4"]
 
 # Spec 011: the copies, read by any page (FR-016).
 [storage.buckets.media-public]
