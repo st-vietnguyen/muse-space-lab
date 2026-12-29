@@ -217,6 +217,41 @@ export function pointOnArtwork(hung: HungArtwork, { across, down }: ArtworkShare
   return { x: between("x"), y: between("y"), z: between("z") };
 }
 
+// Where an artwork's own colours are read when it is faced: this share of its size inside each edge; the middle of its
+// mark over the top-left corner of its band, and the points where a mirrored or upside-down drawing would show it.
+const INSIDE_SHARE = 0.1;
+const MARK_MIDDLE: ArtworkShare = { across: 0.1, down: 0.1 };
+const MIRRORED_MARK_MIDDLE: ArtworkShare = { across: 0.9, down: 0.1 };
+const FLIPPED_MARK_MIDDLE: ArtworkShare = { across: 0.1, down: 0.9 };
+
+/**
+ * Checks, facing an artwork of a sample at rest, that its pixels are the drawing's own (spec 007b FR-007): its middle
+ * colour at its centre, its band's colour a share inside each edge, its mark in its top-left corner and the band where
+ * a mirrored or upside-down drawing would put the mark.
+ */
+export async function expectOwnColours(page: Page, artworkId: string, of: RoomSample): Promise<void> {
+  const { border, middle, mark } = colourOf(artworkId);
+  const hung = hungOf(artworkId, of);
+  const view = await viewOf(page, artworkId, of);
+  const shares: ArtworkShare[] = [
+    { across: 0.5, down: 0.5 },
+    { across: INSIDE_SHARE, down: 0.5 },
+    { across: 1 - INSIDE_SHARE, down: 0.5 },
+    { across: 0.5, down: INSIDE_SHARE },
+    { across: 0.5, down: 1 - INSIDE_SHARE },
+    MARK_MIDDLE,
+    MIRRORED_MARK_MIDDLE,
+    FLIPPED_MARK_MIDDLE,
+  ];
+
+  const colours = await coloursAt(
+    page,
+    shares.map((share) => screenPointOf(view, pointOnArtwork(hung, share))),
+  );
+
+  expect(colours, artworkId).toEqual([middle, border, border, border, border, mark, border, border]);
+}
+
 /** The colours on screen at points of the viewport, read from a screenshot decoded in the page. */
 export async function coloursAt(page: Page, points: readonly ScreenPoint[]): Promise<Rgb[]> {
   const viewport = page.viewportSize();
@@ -805,4 +840,90 @@ export async function expectDarkRoomDrawn(page: Page, of: RoomSample): Promise<v
     await moveBy(page, () => controlOf(page, WHOLE_ROOM_CONTROL).click());
   }
   await expect(statusOf(page)).toHaveText(WHOLE_ROOM);
+}
+
+// Spec 007b FR-005, FR-016: the floor's reflection and the glow around the lamps, read in the overview at rest. The full
+// look draws both; the lighter look drops both.
+// The floor where it mirrors an artwork is at least this many times as bright as where it mirrors the dark wall beside
+// it when the floor reflects (the reflection's strength in dark@1 is 0.25 of a bright drawing against a dark wall).
+export const REFLECTION_RATIO = 1.2;
+// The glow around a fitting's lens: a point at the lens's height just outside the lens (its radius is 0.05 m), towards
+// the room's open front, is at least this many times as bright as a point farther that way when the lens glows.
+export const GLOW_RATIO = 4;
+const NEAR_LENS = 0.1;
+const AWAY_FROM_LENS = 0.4;
+// How far a fitting's lens is below its position: half the height of its housing (realistic-room.tsx).
+const LENS_DROP = 0.08;
+
+/** The brightness of the floor where the overview sees an artwork mirrored in it, and where it sees the dark wall. */
+export type FloorReflection = { artworkId: string; artwork: number; wall: number };
+
+/**
+ * For each artwork of a sample on the back wall that the overview sees mirrored in the floor: the floor's brightness
+ * where it mirrors the artwork's centre, and where it mirrors the point midway between places nearest to it on its wall.
+ * Checks that there is at least one such artwork.
+ */
+export async function floorReflectionsOf(page: Page, of: RoomSample): Promise<FloorReflection[]> {
+  const view = await overviewOf(page, of);
+  const camera = view.pose.position;
+  const { width, depth } = of.room.room;
+  // The point of the floor (height 0) where the overview's camera sees a point of the room mirrored in it.
+  const floorShowing = (point: Point3): Point3 => {
+    const share = camera.y / (camera.y + point.y);
+    return { x: camera.x + (point.x - camera.x) * share, y: 0, z: camera.z + (point.z - camera.z) * share };
+  };
+  const isOnFloor = ({ x, z }: Point3) => Math.abs(x) < width / 2 && Math.abs(z) < depth / 2;
+  const midway = midwayBetweenPlaces(of.room);
+  // Each artwork seen in the floor, with the wall midway between places nearest to it on its wall, seen in the floor.
+  const pairs = hungSample(of)
+    .filter(({ normal }) => normal.z === 1)
+    .map(({ artworkId, center }) => {
+      const nearest = midway
+        .filter(({ z }) => z === center.z)
+        .toSorted((one, other) => Math.abs(one.x - center.x) - Math.abs(other.x - center.x))[0];
+      return { artworkId, artwork: floorShowing(center), wall: nearest && floorShowing(nearest) };
+    })
+    .filter(({ artwork, wall }) => isOnFloor(artwork) && wall !== undefined && isOnFloor(wall));
+  expect(pairs.length, "artworks on the back wall seen in the floor").toBeGreaterThan(0);
+
+  const luminances = (
+    await coloursAt(
+      page,
+      pairs.flatMap(({ artwork, wall }) => [artwork, wall ?? artwork].map((point) => screenPointOf(view, point))),
+    )
+  ).map(luminanceOf);
+  return pairs.map(({ artworkId }, index) => ({
+    artworkId,
+    artwork: luminances[2 * index] ?? Number.NaN,
+    wall: luminances[2 * index + 1] ?? Number.NaN,
+  }));
+}
+
+/** The brightness just outside a fitting's lens and farther from it, towards the room's open front. */
+export type LensSurround = { slotId: string; nearLens: number; awayFromLens: number };
+
+/**
+ * For each fitting above a place on a side wall of a sample's room, in the overview: the brightness at the lens's height
+ * just outside the lens and farther from it, towards the room's open front (+z). Checks that there is such a fitting.
+ */
+export async function lensSurroundsOf(page: Page, of: RoomSample): Promise<LensSurround[]> {
+  const view = await overviewOf(page, of);
+  const sideSlotIds = new Set(of.room.slots.filter(({ normal }) => normal.x !== 0).map(({ id }) => id));
+  const fittings = (of.room.realism?.spotlights ?? []).filter(({ slotId }) => sideSlotIds.has(slotId));
+  expect(fittings.length, "fittings on a side wall").toBeGreaterThan(0);
+  const towardsFront = ({ x, y, z }: Point3, distance: number): Point3 => ({ x, y: y - LENS_DROP, z: z + distance });
+
+  const luminances = (
+    await coloursAt(
+      page,
+      fittings.flatMap(({ position }) =>
+        [NEAR_LENS, AWAY_FROM_LENS].map((distance) => screenPointOf(view, towardsFront(position, distance))),
+      ),
+    )
+  ).map(luminanceOf);
+  return fittings.map(({ slotId }, index) => ({
+    slotId,
+    nearLens: luminances[2 * index] ?? Number.NaN,
+    awayFromLens: luminances[2 * index + 1] ?? Number.NaN,
+  }));
 }

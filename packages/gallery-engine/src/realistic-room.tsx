@@ -25,6 +25,7 @@ import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
+import { RoomLook } from "./enums/index.js";
 import type { RoomFiles, SurfaceFiles } from "./rooms/index.js";
 import { turnedToFace } from "./turned-to-face.js";
 
@@ -158,10 +159,10 @@ const FloorMirror = ({ width, depth, strength }: MirrorProps) => {
   return <primitive object={mirror} position={[0, MIRROR_HEIGHT, 0]} quaternion={turnedToFace({ x: 0, y: 1, z: 0 })} />;
 };
 
-type SurfacesProps = { template: GalleryTemplate; look: RealisticLook; textures: RoomTextures };
+type SurfacesProps = { template: GalleryTemplate; look: RealisticLook; textures: RoomTextures; isReflecting: boolean };
 
-// The three walls, the floor and the ceiling; the front stays open.
-const Surfaces = ({ template: { room, surfaces }, look, textures }: SurfacesProps) => {
+// The three walls, the floor and the ceiling; the front stays open. The floor reflects only when `isReflecting`.
+const Surfaces = ({ template: { room, surfaces }, look, textures, isReflecting }: SurfacesProps) => {
   const { width, depth, height } = room;
   const wall = { colour: surfaces.wall, surface: look.surfaces.wall, textures: textures.surfaces.wall };
   return (
@@ -200,7 +201,7 @@ const Surfaces = ({ template: { room, surfaces }, look, textures }: SurfacesProp
         textures={textures.surfaces.floor}
         lightmap={textures.lightmaps.floor}
       />
-      <FloorMirror width={width} depth={depth} strength={look.reflection.strength} />
+      {isReflecting && <FloorMirror width={width} depth={depth} strength={look.reflection.strength} />}
       <RoomPlane
         center={{ x: 0, y: height, z: 0 }}
         normal={{ x: 0, y: -1, z: 0 }}
@@ -402,22 +403,27 @@ const Glow = ({ glow }: GlowProps) => {
 type RealisticRoomProps = {
   template: GalleryTemplate;
   look: RealisticLook;
+  roomLook: RoomLook;
   artworks: readonly HungArtwork[];
   textures: RoomTextures;
 };
 
-// Spec 007b FR-005, FR-006, FR-010: a realistic room in its full look: its surfaces with their light, the floor's
-// reflection, a frame and its shadow around each artwork, a fitting with its glow above each place. It decides nothing
-// about the exhibition; the artworks themselves are drawn by the canvas.
-export const RealisticRoom = ({ template, look, artworks, textures }: RealisticRoomProps) => (
-  <>
-    <Surfaces template={template} look={look} textures={textures} />
-    {artworks.map((artwork) => (
-      <Frame key={artwork.artworkId} artwork={artwork} frame={look.frame} light={template.light} />
-    ))}
-    {look.spotlights.map(({ slotId, position }) => (
-      <Fitting key={slotId} position={position} />
-    ))}
-    <Glow glow={look.glow} />
-  </>
-);
+// Spec 007b FR-005, FR-006, FR-010: a realistic room: its surfaces with their light, a frame and its shadow around each
+// artwork, a fitting above each place; in the full look also the floor's reflection and the fittings' glow, which the
+// lighter look drops (FR-016; without the glow the canvas draws the scene itself). It decides nothing about the
+// exhibition; the artworks themselves are drawn by the canvas.
+export const RealisticRoom = ({ template, look, roomLook, artworks, textures }: RealisticRoomProps) => {
+  const isFull = roomLook === RoomLook.Full;
+  return (
+    <>
+      <Surfaces template={template} look={look} textures={textures} isReflecting={isFull} />
+      {artworks.map((artwork) => (
+        <Frame key={artwork.artworkId} artwork={artwork} frame={look.frame} light={template.light} />
+      ))}
+      {look.spotlights.map(({ slotId, position }) => (
+        <Fitting key={slotId} position={position} />
+      ))}
+      {isFull && <Glow glow={look.glow} />}
+    </>
+  );
+};

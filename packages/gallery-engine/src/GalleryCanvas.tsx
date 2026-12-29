@@ -111,15 +111,20 @@ const useGalleryTextures = (
   return loaded?.artworks === artworks && loaded.template === template ? loaded : null;
 };
 
-// Spec 007b FR-017, FR-021, plan.md "The frame-rate watch": gives the handler that feeds the watch each frame drawn for
-// a move, and reports its frame rate to `onFrameRate`, when given, at most once in FRAME_RATE_REPORT_MS. Only drawn
-// frames reach it, so nothing is counted or reported while the room rests.
-const useFrameRateWatch = (onFrameRate: ((framesPerSecond: number) => void) | undefined) => {
+type FrameRateWatchInput = { onFrameRate: ((framesPerSecond: number) => void) | undefined; onSlow: () => void };
+
+// Spec 007b FR-017, FR-018, FR-021, plan.md "The frame-rate watch": gives the handler that feeds the watch each frame
+// drawn for a move, calls `onSlow` once, when the watch first finds the room slow, and reports its frame rate to
+// `onFrameRate`, when given, at most once in FRAME_RATE_REPORT_MS. Only drawn frames reach it, so nothing is counted or
+// reported while the room rests.
+const useFrameRateWatch = ({ onFrameRate, onSlow }: FrameRateWatchInput) => {
   const watch = useRef(newFrameWatch());
   const reportedAt = useRef<number | null>(null);
 
   return (frame: WatchedFrame) => {
+    const wasSlow = watch.current.isSlow;
     watch.current = watchFrames(watch.current, frame);
+    if (watch.current.isSlow && !wasSlow) onSlow();
     if (onFrameRate === undefined) return;
     reportedAt.current ??= frame.now;
     if (frame.now - reportedAt.current < FRAME_RATE_REPORT_MS) return;
@@ -318,7 +323,9 @@ const CameraRig = ({
 // again and asks for a frame. Spec 007 FR-006: while `isPaused` the canvas draws nothing, also after a resize; it draws
 // again, for the view's shape then, as soon as it is no longer paused. Spec 007b FR-021, plan.md "Engine props": a
 // realistic room is drawn in `fixedLook` when given, and reports its look to `onLookChange` and, when given, its frame
-// rate to `onFrameRate`; for minimal@1 `fixedLook` is ignored, no callback is called and no watch runs.
+// rate to `onFrameRate`; for minimal@1 `fixedLook` is ignored, no callback is called and no watch runs. FR-015–FR-018:
+// without `fixedLook` the room starts in the full look and switches once to the lighter look when its frame rate is
+// slow, inside the mounted canvas, so the camera, its move and the artworks' textures stay as they are.
 type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
@@ -350,10 +357,12 @@ const GalleryScene = ({
   onFrameRate,
 }: GalleryCanvasProps) => {
   const textures = useGalleryTextures(template, artworks, onStatusChange);
-  const handleMoveFrame = useFrameRateWatch(onFrameRate);
+  // Spec 007b FR-015, FR-018: the full look until the room is found slow, then the lighter look for the rest of the visit.
+  const [measuredLook, setMeasuredLook] = useState(RoomLook.Full);
+  const handleMoveFrame = useFrameRateWatch({ onFrameRate, onSlow: () => setMeasuredLook(RoomLook.Lighter) });
   const isRealistic = textures !== null && textures.room !== null;
-  // Spec 007b FR-015: the room starts in the full look; the look is fixed only by the page.
-  const look = fixedLook ?? RoomLook.Full;
+  // A look fixed by the page wins over the measured one, so the switch does not apply (FR-021).
+  const look = fixedLook ?? measuredLook;
 
   useEffect(() => {
     if (isRealistic) onLookChange(look);
@@ -380,7 +389,7 @@ const GalleryScene = ({
       {textures.room === null ? (
         <Room template={template} />
       ) : (
-        <RealisticRoom template={template} artworks={artworks} {...textures.room} />
+        <RealisticRoom template={template} artworks={artworks} roomLook={look} {...textures.room} />
       )}
       {artworks.map((artwork) => (
         <Artwork

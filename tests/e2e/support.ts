@@ -182,6 +182,39 @@ export async function drawCalls(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as DrawCounter).__drawCalls);
 }
 
+type FrameSlowing = { __slowFrames: { delayMs: number; isOn: boolean } };
+
+/**
+ * Runs each `requestAnimationFrame` callback `frameMs` after its frame, so the page draws fewer frames per second: from
+ * the page's start, or with `isWaiting` only once `startSlowFrames` is called. The frame's id stays the browser's, so a
+ * frame cancelled before it comes is still cancelled.
+ */
+export async function slowFrames(page: Page, frameMs: number, { isWaiting = false } = {}): Promise<void> {
+  await page.addInitScript(
+    ({ delayMs, isOn }) => {
+      const slowing: FrameSlowing["__slowFrames"] = { delayMs, isOn };
+      (window as unknown as FrameSlowing).__slowFrames = slowing;
+      const original = window.requestAnimationFrame.bind(window);
+      window.requestAnimationFrame = (callback: FrameRequestCallback) =>
+        original((time) => {
+          if (!slowing.isOn) {
+            callback(time);
+            return;
+          }
+          setTimeout(() => callback(performance.now()), slowing.delayMs);
+        });
+    },
+    { delayMs: frameMs, isOn: !isWaiting },
+  );
+}
+
+/** Starts the slowing of `slowFrames` with `isWaiting`, from the next frame on. */
+export async function startSlowFrames(page: Page): Promise<void> {
+  await page.evaluate(() => {
+    (window as unknown as FrameSlowing).__slowFrames.isOn = true;
+  });
+}
+
 type AnimationLog = { __animationsMade: number };
 
 /**
