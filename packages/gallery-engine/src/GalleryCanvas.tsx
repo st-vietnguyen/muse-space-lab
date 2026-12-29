@@ -12,7 +12,8 @@ import { memo, useEffect, useRef, useState } from "react";
 import { AlwaysStencilFunc, type Camera, ReplaceStencilOp, type Texture, TextureLoader } from "three";
 
 import { directionOf, MOVE_MS, poseDuring } from "./camera-move.js";
-import { GalleryStatus } from "./enums/index.js";
+import { GalleryStatus, RoomLook } from "./enums/index.js";
+import { newFrameWatch, type WatchedFrame, watchFrames } from "./frame-rate-watch.js";
 import { ARTWORK_STENCIL, loadRoomTextures, RealisticRoom, type RoomTextures } from "./realistic-room.js";
 import { roomFilesOf } from "./rooms/index.js";
 import { turnedToFace } from "./turned-to-face.js";
@@ -45,6 +46,8 @@ const REALISTIC_CANVAS = { stencil: true } as const;
 // A room's light intensity counts 1 as the light that shows a surface facing it in the surface's own colour; Three.js
 // divides diffuse light by π.
 const LIGHT_UNIT = Math.PI;
+// Spec 007b plan.md "Engine props": the room's frame rate is reported at most once in this many milliseconds.
+const FRAME_RATE_REPORT_MS = 1000;
 // Spec 006 FR-007, FR-008: the pose that shows the viewed artwork, or the whole room, for the view's shape.
 const viewedPose = ({ template, artworks, viewedArtworkId, aspect }: ViewedPoseInput): Pose => {
   const viewed = artworks.find(({ artworkId }) => artworkId === viewedArtworkId);
@@ -106,6 +109,23 @@ const useGalleryTextures = (
   }, [template, artworks, onStatusChange]);
 
   return loaded?.artworks === artworks && loaded.template === template ? loaded : null;
+};
+
+// Spec 007b FR-017, FR-021, plan.md "The frame-rate watch": gives the handler that feeds the watch each frame drawn for
+// a move, and reports its frame rate to `onFrameRate`, when given, at most once in FRAME_RATE_REPORT_MS. Only drawn
+// frames reach it, so nothing is counted or reported while the room rests.
+const useFrameRateWatch = (onFrameRate: ((framesPerSecond: number) => void) | undefined) => {
+  const watch = useRef(newFrameWatch());
+  const reportedAt = useRef<number | null>(null);
+
+  return (frame: WatchedFrame) => {
+    watch.current = watchFrames(watch.current, frame);
+    if (onFrameRate === undefined) return;
+    reportedAt.current ??= frame.now;
+    if (frame.now - reportedAt.current < FRAME_RATE_REPORT_MS) return;
+    reportedAt.current = frame.now;
+    onFrameRate(watch.current.framesPerSecond);
+  };
 };
 
 type SurfaceProps = { center: Point3; normal: Point3; width: number; height: number; colour: string };
@@ -208,6 +228,7 @@ type CameraRigProps = {
   isReducedMotion: boolean;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
+  onMoveFrame: ((frame: WatchedFrame) => void) | undefined;
 };
 
 // Spec 006 FR-018, FR-020, FR-021: a new view starts a move of MOVE_MS from the pose the camera has, also in the middle
@@ -223,6 +244,7 @@ const CameraRig = ({
   isReducedMotion,
   onMovingChange,
   onStatusChange,
+  onMoveFrame,
 }: CameraRigProps) => {
   const camera = useThree((state) => state.camera);
   const aspect = useThree((state) => state.size.width / state.size.height);
@@ -234,11 +256,15 @@ const CameraRig = ({
   const pose = useRef(mountPose);
   const move = useRef<CameraMove | null>(null);
   const shownArtworkId = useRef(viewedArtworkId);
+  // Whether the frame before was drawn for a move under way: a move that starts during another goes on its run.
+  const isInRun = useRef(false);
 
   useFrame(({ size }) => {
     const running = move.current;
     if (running === null) return;
     const now = performance.now();
+    onMoveFrame?.({ now, isFirstOfRun: !isInRun.current });
+    isInRun.current = true;
     running.startedAt ??= now;
     const elapsed = now - running.startedAt;
     const frameAspect = size.width / size.height;
@@ -250,6 +276,7 @@ const CameraRig = ({
       return;
     }
     move.current = null;
+    isInRun.current = false;
     onMovingChange(false);
   });
 
@@ -261,6 +288,7 @@ const CameraRig = ({
     if (isReducedMotion) {
       if (move.current !== null) {
         move.current = null;
+        isInRun.current = false;
         onMovingChange(false);
       }
       return;
@@ -288,16 +316,21 @@ const CameraRig = ({
 // `artworks` and the callbacks keep their identity from render to render. When `artworks` or `onStatusChange` changes,
 // the images load again and "Loading" is reported until they have; when another callback changes, the canvas renders
 // again and asks for a frame. Spec 007 FR-006: while `isPaused` the canvas draws nothing, also after a resize; it draws
-// again, for the view's shape then, as soon as it is no longer paused.
+// again, for the view's shape then, as soon as it is no longer paused. Spec 007b FR-021, plan.md "Engine props": a
+// realistic room is drawn in `fixedLook` when given, and reports its look to `onLookChange` and, when given, its frame
+// rate to `onFrameRate`; for minimal@1 `fixedLook` is ignored, no callback is called and no watch runs.
 type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
   viewedArtworkId: string | null; // null = the whole room
   isReducedMotion: boolean;
   isPaused: boolean;
+  fixedLook: RoomLook | null;
   onSelect: (artworkId: string) => void;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
+  onLookChange: (look: RoomLook) => void;
+  onFrameRate?: (framesPerSecond: number) => void;
 };
 
 // Spec 006 FR-013, FR-021, FR-022: draws the room and the artworks it is given, shows the view it is told to, reports
@@ -309,11 +342,22 @@ const GalleryScene = ({
   viewedArtworkId,
   isReducedMotion,
   isPaused,
+  fixedLook,
   onSelect,
   onMovingChange,
   onStatusChange,
+  onLookChange,
+  onFrameRate,
 }: GalleryCanvasProps) => {
   const textures = useGalleryTextures(template, artworks, onStatusChange);
+  const handleMoveFrame = useFrameRateWatch(onFrameRate);
+  const isRealistic = textures !== null && textures.room !== null;
+  // Spec 007b FR-015: the room starts in the full look; the look is fixed only by the page.
+  const look = fixedLook ?? RoomLook.Full;
+
+  useEffect(() => {
+    if (isRealistic) onLookChange(look);
+  }, [isRealistic, look, onLookChange]);
 
   if (textures === null) return null;
   return (
@@ -331,6 +375,7 @@ const GalleryScene = ({
         isReducedMotion={isReducedMotion}
         onMovingChange={onMovingChange}
         onStatusChange={onStatusChange}
+        onMoveFrame={isRealistic ? handleMoveFrame : undefined}
       />
       {textures.room === null ? (
         <Room template={template} />

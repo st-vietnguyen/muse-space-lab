@@ -7,6 +7,7 @@ import { ArtworkGrid } from "./ArtworkGrid.js";
 import { DesktopNotice } from "./DesktopNotice.js";
 import { ExhibitionIntro } from "./ExhibitionIntro.js";
 import { GalleryView } from "./GalleryView.js";
+import { measurementOf } from "./measurement.js";
 import { slugFromPath } from "./route.js";
 import { useExhibitionVisit } from "./useExhibitionVisit.js";
 import { useSnapshot } from "./useSnapshot.js";
@@ -35,6 +36,8 @@ type ExhibitionViewProps = {
 const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
   const snapshotLoad = useSnapshot(slug);
+  // Spec 007b FR-021: the measurement switch, read once from the page's address.
+  const [measurement] = useState(() => measurementOf(location.search));
   const {
     isReducedMotion,
     reducedMotionChoice,
@@ -93,6 +96,7 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           isReducedMotion={isReducedMotion}
           isPaused={isRoomPaused}
           shouldTakeFocus={shouldFocusView}
+          measurement={measurement}
           onUnavailable={handleRoomUnavailable}
           onStartStory={handleStartStory}
         >
