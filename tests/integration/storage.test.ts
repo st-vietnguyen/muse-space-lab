@@ -6,6 +6,7 @@ import { afterAll, describe, expect, inject, test } from "vitest";
 import { s3MediaStorage } from "../../apps/api/src/media/storage.js";
 import { ImageType, UPLOAD_EXPIRY_SECONDS } from "../../packages/contracts/src/index.js";
 import { imageOf } from "../images.js";
+import { removeStoredFiles } from "./media-support.js";
 
 // Spec 011 T004: the S3 storage on the local Supabase (FR-002, FR-013, FR-016), with the settings the global setup
 // read from `supabase status`. An upload address sends a file straight to the private bucket, bound to its size and
@@ -40,25 +41,11 @@ const storage = s3MediaStorage(localSupabase.storage);
 const originalKeys: string[] = [];
 const copyKeys: string[] = [];
 
-// Through the storage's own API, as the service role: MediaStorage removes nothing.
 afterAll(async () => {
-  const { apiUrl, serviceRoleKey } = localSupabase;
-  await Promise.all(
-    [
-      { bucket: ORIGINAL_BUCKET, prefixes: originalKeys },
-      { bucket: PUBLIC_BUCKET, prefixes: copyKeys },
-    ].map(({ bucket, prefixes }) =>
-      fetch(`${apiUrl}/storage/v1/object/${bucket}`, {
-        method: "DELETE",
-        headers: {
-          authorization: `Bearer ${serviceRoleKey}`,
-          apikey: serviceRoleKey,
-          "content-type": "application/json",
-        },
-        body: JSON.stringify({ prefixes }),
-      }),
-    ),
-  );
+  await Promise.all([
+    removeStoredFiles(localSupabase, { bucket: ORIGINAL_BUCKET, keys: originalKeys }),
+    removeStoredFiles(localSupabase, { bucket: PUBLIC_BUCKET, keys: copyKeys }),
+  ]);
 });
 
 // A key as the routes make it, `<creator id>/<image id>`, removed after the file.
