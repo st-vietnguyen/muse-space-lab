@@ -33,6 +33,24 @@ Tokens and minutes are per agent run, where the tool reports them.
   3. The owner measures on the reference laptop: the first corner (FR-020) and the finished room (FR-022), each after a hand-over. The laptop is named with the numbers.
   4. The draft spec's assumptions stand.
   HLD §5 ("Realism") and §11 ("3D Gallery") are updated in this branch on this answer. They are protected paths, so the merge gate refuses the PR and the owner merges it. The answer is quoted on #91 (comment 7984311859). The HLD wording goes beyond the hand-over's words in two places, both taken from what the owner accepted: the artworks are never lit, tone mapped or post-processed (the issue's "true colours" criterion), and the lower tier drops the floor reflection (assumption 4). The owner confirms the wording when the PR is handed over.
+- 2026-12-29, the corner measurement (T005, FR-020), given in the lead session: the owner ran the branch at commit `a3935bc`, built with `pnpm build` and served with `vite preview` on port 4300 from the dev container, and opened `/e/sample-dark?measure&look=full` in Chrome on the owner's machine through VS Code's port forwarding. The owner confirmed the machine is the reference laptop (integrated graphics, latest Chrome, 1080p window); its model, graphics and Chrome version were not given. The panel read: time to first view 478 ms; download before first view 418 kB; look full; room frame rate 61 frames per second while browsing (the viewing line read "The Chair by the Window, artwork 2 of 2"); page frame rate 60 frames per second, and about 60 while the chair's story played. No problem reported.
+
+## Measurements
+
+### Corner, T005 (FR-020)
+
+On the reference laptop, full look fixed (numbers under "Owner's answers", 2026-12-29):
+
+| Measure | Target (HLD §12.1, issue #91) | Measured | Met |
+|---|---|---|---|
+| Time to first view | within 2.5 s | 478 ms | yes |
+| Download before first view | at most 3 MB | 418 kB | yes |
+| Room frame rate while browsing | at least 55 frames per second | 61 | yes |
+| Page frame rate (browsing; story playing) | at least 55 frames per second | 60; about 60 | yes |
+
+Decision: all targets met, so the corner's detail stays as built. Base surfaces 512 px and sharp 2048 px, the lightmaps as built, the floor reflection and the glow both stay in the full look, and the full room's seven places of the `dark@1` draft stand (T008 freezes the data). `plan.md` ("File sizes", "Glow", "Floor reflection", the `dark@1` draft) says so.
+
+Limits: a frame rate of 60–61 is likely the display's refresh rate, so the headroom above 55 is not known. The download was over localhost from a preview build, and the room's sharp surfaces and environment map do not yet load after the first view (T007). So the final measurement of the finished room (T009, FR-022) is the one that counts against the targets.
 
 ## Deviations
 
