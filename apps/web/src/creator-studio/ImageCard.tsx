@@ -6,8 +6,8 @@ type ImageCardProps = {
   onRetry: (id: string) => void;
 };
 
-/** The word for each state of an image (FR-018). */
-const MEDIA_STATUS_KEYS = {
+/** The word for each state of an image or a narration file (spec 011 FR-018, spec 012 FR-018). */
+export const MEDIA_STATUS_KEYS = {
   [MediaStatus.Pending]: "mediaStatus.pending",
   [MediaStatus.Processing]: "mediaStatus.processing",
   [MediaStatus.Ready]: "mediaStatus.ready",

@@ -11,7 +11,7 @@ import { deepFreeze } from "../deep-freeze.js";
 // decided by the tests: `uploadStepOf(state, event)` gives the next `UploadState`: `{ step }`, and with
 // `UploadStep.Refused` also the request's `fault`. An event is `{ kind: UploadEventKind.<Kind>, … }`: `Pick` (a file
 // picked), `RequestAnswer` with the upload request's `result` (as `requestImageUpload` gives it), `StorageAnswer` with
-// the storage's `result` (as `uploadImageFile` gives it), `ConfirmAnswer` with the confirm's `result` (as
+// the storage's `result` (as `uploadMediaFile` gives it), `ConfirmAnswer` with the confirm's `result` (as
 // `confirmImage` gives it). An answer that does not belong to the step changes nothing. Every state and event is
 // frozen before the step: it changes neither.
 

@@ -15,6 +15,9 @@ const AUDIO_TYPES_BY_EXTENSION = new Map<string, AudioType>([
   ["m4a", AudioType.Mp4],
 ]);
 
+/** The extensions the narration page reads, without their dot (FR-018). */
+export const AUDIO_EXTENSIONS = [...AUDIO_TYPES_BY_EXTENSION.keys()];
+
 /**
  * The narration type of a picked file (FR-019): from the type the browser gives, or, when it gives none, from the
  * extension `.mp3` or `.m4a` in any case; undefined for any other file, which the page refuses without a request.

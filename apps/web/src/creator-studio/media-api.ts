@@ -31,6 +31,7 @@ export type ImageResult<Data> = Data | { fault: MediaFault } | RefusalResult | t
 export const UPLOADED = { isUploaded: true } as const;
 
 const IMAGES_QUERY_KEY = ["images"] as const;
+const AUDIO_QUERY_KEY = ["audio"] as const;
 
 /** Where to send a file: the storage's upload address and the headers it binds (spec 011 FR-002, spec 012 FR-002). */
 const uploadAddressSchema = z.object({ url: z.string(), headers: z.record(z.string(), z.string()) });
@@ -183,32 +184,67 @@ export const uploadMediaFile = async (
   }
 };
 
-/** The creator's images as server data, with the `/me` query's settings (FR-018); a refusal is handed over (FR-021). */
-export const imagesQueryOf = (session: Session) =>
-  queryOptions({
-    queryKey: IMAGES_QUERY_KEY,
-    queryFn: async ({ client }) => handOverRefusal(client, await listImages(session)),
-    refetchOnWindowFocus: false,
-    refetchOnReconnect: false,
+/**
+ * One kind's list as server data, with the `/me` query's settings (spec 011 FR-018, spec 012 FR-018); a refusal is
+ * handed over (FR-021).
+ */
+const mediaQueryOf =
+  <Library extends object>(queryKey: readonly string[], list: (session: Session) => Promise<ImageResult<Library>>) =>
+  (session: Session) =>
+    queryOptions({
+      queryKey,
+      queryFn: async ({ client }) => handOverRefusal(client, await list(session)),
+      refetchOnWindowFocus: false,
+      refetchOnReconnect: false,
+    });
+
+/** The creator's images as server data (FR-018). */
+export const imagesQueryOf = mediaQueryOf(IMAGES_QUERY_KEY, listImages);
+
+/** The creator's narration files as server data (spec 012 FR-018). */
+export const audioQueryOf = mediaQueryOf(AUDIO_QUERY_KEY, listAudio);
+
+/**
+ * A media request as a mutation: a refusal is handed over (FR-021), and once it ends the list of `queryKey` is read
+ * again, so it shows the files as the server stored them: one waiting for its upload, processed, or retried (FR-019 to
+ * FR-021).
+ */
+const mediaMutationOf = <Variables, Result extends object>(
+  queryKey: readonly string[],
+  request: (variables: Variables) => Promise<Result>,
+) =>
+  mutationOptions({
+    mutationFn: async (variables: Variables, { client }) => handOverRefusal(client, await request(variables)),
+    onSettled: (_data, _error, _variables, _onMutateResult, { client }) => client.invalidateQueries({ queryKey }),
   });
 
 /**
- * An image request as a mutation: a refusal is handed over (FR-021), and once it ends the list is read again, so it
- * shows the images as the server stored them: one waiting for its upload, processed, or retried (FR-019 to FR-021).
+ * The mutations of one kind's upload (FR-019, FR-020): the upload request of a picked file, the confirm of its upload,
+ * which processes it, and the retry of a file failed in processing; the confirm's and the retry's variables are the
+ * file's id.
  */
-const imageMutationOf = <Variables, Result extends object>(request: (variables: Variables) => Promise<Result>) =>
-  mutationOptions({
-    mutationFn: async (variables: Variables, { client }) => handOverRefusal(client, await request(variables)),
-    onSettled: (_data, _error, _variables, _onMutateResult, { client }) =>
-      client.invalidateQueries({ queryKey: IMAGES_QUERY_KEY }),
-  });
+export type MediaMutations<UploadRequest, Upload extends object, MediaFile extends object> = {
+  uploadRequestOf: (session: Session) => ReturnType<typeof mediaMutationOf<UploadRequest, ImageResult<Upload>>>;
+  confirmationOf: (session: Session) => ReturnType<typeof mediaMutationOf<string, ImageResult<MediaFile>>>;
+  retryOf: (session: Session) => ReturnType<typeof mediaMutationOf<string, ImageResult<MediaFile>>>;
+};
 
-/** The upload request of a picked file (FR-019). */
-export const imageUploadRequestOf = (session: Session) =>
-  imageMutationOf((request: ImageUploadRequest) => requestImageUpload(session, request));
+const mediaMutationsOf = <UploadRequest, Upload extends object, MediaFile extends object>(
+  queryKey: readonly string[],
+  requests: {
+    requestUpload: (session: Session, request: UploadRequest) => Promise<ImageResult<Upload>>;
+    confirm: (session: Session, id: string) => Promise<ImageResult<MediaFile>>;
+    retry: (session: Session, id: string) => Promise<ImageResult<MediaFile>>;
+  },
+): MediaMutations<UploadRequest, Upload, MediaFile> => ({
+  uploadRequestOf: (session) =>
+    mediaMutationOf(queryKey, (request: UploadRequest) => requests.requestUpload(session, request)),
+  confirmationOf: (session) => mediaMutationOf(queryKey, (id: string) => requests.confirm(session, id)),
+  retryOf: (session) => mediaMutationOf(queryKey, (id: string) => requests.retry(session, id)),
+});
 
-/** The confirm of an image's upload, which processes it (FR-019); its variables are the image's id. */
-export const imageConfirmationOf = (session: Session) => imageMutationOf((id: string) => confirmImage(session, id));
+/** The mutations of an image's upload (spec 011 FR-019, FR-020). */
+export const IMAGE_MUTATIONS = mediaMutationsOf(IMAGES_QUERY_KEY, IMAGE_REQUESTS);
 
-/** The retry of an image failed in processing (FR-020); its variables are the image's id. */
-export const imageRetryOf = (session: Session) => imageMutationOf((id: string) => retryImage(session, id));
+/** The mutations of a narration file's upload (spec 012 FR-019, FR-020). */
+export const AUDIO_MUTATIONS = mediaMutationsOf(AUDIO_QUERY_KEY, AUDIO_REQUESTS);

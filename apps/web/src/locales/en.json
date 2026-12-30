@@ -143,7 +143,8 @@
       "newExhibition": "New exhibition",
       "empty": "You have no exhibitions yet.",
       "cannotBeLoaded": "Your exhibitions cannot be loaded.",
-      "images": "Images"
+      "images": "Images",
+      "audio": "Narration"
     },
     "newExhibition": {
       "title": "New exhibition",
@@ -189,11 +190,21 @@
     "images": {
       "title": "Your images",
       "upload": "Upload an image",
-      "used": "{{used, number(maximumFractionDigits: 1)}} MB of {{quota, number(maximumFractionDigits: 1)}} MB used",
       "empty": "You have no images yet.",
       "cannotBeLoaded": "Your images cannot be loaded.",
       "notUploaded": "The image could not be uploaded.",
       "soft": "This image may look soft when zoomed."
+    },
+    "media": {
+      "used": "{{used, number(maximumFractionDigits: 1)}} MB of {{quota, number(maximumFractionDigits: 1)}} MB used"
+    },
+    "audio": {
+      "title": "Narration",
+      "upload": "Upload narration",
+      "empty": "You have no narration yet.",
+      "cannotBeLoaded": "Your narration cannot be loaded.",
+      "notUploaded": "The narration could not be uploaded.",
+      "length": "{{minutes}}:{{seconds, number(minimumIntegerDigits: 2)}}"
     }
   },
   "creatorPages": {
@@ -223,6 +234,22 @@
   },
   "imageFault": {
     "unsupportedType": "This file type is not supported. Choose a JPEG, PNG or WebP image.",
+    "tooLarge": "This file is larger than 20 MB.",
+    "overQuota": "Your storage quota is full.",
+    "invalid": "This file cannot be uploaded: it must not be empty, and its name must be 1 to 255 characters."
+  },
+  "audioFailure": {
+    "notUploaded": "The file did not arrive.",
+    "unsupportedType": "The file is not an MP3 or M4A file.",
+    "typeMismatch": "The file's content does not match its type.",
+    "unreadable": "The file cannot be read as audio.",
+    "tooLarge": "The file is larger than 20 MB.",
+    "tooLong": "The narration is longer than 5 minutes.",
+    "overQuota": "Your storage quota is full.",
+    "processingFailed": "Processing failed."
+  },
+  "audioFault": {
+    "unsupportedType": "This file type is not supported. Choose an MP3 or M4A file.",
     "tooLarge": "This file is larger than 20 MB.",
     "overQuota": "Your storage quota is full.",
     "invalid": "This file cannot be uploaded: it must not be empty, and its name must be 1 to 255 characters."

@@ -110,7 +110,7 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
   Files: `apps/web/src/enums/studio-view.ts`, `apps/web/src/creator-studio/studio-view.ts`, `apps/web/src/creator-studio/audio-type.ts`, `apps/web/src/creator-studio/media-api.ts`, `apps/web/src/creator-studio/useImageUpload.ts` (the renamed `uploadMediaFile`), `tests/web/studio-view.test.ts`, `tests/web/page.test.ts`, `tests/web/audio-type.test.ts`, `tests/web/media-api.test.ts`
   FR-018 (the address), FR-019 (the type, the requests), FR-021 (the requests)
 
-- [ ] **T012** `logic` The narration page.
+- [x] **T012** `logic` The narration page.
   Tests (`tests/e2e/audio.spec.ts`; `tests/e2e/media-support.ts` serves `/media/audio*` beside `/media/images*` with the same sign-in check and storage stand-in; test files written with `page.setInputFiles` from buffers):
   - The dashboard links to the narration page; the page shows the empty text and "0 MB of 200 MB used".
   - An MP3 is picked: the request declares its name, `audio/mpeg` and its size; the `PUT` carries the file's bytes; the file shows "Processing", then "Ready" with its length as `m:ss` (the browser test of the issue).
@@ -120,7 +120,7 @@ Older code that differs from `.claude/rules/` in a file this feature changes: `t
   - The list that cannot be loaded → "cannot be loaded" with "Try again"; the picker offers MP3 and M4A (`accept`).
   - A file name with `MARKUP` is shown as text (`expectNoScriptRan`).
   - The images page's browser tests (`tests/e2e/images.spec.ts`) pass unchanged with the kind-neutral upload hook.
-  Files: `apps/web/src/creator-studio/useMediaUpload.ts` (from `useImageUpload.ts`), `ImagesPage.tsx`, `AudioPage.tsx`, `AudioCard.tsx`, `CreatorArea.tsx` (the audio case), `Dashboard.tsx`, `media-api.ts` (the `["audio"]` query and mutations, one `mediaMutationOf`), `apps/web/src/locales/en.json`, `tests/e2e/media-support.ts`, `tests/e2e/audio.spec.ts`, `tests/web/image-upload.test.ts` (a comment that names `uploadImageFile`, T011 tests review). FR-023 is held by the existing `tests/e2e/sign-in.spec.ts` (spec 009 FR-009).
+  Files: `apps/web/src/creator-studio/useMediaUpload.ts` (from `useImageUpload.ts`), `ImagesPage.tsx`, `AudioPage.tsx`, `AudioCard.tsx`, `CreatorArea.tsx` (the audio case), `Dashboard.tsx`, `media-api.ts` (the `["audio"]` query and mutations, one `mediaMutationOf`), `image-upload.ts` (its events take audio answers; added in the code), `ImageCard.tsx` (exports `MEDIA_STATUS_KEYS`; added in the code), `MediaPicker.tsx`, `UploadAlert.tsx`, `StorageUsed.tsx` (new, shared by both pages; added in the code), `audio-length.ts` (new: `minutesAndSecondsOf`), `audio-type.ts` (exports `AUDIO_EXTENSIONS`), `tests/web/audio-length.test.ts` (added after the code, code review round 1), `apps/web/src/locales/en.json`, `tests/e2e/media-support.ts`, `tests/e2e/audio.spec.ts`, `tests/web/image-upload.test.ts` (a comment that names `uploadImageFile`, T011 tests review). FR-023 is held by the existing `tests/e2e/sign-in.spec.ts` (spec 009 FR-009).
   FR-018 to FR-023 · SC-005
 
 ## Mapping to the issue
