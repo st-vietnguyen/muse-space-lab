@@ -6,7 +6,7 @@ import { z } from "zod";
 import type { Session } from "../auth/session.js";
 import { UploadEventKind } from "../enums/index.js";
 import { isUploadRunning, UPLOAD_IDLE, type UploadEvent, type UploadState, uploadStepOf } from "./image-upload.js";
-import { imageConfirmationOf, imageRetryOf, imageUploadRequestOf, uploadImageFile } from "./media-api.js";
+import { imageConfirmationOf, imageRetryOf, imageUploadRequestOf, uploadMediaFile } from "./media-api.js";
 
 const imageTypeSchema = z.enum(ImageType);
 /** A file whose type the server does not take is refused before anything is asked (FR-001, US1 scenario 4). */
@@ -33,7 +33,7 @@ export const useImageUpload = (session: Session) => {
       type === undefined ? UNSUPPORTED_TYPE : await request.mutateAsync({ fileName: file.name, type, size: file.size });
     take({ kind: UploadEventKind.RequestAnswer, result: requested });
     if (!("image" in requested)) return;
-    const uploaded = await uploadImageFile(requested.upload, file);
+    const uploaded = await uploadMediaFile(requested.upload, file);
     take({ kind: UploadEventKind.StorageAnswer, result: uploaded });
     if (!("isUploaded" in uploaded)) return;
     const confirmed = await confirmation.mutateAsync(requested.image.id);

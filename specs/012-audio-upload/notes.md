@@ -47,6 +47,9 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T010 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: api/media-routes.test fc092378df, api/media-schemas.test 124fa944a1, integration/media.test 5f36989f73 | implementer (fix) 205 109 · 1.5; reviewer 115 220 · 0.7 |
 | T010 code | 1 | CHANGES | 0 / 0 / 1 / 0 / 0 | Lead run: lint, typecheck, unit 4,631, coverage, integration 16 files / 339; e2e not applicable. 1 should-fix fixed (docs). T009 points closed: kind last; one generic store cast kept with its reason | implementer 227 112 · 6.8; reviewer 52 904 · 1.2 |
 | T010 code | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — (code byte for byte as in round 1) | reviewer 57 581 · 1.9 |
+| T011 tests | 1 | CHANGES | 0 / 0 / 0 / 1 / 3 | [needs-owner] `docs/HLD.md` (T005): closed in round 2 with the owner's answers word for word. Nits: `image-upload.test.ts:14` comment left for T012 (its Files grown); two repeated-test nits kept (tasks.md names them). 6 tests pass before the code (no audio address exists yet; they hold the exact match) | implementer 100 512 · 4.7; reviewer 56 192 · 1.5 |
+| T011 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | — Staged blobs: web/audio-type.test 32a9b0e83d, web/media-api.test c54849b984, web/page.test 9ab48bf9ee, web/studio-view.test ec3c831729 | reviewer 59 899 · 2.1 |
+| T011 code | 1 | PASS | 0 / 0 / 0 / 0 / 0 | New session: the code of an earlier, unreviewed implementer run was read by a new implementer and kept unchanged. Lead run: lint, typecheck, unit 4,784, coverage (media-api.ts 188-208 uncovered: spec 011 helpers, unchanged, run by images e2e), e2e 383/383 | implementer 55 617 · 6.3; reviewer 47 168 · 0.7 |
 
 ## Decisions taken while drafting
 

@@ -1,6 +1,7 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  AUDIO_PATH,
   exhibitionPathOf,
   IMAGES_PATH,
   NEW_EXHIBITION_PATH,
@@ -58,5 +59,24 @@ describe("studioViewOf for the images page", () => {
 
   test("should give /studio/images as the images page's address", () => {
     expect(IMAGES_PATH).toBe("/studio/images");
+  });
+});
+
+// Spec 012 T011, FR-018 (plan, "The website"; spec, "Assumptions"): the narration page is /studio/audio, exactly.
+
+describe("studioViewOf for the narration page", () => {
+  test("should give the narration page for /studio/audio", () => {
+    expect(studioViewOf("/studio/audio")).toStrictEqual({ view: StudioView.Audio });
+  });
+
+  test.each(["/studio/audio/", "/studio/audiox", "/studio/audio/x", "/studio/Audio"])(
+    "should give no view for %j",
+    (path) => {
+      expect(studioViewOf(path)).toBeUndefined();
+    },
+  );
+
+  test("should give /studio/audio as the narration page's address", () => {
+    expect(AUDIO_PATH).toBe("/studio/audio");
   });
 });
