@@ -1,16 +1,12 @@
-import { performance } from "node:perf_hooks";
-
 import sharp from "sharp";
 
 import { type ImageCopyFile, type ProcessedImage, processImage } from "../../apps/api/src/media/process-image.js";
-import { ImageType, ImageVariant, PROCESSING_TIMEOUT_MS } from "../../packages/contracts/src/index.js";
+import { ImageType, ImageVariant } from "../../packages/contracts/src/index.js";
+import { measuredRun } from "./measure-memory.js";
 
 // Spec 011 T003, the child process of image-memory.test.ts (FR-015): `tsx measure-image-memory.ts <width> <height>`.
 // It builds a JPEG of that size in memory, runs `processImage` on it as the server does (the module's sharp settings
 // included), samples its resident memory meanwhile and prints one JSON line, an `ImageMemoryMeasurement`.
-
-/** How often the resident memory is read while the image is processed (plan.md "Processing"). */
-const SAMPLE_INTERVAL_MS = 20;
 
 /**
  * The picture: noise of this spread in each colour, so that a 50-megapixel JPEG at sharp's default quality is 15 to
@@ -56,22 +52,14 @@ const original = await sharp({ create: { width, height, channels: CHANNELS, nois
   .jpeg()
   .toBuffer();
 
-const rssBeforeBytes = process.memoryUsage().rss;
-let peakRssBytes = rssBeforeBytes;
-const sampler = setInterval(() => {
-  peakRssBytes = Math.max(peakRssBytes, process.memoryUsage().rss);
-}, SAMPLE_INTERVAL_MS);
-
-const startedAt = performance.now();
-const deadline = startedAt + PROCESSING_TIMEOUT_MS;
-const processed = await processImage({
-  original,
-  declaredType: ImageType.Jpeg,
-  usedBytesOthers: 0,
-  timeLeftMs: () => deadline - performance.now(),
-});
-const processingMs = Math.round(performance.now() - startedAt);
-clearInterval(sampler);
+const {
+  result: processed,
+  rssBeforeBytes,
+  peakRssBytes,
+  processingMs,
+} = await measuredRun((timeLeftMs) =>
+  processImage({ original, declaredType: ImageType.Jpeg, usedBytesOthers: 0, timeLeftMs }),
+);
 
 const result: ProcessedSize =
   "failure" in processed

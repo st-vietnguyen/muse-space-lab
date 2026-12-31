@@ -1,47 +1,50 @@
-import { ImageFault, type ImageLibrary, ImageType, type MediaImage, MediaStatus } from "@musespace/contracts";
+import {
+  type ImageLibrary,
+  ImageType,
+  type ImageUpload,
+  type ImageUploadRequest,
+  MediaFault,
+  type MediaImage,
+  MediaStatus,
+} from "@musespace/contracts";
 import { useQuery } from "@tanstack/react-query";
-import type { ChangeEvent } from "react";
 import { useTranslation } from "react-i18next";
+import { z } from "zod";
 
 import type { Session } from "../auth/session.js";
-import { UploadStep } from "../enums/index.js";
-import type { UploadState } from "./image-upload.js";
 import { ImageCard } from "./ImageCard.js";
-import { imagesQueryOf } from "./media-api.js";
+import { IMAGE_MUTATIONS, imagesQueryOf } from "./media-api.js";
+import { MediaPicker } from "./MediaPicker.js";
+import { StorageUsed } from "./StorageUsed.js";
 import { UnavailableNotice } from "./UnavailableNotice.js";
-import { useImageUpload } from "./useImageUpload.js";
+import { UploadAlert } from "./UploadAlert.js";
+import { type MediaUploadKind, uploadRequestOf, useMediaUpload } from "./useMediaUpload.js";
 
 /** The types the picker offers (FR-018). */
 const ACCEPTED_TYPES = Object.values(ImageType).join(",");
-/** The storage is shown in MiB (spec 011, "Assumptions"). */
-const BYTES_PER_MB = 1024 * 1024;
+
+const imageTypeSchema = z.enum(ImageType);
+
+/** An image's upload: a picked file is declared with its browser type when that is one the server takes (FR-001). */
+const IMAGE_UPLOAD: MediaUploadKind<ImageUploadRequest, ImageUpload, MediaImage> = {
+  mutations: IMAGE_MUTATIONS,
+  requestOf: (file) => uploadRequestOf(file, imageTypeSchema.safeParse(file.type).data),
+  storedFileOf: ({ image }) => image,
+};
 
 /** What the page says of a refused upload request; the server answers a request with no other fault (FR-001, FR-008). */
 const IMAGE_FAULT_KEYS = {
-  [ImageFault.UnsupportedType]: "imageFault.unsupportedType",
-  [ImageFault.TooLarge]: "imageFault.tooLarge",
-  [ImageFault.OverQuota]: "imageFault.overQuota",
-  [ImageFault.Invalid]: "imageFault.invalid",
-  [ImageFault.NotFound]: "studio.images.notUploaded",
-  [ImageFault.NotUploaded]: "studio.images.notUploaded",
-  [ImageFault.AlreadyProcessed]: "studio.images.notUploaded",
-  [ImageFault.Processing]: "studio.images.notUploaded",
-  [ImageFault.NotRetryable]: "studio.images.notUploaded",
-  [ImageFault.NotReady]: "studio.images.notUploaded",
-} as const satisfies Record<ImageFault, string>;
-
-type UploadAlertProps = {
-  upload: UploadState;
-};
-
-// FR-019, FR-021: a refused upload with its reason, or an upload that could not be made; nothing while one runs or
-// after it ended.
-const UploadAlert = ({ upload }: UploadAlertProps) => {
-  const { t } = useTranslation();
-
-  if (upload.step === UploadStep.Refused) return <p role="alert">{t(IMAGE_FAULT_KEYS[upload.fault])}</p>;
-  return upload.step === UploadStep.Failed && <p role="alert">{t("studio.images.notUploaded")}</p>;
-};
+  [MediaFault.UnsupportedType]: "imageFault.unsupportedType",
+  [MediaFault.TooLarge]: "imageFault.tooLarge",
+  [MediaFault.OverQuota]: "imageFault.overQuota",
+  [MediaFault.Invalid]: "imageFault.invalid",
+  [MediaFault.NotFound]: "studio.images.notUploaded",
+  [MediaFault.NotUploaded]: "studio.images.notUploaded",
+  [MediaFault.AlreadyProcessed]: "studio.images.notUploaded",
+  [MediaFault.Processing]: "studio.images.notUploaded",
+  [MediaFault.NotRetryable]: "studio.images.notUploaded",
+  [MediaFault.NotReady]: "studio.images.notUploaded",
+} as const satisfies Record<MediaFault, string>;
 
 type ImageListProps = {
   library: ImageLibrary;
@@ -61,7 +64,7 @@ const ImageList = ({ library: { images, usedBytes, quotaBytes }, processingIds, 
 
   return (
     <>
-      <p>{t("studio.images.used", { used: usedBytes / BYTES_PER_MB, quota: quotaBytes / BYTES_PER_MB })}</p>
+      <StorageUsed usedBytes={usedBytes} quotaBytes={quotaBytes} />
       {images.length > 0 ? (
         <ul>
           {images.map((image) => (
@@ -85,24 +88,23 @@ type ImagesPageProps = {
 export const ImagesPage = ({ session }: ImagesPageProps) => {
   const { t } = useTranslation();
   const { data, refetch } = useQuery(imagesQueryOf(session));
-  const { upload, isRunning, processingIds, handlePick, handleRetry } = useImageUpload(session);
-
-  const handleChange = (event: ChangeEvent<HTMLInputElement>) => {
-    const file = event.target.files?.[0];
-    // Emptied, so the same file can be picked again.
-    event.target.value = "";
-    if (file !== undefined) void handlePick(file);
-  };
+  const { upload, isRunning, processingIds, handlePick, handleRetry } = useMediaUpload(session, IMAGE_UPLOAD);
 
   if (data === undefined || "refusal" in data) return null;
   return (
     <section>
       <h2>{t("studio.images.title")}</h2>
-      <label>
-        {t("studio.images.upload")}
-        <input type="file" accept={ACCEPTED_TYPES} disabled={isRunning} onChange={handleChange} />
-      </label>
-      <UploadAlert upload={upload} />
+      <MediaPicker
+        label={t("studio.images.upload")}
+        accept={ACCEPTED_TYPES}
+        isDisabled={isRunning}
+        onPick={(file) => void handlePick(file)}
+      />
+      <UploadAlert
+        upload={upload}
+        refusalOf={(fault) => t(IMAGE_FAULT_KEYS[fault])}
+        notUploaded={t("studio.images.notUploaded")}
+      />
       {"images" in data ? (
         <ImageList library={data} processingIds={processingIds} onRetry={handleRetry} />
       ) : (

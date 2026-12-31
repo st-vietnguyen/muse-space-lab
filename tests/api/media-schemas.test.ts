@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
 
-import { imageUploadRequestSchema } from "../../apps/api/src/media/media-schemas.js";
+import { mediaUploadRequestSchema } from "../../apps/api/src/media/media-schemas.js";
 
 // Spec 011 T006: the body of an upload request (FR-001). A file name of 1 to 255 characters once the spaces around it
 // are removed, given without them, never holding U+0000; a type that is text, judged by the domain (so an unknown type
@@ -15,11 +15,11 @@ const NAME_OF_255 = "n".repeat(255);
 const NAME_OF_255_UNITS = `${"😀".repeat(127)}n`;
 
 const isAccepted = (changes: Record<string, unknown>) =>
-  imageUploadRequestSchema.safeParse({ ...UPLOAD_REQUEST, ...changes }).success;
+  mediaUploadRequestSchema.safeParse({ ...UPLOAD_REQUEST, ...changes }).success;
 
-describe("imageUploadRequestSchema", () => {
+describe("mediaUploadRequestSchema", () => {
   test("should accept the body and give it back with the same fields and values", () => {
-    expect(imageUploadRequestSchema.parse(UPLOAD_REQUEST)).toStrictEqual(UPLOAD_REQUEST);
+    expect(mediaUploadRequestSchema.parse(UPLOAD_REQUEST)).toStrictEqual(UPLOAD_REQUEST);
   });
 
   test.each([
@@ -44,13 +44,13 @@ describe("imageUploadRequestSchema", () => {
   });
 
   test("should give the file name without the spaces around it", () => {
-    expect(imageUploadRequestSchema.parse({ ...UPLOAD_REQUEST, fileName: "  harbour.jpg \n" }).fileName).toBe(
+    expect(mediaUploadRequestSchema.parse({ ...UPLOAD_REQUEST, fileName: "  harbour.jpg \n" }).fileName).toBe(
       "harbour.jpg",
     );
   });
 
   test("should accept a file name of 255 characters with spaces around it, and give the 255 characters", () => {
-    expect(imageUploadRequestSchema.parse({ ...UPLOAD_REQUEST, fileName: `  ${NAME_OF_255}  ` }).fileName).toBe(
+    expect(mediaUploadRequestSchema.parse({ ...UPLOAD_REQUEST, fileName: `  ${NAME_OF_255}  ` }).fileName).toBe(
       NAME_OF_255,
     );
   });
@@ -59,9 +59,27 @@ describe("imageUploadRequestSchema", () => {
   test.each(["image/png", "image/webp", "image/svg+xml", "image/gif", "IMAGE/JPEG", "", "t".repeat(100)])(
     "should accept the type %j and give it back unchanged",
     (type) => {
-      expect(imageUploadRequestSchema.parse({ ...UPLOAD_REQUEST, type }).type).toBe(type);
+      expect(mediaUploadRequestSchema.parse({ ...UPLOAD_REQUEST, type }).type).toBe(type);
     },
   );
+
+  // Spec 012 FR-001: one schema for both kinds. The audio types, those the server accepts and those it does not, come
+  // through as text; the domain judges them by the kind of the route.
+  test.each(["audio/mpeg", "audio/mp4", "audio/wav", "audio/x-wav", "audio/x-m4a", "audio/mp3", "AUDIO/MPEG"])(
+    "should accept the audio type %j and give it back unchanged",
+    (type) => {
+      expect(mediaUploadRequestSchema.parse({ ...UPLOAD_REQUEST, fileName: "narration.mp3", type })).toStrictEqual({
+        fileName: "narration.mp3",
+        type,
+        size: 1_048_576,
+      });
+    },
+  );
+
+  // The route gives the kind; a body that names one would choose the rules it is judged by.
+  test.each(["audio", "image"])("should refuse a body that sets the kind to %j", (kind) => {
+    expect(isAccepted({ kind })).toBe(false);
+  });
 
   test.each([
     { case: "a type of 101 characters", type: "t".repeat(101) },
@@ -73,7 +91,7 @@ describe("imageUploadRequestSchema", () => {
 
   // The domain judges the size against 20 MB (FR-001): the schema lets a larger whole number through.
   test.each([1, 20_971_521])("should accept the size %j", (size) => {
-    expect(imageUploadRequestSchema.parse({ ...UPLOAD_REQUEST, size }).size).toBe(size);
+    expect(mediaUploadRequestSchema.parse({ ...UPLOAD_REQUEST, size }).size).toBe(size);
   });
 
   test.each([0, -1, 1.5, 1_048_576.25, "1048576", null])("should refuse the size %j", (size) => {
@@ -83,7 +101,7 @@ describe("imageUploadRequestSchema", () => {
   test.each(Object.keys(UPLOAD_REQUEST))("should refuse the body without its field %s", (field) => {
     const withoutField = Object.fromEntries(Object.entries(UPLOAD_REQUEST).filter(([name]) => name !== field));
 
-    expect(imageUploadRequestSchema.safeParse(withoutField).success).toBe(false);
+    expect(mediaUploadRequestSchema.safeParse(withoutField).success).toBe(false);
   });
 
   // Each alone: a schema that drops unknown fields instead of refusing them would let the body through.
@@ -101,6 +119,6 @@ describe("imageUploadRequestSchema", () => {
     { case: "an array", value: [UPLOAD_REQUEST] },
     { case: "a text", value: JSON.stringify(UPLOAD_REQUEST) },
   ])("should refuse a body that is $case", ({ value }) => {
-    expect(imageUploadRequestSchema.safeParse(value).success).toBe(false);
+    expect(mediaUploadRequestSchema.safeParse(value).success).toBe(false);
   });
 });

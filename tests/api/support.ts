@@ -156,3 +156,11 @@ export const unreadableBodiesOf = (body: Record<string, unknown>) => [
     contentType: JSON_TYPE,
   },
 ];
+
+// Spec 012: the time an audio test gives the processing of an original, and what a test that measures one may take.
+
+/** An attempt's whole 10 minutes, more than any measuring test takes. */
+export const AMPLE_TIME_MS = 600_000;
+
+/** A test that starts a worker thread, which loads its reader: slow on a busy machine. */
+export const WORKER_TEST_LIMIT_MS = 30_000;

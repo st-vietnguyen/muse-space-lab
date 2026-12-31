@@ -1,4 +1,12 @@
-import { type ImageFailure, ImageFault, type ImageType, ImageVariant, type MediaStatus } from "./enums/index.js";
+import {
+  type AudioType,
+  type AudioVariant,
+  type ImageType,
+  ImageVariant,
+  type MediaFailure,
+  MediaFault,
+  type MediaStatus,
+} from "./enums/index.js";
 
 /** The largest image file, 20 MiB (spec 011 FR-001, FR-003, OQ-11). */
 export const IMAGE_MAX_BYTES = 20 * 1024 * 1024;
@@ -45,7 +53,7 @@ export type MediaImage = {
   id: string;
   fileName: string;
   status: MediaStatus;
-  failure: ImageFailure | null;
+  failure: MediaFailure | null;
   isSoft: boolean;
   width: number | null;
   height: number | null;
@@ -59,19 +67,48 @@ export type ImageUpload = { image: MediaImage; upload: { url: string; headers: R
 /** The creator's images, most recent first, with the storage used and the quota (FR-010). */
 export type ImageLibrary = { images: MediaImage[]; usedBytes: number; quotaBytes: number };
 
+/** The largest narration file, 20 MiB (spec 012 FR-001, FR-003, OQ-11). */
+export const AUDIO_MAX_BYTES = 20 * 1024 * 1024;
+
+/** The longest narration file, 5 minutes in whole milliseconds (spec 012 FR-003, FR-005, OQ-11). */
+export const AUDIO_MAX_DURATION_MS = 300_000;
+
+/** The body of a narration upload request (spec 012 FR-001). */
+export type AudioUploadRequest = { fileName: string; type: AudioType; size: number };
+
+/** The public copy of a ready narration file, at its public address (spec 012 FR-004). */
+export type AudioCopy = { url: string };
+
+/** One narration file of the signed-in creator; `durationMs` and `variants` only when ready (spec 012 FR-011, FR-013). */
+export type MediaAudio = {
+  id: string;
+  fileName: string;
+  status: MediaStatus;
+  failure: MediaFailure | null;
+  durationMs: number | null;
+  variants: Record<AudioVariant, AudioCopy> | null;
+  createdAt: string;
+};
+
+/** The answer to an accepted narration upload request: the waiting file and where to send it (spec 012 FR-002). */
+export type AudioUpload = { audio: MediaAudio; upload: { url: string; headers: Record<string, string> } };
+
+/** The creator's narration files, most recent first, with the storage used by every kind and the quota (FR-011). */
+export type AudioLibrary = { audio: MediaAudio[]; usedBytes: number; quotaBytes: number };
+
 /** The body of a refused image request: its code and nothing more. */
-export type ImageRefused = { error: ImageFault };
+export type MediaRefused = { error: MediaFault };
 
 /** The HTTP status that comes with each image fault: sent by the server, checked by the website. */
-export const IMAGE_FAULT_STATUS_CODES = {
-  [ImageFault.NotFound]: 404,
-  [ImageFault.Invalid]: 400,
-  [ImageFault.UnsupportedType]: 415,
-  [ImageFault.TooLarge]: 413,
-  [ImageFault.OverQuota]: 409,
-  [ImageFault.NotUploaded]: 409,
-  [ImageFault.AlreadyProcessed]: 409,
-  [ImageFault.Processing]: 409,
-  [ImageFault.NotRetryable]: 409,
-  [ImageFault.NotReady]: 409,
-} as const satisfies Record<ImageFault, number>;
+export const MEDIA_FAULT_STATUS_CODES = {
+  [MediaFault.NotFound]: 404,
+  [MediaFault.Invalid]: 400,
+  [MediaFault.UnsupportedType]: 415,
+  [MediaFault.TooLarge]: 413,
+  [MediaFault.OverQuota]: 409,
+  [MediaFault.NotUploaded]: 409,
+  [MediaFault.AlreadyProcessed]: 409,
+  [MediaFault.Processing]: 409,
+  [MediaFault.NotRetryable]: 409,
+  [MediaFault.NotReady]: 409,
+} as const satisfies Record<MediaFault, number>;

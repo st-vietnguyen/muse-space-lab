@@ -61,3 +61,16 @@ describe("pageOf for the images page of spec 011", () => {
     expect(pageOf(path)).toBe(AppPage.Visitor);
   });
 });
+
+// Spec 012 T011, FR-018 (plan, "The website"): the narration page at /studio/audio is a creator page; an address that
+// only starts like it stays with the visitor pages.
+
+describe("pageOf for the narration page of spec 012", () => {
+  test("should give the creator area for /studio/audio", () => {
+    expect(pageOf("/studio/audio")).toBe(AppPage.Studio);
+  });
+
+  test.each(["/studio/audio/", "/studio/audiox"])("should give the visitor pages for %j", (path) => {
+    expect(pageOf(path)).toBe(AppPage.Visitor);
+  });
+});

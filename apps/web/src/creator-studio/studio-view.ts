@@ -1,9 +1,10 @@
 import { StudioView } from "../enums/index.js";
 
-/** The creator area's addresses (spec 009, spec 010 and spec 011, "Assumptions"). */
+/** The creator area's addresses (spec 009, spec 010, spec 011 and spec 012, "Assumptions"). */
 export const STUDIO_PATH = "/studio";
 export const NEW_EXHIBITION_PATH = `${STUDIO_PATH}/new`;
 export const IMAGES_PATH = `${STUDIO_PATH}/images`;
+export const AUDIO_PATH = `${STUDIO_PATH}/audio`;
 const EXHIBITIONS_PATH = `${STUDIO_PATH}/exhibitions`;
 
 // An editor's address holds a UUID in lower case, as the server gives an exhibition's id (FR-008); any other id is no
@@ -19,6 +20,7 @@ const VIEWS_BY_PATH = new Map<string, PlainStudioView>([
   [STUDIO_PATH, StudioView.Dashboard],
   [NEW_EXHIBITION_PATH, StudioView.NewExhibition],
   [IMAGES_PATH, StudioView.Images],
+  [AUDIO_PATH, StudioView.Audio],
 ]);
 
 /** A view of the creator area, with the exhibition's id for its editor. */
