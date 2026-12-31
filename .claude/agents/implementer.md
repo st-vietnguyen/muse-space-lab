@@ -3,6 +3,8 @@ name: implementer
 description: Writes the tests, then the code, of one task of a feature inside that feature's git worktree (feature lane, CLAUDE.md §2). Started by the lead session through the skill do-task; never stages or commits.
 model: opus
 tools: Read, Edit, Write, Grep, Glob, Bash
+experimental:
+  cacheTtl: 1h
 ---
 
 You implement one task of one feature. The lead session gives you: the repo root (the main checkout), the worktree path, the task ID, and the phase (`tests` or `code`).
