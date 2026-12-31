@@ -33,7 +33,7 @@ Tokens and minutes are per agent run, where the tool reports them.
 | T008 tests | 1 | CHANGES | 0 / 1 / 0 / 1 / 1 | 1 should-fix fixed (round 2 checked it). Needs-owner (HLD edit) carried to the PR hand-over. Nit not taken: older `edgesOnScreen` has four positional parameters too (a task of its own). Lead decided before review: `expectCutTo` gets a sample, drawing ids and colours chosen in the tests phase, the vase tall as the plan says | implementer 166 268 · 11, 193 766 + 196 035 (continued) · 9 + 1; reviewer 66 493 · 6 |
 | T008 tests | 2 | PASS | 0 / 0 / 0 / 0 / 0 | Staged blobs: template.test `4ca7ea8`, dark-1-files.test `b300d95`, gallery-dark.spec `e84a70b`, gallery-support `2a46b7b`, visit.spec `de2536d`, visit-reduced-motion.spec `da4047f` | implementer fix 203 545 · 3 (continued); reviewer 71 455 · 0.5 (continued) |
 | T008 code | 1 | CHANGES | 0 / 0 / 0 / 1 / 3 | Needs-owner (HLD edit) carried to the PR hand-over. 3 nits: two taken by the lead in notes.md (the back-3 limit under Outside this feature; the T008 tests entry marked superseded); the stale comment in reviewed gallery-support.ts:87 left and recorded under Outside this feature. Lead's run: lint, typecheck, 4145 unit tests, coverage, whole suite 420 passed / 0 failed (10.9 min). Implementer code phase 227 017 · 9 (stopped on Three Pears), 253 508 · 28 (continued) | reviewer 59 577 · 2 |
-| T008 code | 2 | CHANGES | 0 / 0 / 0 / 1 / 0 | Only the carried needs-owner (HLD edit), for the PR hand-over; the nits closed | reviewer 59 577 → (continued) · 1 |
+| T008 code | 2 | CHANGES | 0 / 0 / 0 / 1 / 0 | Only the carried needs-owner (HLD edit), for the PR hand-over; the nits closed | reviewer 65 527 (continued) · 1 |
 
 ## Decisions while drafting
 
@@ -48,6 +48,8 @@ Tokens and minutes are per agent run, where the tool reports them.
   4. The draft spec's assumptions stand.
   HLD §5 ("Realism") and §11 ("3D Gallery") are updated in this branch on this answer. They are protected paths, so the merge gate refuses the PR and the owner merges it. The answer is quoted on #91 (comment 7984311859). The HLD wording goes beyond the hand-over's words in two places, both taken from what the owner accepted: the artworks are never lit, tone mapped or post-processed (the issue's "true colours" criterion), and the lower tier drops the floor reflection (assumption 4). The owner confirms the wording when the PR is handed over.
 - 2026-12-29, the corner measurement (T005, FR-020), given in the lead session: the owner ran the branch at commit `a3935bc`, built with `pnpm build` and served with `vite preview` on port 4300 from the dev container, and opened `/e/sample-dark?measure&look=full` in Chrome on the owner's machine through VS Code's port forwarding. The owner confirmed the machine is the reference laptop (integrated graphics, latest Chrome, 1080p window); its model, graphics and Chrome version were not given. The panel read: time to first view 478 ms; download before first view 418 kB; look full; room frame rate 61 frames per second while browsing (the viewing line read "The Chair by the Window, artwork 2 of 2"); page frame rate 60 frames per second, and about 60 while the chair's story played. No problem reported.
+- 2026-12-31, the sheen (T009 hand-over on #91, question "A or B"), given in the lead session: **A**, the environment light of `dark@1` stays at 0.05; the walls and floor show grain but little gloss.
+- 2026-12-31, the final measurement (T009, FR-022), in the lead session: the owner asked the lead to measure ("Bật chrome lên để đo giúp tôi") and connected Claude in Chrome, so the lead drove the owner's own Chrome on the owner's machine instead of the owner measuring by hand (answer 3 of 2026-12-23). The build was the worktree at commit `23f0f79` (`pnpm build`, `vite preview` on port 4300 in the dev container, reached through VS Code's port forwarding). Numbers under "Measurements".
 
 ## Measurements
 
@@ -65,6 +67,24 @@ On the reference laptop, full look fixed (numbers under "Owner's answers", 2026-
 Decision: all targets met, so the corner's detail stays as built. Base surfaces 512 px and sharp 2048 px, the lightmaps as built, the floor reflection and the glow both stay in the full look, and the full room's seven places of the `dark@1` draft stand (T008 freezes the data). `plan.md` ("File sizes", "Glow", "Floor reflection", the `dark@1` draft) says so.
 
 Limits: a frame rate of 60–61 is likely the display's refresh rate, so the headroom above 55 is not known. The download was over localhost from a preview build, and the room's sharp surfaces and environment map do not yet load after the first view (T007). So the final measurement of the finished room (T009, FR-022) is the one that counts against the targets.
+
+### Finished room, T009 (FR-022)
+
+Measured by the lead through Claude in Chrome on the owner's machine (answer of 2026-12-31): a MacBook with Apple M2 (integrated graphics; WebGL renderer "ANGLE Metal Renderer: Apple M2"), macOS, Chrome 159. Its screen is 1470 × 956 points at a device pixel ratio of 2, so the window could not be 1920 × 1080: the page was 1470 × 798, and the room's canvas, 960 × 540 on the page, was drawn at 1920 × 1080 device pixels, the pixel count of a 1080p canvas. The frame rates were read from the panel every 0.5 s while the arrow keys moved between the four artworks every 2 s.
+
+| Measure | Target (HLD §12.1, issue #91) | Measured | Met |
+|---|---|---|---|
+| Time to first view, full look, nothing cached | within 2.5 s | 748 ms | yes |
+| Download before first view, nothing cached | at most 3 MB | 606 kB (1.66 MB in all, with the nine sharp maps after the first view) | yes |
+| Room frame rate while browsing, full look (58 s) | at least 55 frames per second | usually 60, lowest 58, highest 61 | yes |
+| Room frame rate while browsing, lighter look (35 s) | at least 55 frames per second | 60–61 | yes |
+| Room frame rate while browsing, automatic look (41 s) | at least 55 frames per second | 60–61; the look stayed full | yes |
+| Page frame rate while browsing; while the chair's story plays (16 s) | at least 55 frames per second | 58–60; 60 | yes |
+| Main thread's longest task after the first view, full look | none set (FR-012: no jump) | 418 ms (a long animation frame from 1174 ms, in the room's frame callback, right after the nine sharp maps arrived at 1111–1151 ms); in the lighter look no frame over 100 ms | recorded |
+
+How each was read: "nothing cached" is the first load at `127.0.0.1:4300`, a separate cache from `localhost:4300`; a reload at `localhost` read 599 ms, partly from the cache. The very first load at `localhost` read 6927 ms for the same 606 kB, while VS Code's forwarding of the port first connected; the load at `127.0.0.1` right after it read 748 ms, so the 6.9 s is the forwarding's start, not the room. The longest task comes from the browser's Long Animation Frames entries (`PerformanceObserver`, `long-animation-frame`, buffered): one of 438 ms from 638 ms holds the first view (drawn at 749 ms), and the 418 ms one follows it. It falls while the intro ("Enter exhibition") still covers the room, so no move was under way; at another time it would hold a move for about 0.4 s. The lighter look draws no sharp maps, so the upload of the full look's nine 2048 px maps is the likely cost; the environment map's making, which the test browser's software drawing put at about 1.3 s, did not show as a separate long frame.
+
+Limits: 60–61 is the display's refresh rate again, so the headroom above 55 is not known. Nobody judged by eye whether the sharp maps or the environment light arrive with a visible jump or flash; the browser tests check that (`dark-room-loading.spec.ts`). Decision: all targets met, so nothing is scaled back.
 
 ## Deviations
 

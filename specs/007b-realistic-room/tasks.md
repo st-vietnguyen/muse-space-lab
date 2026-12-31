@@ -94,6 +94,6 @@ No older code that this feature changes is listed under "Process backlog" in `do
   Files: `packages/gallery-layout/src/templates/dark-1.ts`, `scripts/room-files/*` and `packages/gallery-engine/src/rooms/dark-1/*` (if the detail changes), `apps/web/public/snapshots/exhibitions/sample-dark.json`, two new SVG drawings in `apps/web/public/snapshots/media/`, `tests/gallery-layout/template.test.ts`, `tests/gallery-engine/dark-1-files.test.ts` (new), `tests/e2e/gallery-dark.spec.ts`, `tests/e2e/gallery-support.ts` (`expectCutTo` takes the sample; the new drawings' colours in `DRAWING_COLOURS`), `tests/e2e/visit.spec.ts` and `tests/e2e/visit-reduced-motion.spec.ts` (their calls to `expectCutTo` in its new shape)
   FR-001, FR-002, FR-009, FR-024 · AC-17
 
-- [ ] **T009** `config/docs` The finished room measured on the reference laptop (FR-022): hand-over as in T005; `notes.md` records the time to the first view, the main thread's longest task after it (the environment map's making, FR-012), the download before it, and the frame rates while browsing and while a story plays, against HLD §12.1.
+- [x] **T009** `config/docs` The finished room measured on the reference laptop (FR-022): hand-over as in T005; `notes.md` records the time to the first view, the main thread's longest task after it (the environment map's making, FR-012), the download before it, and the frame rates while browsing and while a story plays, against HLD §12.1.
   Files: `specs/007b-realistic-room/notes.md`
   FR-022 · AC-17
