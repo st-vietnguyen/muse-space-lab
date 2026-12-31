@@ -10,7 +10,7 @@ export type FrameWatch = {
   readonly countedMs: number;
   /** The counted time at the end of each interval of the last `WINDOW_MS`, oldest first. */
   readonly intervalEnds: readonly number[];
-  /** The time of the frame before, or `null` before the first frame. */
+  /** The time of the frame before, or `null` before the first frame and after `endRun`. */
   readonly lastFrameAt: number | null;
 };
 
@@ -49,3 +49,9 @@ export const watchFrames = (watch: FrameWatch, { now, isFirstOfRun }: WatchedFra
     lastFrameAt: now,
   };
 };
+
+/**
+ * The watch with its run ended from outside the drawing (the page was hidden, the room did one-off work): the time up to
+ * the next frame is not counted, as for the first frame of a run; what was counted stays.
+ */
+export const endRun = (watch: FrameWatch): FrameWatch => ({ ...watch, lastFrameAt: null });

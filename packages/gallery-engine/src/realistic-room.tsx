@@ -116,13 +116,23 @@ const withSharpTextures = (
   lightmaps,
 });
 
-type SharpTexturesInput = { files: RoomFiles["surfaces"]; isWanted: boolean };
+type SharpTexturesInput = { files: RoomFiles["surfaces"]; isWanted: boolean; onOneOffWork: () => void };
 
 // Spec 007b FR-012, FR-013, FR-016, plan.md "Loading": while `isWanted` (the full look, after the first view), loads the
 // sharp picture of each surface's map and gives each one that has arrived, by its address. A sharp file that fails is
-// let go: its base texture stays. The loaded ones are disposed when they are no longer wanted or the room goes.
-const useSharpTextures = ({ files, isWanted }: SharpTexturesInput): ReadonlyMap<string, Texture> => {
+// let go: its base texture stays. The loaded ones are disposed when they are no longer wanted or the room goes. FR-017:
+// the frame that first draws another set of them uploads the new ones, so `onOneOffWork` is called in it.
+const useSharpTextures = ({ files, isWanted, onOneOffWork }: SharpTexturesInput): ReadonlyMap<string, Texture> => {
   const [loaded, setLoaded] = useState(NO_SHARP_TEXTURES);
+  const sharp = isWanted ? loaded : NO_SHARP_TEXTURES;
+  // The sharp textures of the frame drawn last.
+  const drawnTextures = useRef(sharp);
+
+  useFrame(() => {
+    if (drawnTextures.current === sharp) return;
+    drawnTextures.current = sharp;
+    onOneOffWork();
+  });
 
   useEffect(() => {
     if (!isWanted) return;
@@ -143,7 +153,7 @@ const useSharpTextures = ({ files, isWanted }: SharpTexturesInput): ReadonlyMap<
     };
   }, [files, isWanted]);
 
-  return isWanted ? loaded : NO_SHARP_TEXTURES;
+  return sharp;
 };
 
 // The environment map that gives the room's surfaces their sheen (FR-005), made from Three.js's `RoomEnvironment`.
@@ -182,8 +192,9 @@ const makeBlackEnvironment = (renderer: WebGLRenderer): WebGLCubeRenderTarget =>
 // Spec 007b FR-011, FR-012, plan.md "Surfaces": the environment map, made once the room has been shown and has drawn a
 // frame, in either look (it costs too much before the first view). Until then the surfaces have a black map of the
 // same shape, so they are drawn from the first frame with the shader the real map needs, and its arrival changes only
-// a texture, with no shader to compile. Both are disposed with the room.
-const useRoomEnvironment = (isShown: boolean): Texture | null => {
+// a texture, with no shader to compile. Both are disposed with the room. FR-017: `onMade` is called in the frame that
+// makes it, once it is made.
+const useRoomEnvironment = (isShown: boolean, onMade: () => void): Texture | null => {
   const gl = useThree((state) => state.gl);
   const invalidate = useThree((state) => state.invalidate);
   const [black, setBlack] = useState<WebGLCubeRenderTarget | null>(null);
@@ -207,6 +218,7 @@ const useRoomEnvironment = (isShown: boolean): Texture | null => {
     }
     isMade.current = true;
     setEnvironment(makeEnvironment(gl));
+    onMade();
   });
 
   useEffect(() => () => environment?.dispose(), [environment]);
@@ -560,18 +572,30 @@ type RealisticRoomProps = {
   artworks: readonly HungArtwork[];
   textures: RoomTextures;
   isShown: boolean;
+  onOneOffWork: () => void;
 };
 
 // Spec 007b FR-005, FR-006, FR-010: a realistic room: its surfaces with their light, a frame and its shadow around each
 // artwork, a fitting above each place; in the full look also the floor's reflection and the fittings' glow, which the
 // lighter look drops (FR-016; without the glow the canvas draws the scene itself). FR-011, FR-012: once the room is
-// shown (`isShown`), its environment map follows, and in the full look its sharp surfaces. It decides nothing about the
-// exhibition; the artworks themselves are drawn by the canvas.
-export const RealisticRoom = ({ template, look, roomLook, artworks, textures, isShown }: RealisticRoomProps) => {
+// shown (`isShown`), its environment map follows, and in the full look its sharp surfaces. FR-017: `onOneOffWork` is
+// called in each frame that does work of its own besides drawing (the environment map made, sharp surfaces first drawn),
+// from a frame callback that runs after the camera rig's, which is mounted first, so the time up to the next frame can
+// be left out of the frame rate. It decides nothing about the exhibition; the artworks themselves are drawn by the
+// canvas.
+export const RealisticRoom = ({
+  template,
+  look,
+  roomLook,
+  artworks,
+  textures,
+  isShown,
+  onOneOffWork,
+}: RealisticRoomProps) => {
   const isFull = roomLook === RoomLook.Full;
   const { surfaces } = roomFilesOf(template);
-  const sharp = useSharpTextures({ files: surfaces, isWanted: isShown && isFull });
-  const environmentMap = useRoomEnvironment(isShown);
+  const sharp = useSharpTextures({ files: surfaces, isWanted: isShown && isFull, onOneOffWork });
+  const environmentMap = useRoomEnvironment(isShown, onOneOffWork);
   const environment = { texture: environmentMap, intensity: look.environmentIntensity };
   return (
     <>

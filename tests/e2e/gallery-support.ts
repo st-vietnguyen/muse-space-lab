@@ -962,7 +962,7 @@ export const ENVIRONMENT_MARKERS = [ENVIRONMENT_USED, ENVIRONMENT_MADE];
 // software drawing makes the environment map in more than a second, and longer while other work shares the computer.
 export const ROOM_SETTLING_TIMEOUT_MS = 20_000;
 
-type ShaderLog = { __shadersAt: Record<string, number> };
+export type ShaderLog = { __shadersAt: Record<string, number> };
 
 /** From the page's start on, notes the time of the page's clock when a WebGL shader first holds each of `markers`. */
 export async function recordShaders(page: Page, markers: readonly string[]): Promise<void> {

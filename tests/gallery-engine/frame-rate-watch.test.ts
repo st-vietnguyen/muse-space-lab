@@ -1,7 +1,12 @@
 import { describe, expect, test } from "vitest";
 
 // The module by its file: the package's index also loads Three.js, which does not run in Node.
-import { type FrameWatch, newFrameWatch, watchFrames } from "../../packages/gallery-engine/src/frame-rate-watch.js";
+import {
+  endRun,
+  type FrameWatch,
+  newFrameWatch,
+  watchFrames,
+} from "../../packages/gallery-engine/src/frame-rate-watch.js";
 
 // Spec 007b T004, FR-017, FR-018 (plan.md "The frame-rate watch"): the watch takes each drawn frame with its time and
 // whether it is the first of a run (the frame before it was not drawn for a move under way). The time up to a first
@@ -32,9 +37,15 @@ const goOn = (frames: readonly Frame[], framesPerSecond: number, durationMs: num
   return [...frames, ...runOf({ startsAt: last.now, framesPerSecond, durationMs }).slice(1)];
 };
 
+/** Every watch state after each frame, from `watch`. */
+const statesFrom = (watch: FrameWatch, frames: readonly Frame[]): FrameWatch[] =>
+  frames.reduce<FrameWatch[]>((states, frame) => [...states, watchFrames(states.at(-1) ?? watch, frame)], []);
+
 /** Every watch state after each frame, from a new watch. */
-const statesAfter = (frames: readonly Frame[]): FrameWatch[] =>
-  frames.reduce<FrameWatch[]>((states, frame) => [...states, watchFrames(states.at(-1) ?? newFrameWatch(), frame)], []);
+const statesAfter = (frames: readonly Frame[]): FrameWatch[] => statesFrom(newFrameWatch(), frames);
+
+/** The frames of a run that the camera rig goes on feeding as one run: none of them is the first of a run. */
+const asSameRun = (frames: readonly Frame[]): Frame[] => frames.map(({ now }) => ({ now, isFirstOfRun: false }));
 
 const lastStateAfter = (frames: readonly Frame[]): FrameWatch => {
   const last = statesAfter(frames).at(-1);
@@ -134,5 +145,30 @@ describe("isSlow", () => {
     ]);
 
     expect(lastStateAfter(frames).isSlow).toBe(true);
+  });
+});
+
+// Spec 007b, review of the whole branch (edge case "The page is hidden…", FR-017): `endRun(watch)` gives the watch with
+// its run ended from outside the drawing (the page was hidden, the room did one-off work), so the time up to the next
+// frame is not counted, even when that frame is fed as one that goes on the run; what was counted before stays.
+describe("endRun", () => {
+  test("should not count the time up to the next frame: 60 per second for 2.5 s, ended, a 3 s gap and 1 s more at 60 is never slow and reads 60", () => {
+    const before = runOf({ startsAt: 0, framesPerSecond: 60, durationMs: 2500 });
+    const after = asSameRun(runOf({ startsAt: 5500, framesPerSecond: 60, durationMs: 1000 }));
+
+    const states = statesFrom(endRun(lastStateAfter(before)), after);
+
+    expect(states.filter(({ isSlow }) => isSlow)).toHaveLength(0);
+    expect(Math.abs((states.at(-1)?.framesPerSecond ?? 0) - 60)).toBeLessThanOrEqual(FRAME_RATE_TOLERANCE);
+  });
+
+  test("should keep what was counted before: 40 per second for 2 s, ended, then 40 per second after a 3 s gap turns slow at 3 s of counted time", () => {
+    const before = runOf({ startsAt: 0, framesPerSecond: 40, durationMs: 2000 });
+    const after = asSameRun(runOf({ startsAt: 5000, framesPerSecond: 40, durationMs: 2000 }));
+
+    const states = statesFrom(endRun(lastStateAfter(before)), after);
+
+    // 2 000 ms were counted before the gap, so 3 000 ms of counted time is 1 000 ms after the first frame after it.
+    expect(after[states.findIndex(({ isSlow }) => isSlow)]?.now).toBe(6000);
   });
 });

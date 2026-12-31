@@ -13,7 +13,7 @@ import { AlwaysStencilFunc, type Camera, ReplaceStencilOp, type Texture } from "
 
 import { directionOf, MOVE_MS, poseDuring } from "./camera-move.js";
 import { GalleryStatus, RoomLook } from "./enums/index.js";
-import { newFrameWatch, type WatchedFrame, watchFrames } from "./frame-rate-watch.js";
+import { endRun, newFrameWatch, type WatchedFrame, watchFrames } from "./frame-rate-watch.js";
 import { newKeptTextures } from "./kept-textures.js";
 import { ARTWORK_STENCIL, loadRoomTextures, RealisticRoom, type RoomTextures } from "./realistic-room.js";
 import { roomFilesOf } from "./rooms/index.js";
@@ -103,15 +103,27 @@ const useGalleryTextures = (
 
 type FrameRateWatchInput = { onFrameRate: ((framesPerSecond: number) => void) | undefined; onSlow: () => void };
 
-// Spec 007b FR-017, FR-018, FR-021, plan.md "The frame-rate watch": gives the handler that feeds the watch each frame
-// drawn for a move, calls `onSlow` once, when the watch first finds the room slow, and reports its frame rate to
-// `onFrameRate`, when given, at most once in FRAME_RATE_REPORT_MS. Only drawn frames reach it, so nothing is counted or
-// reported while the room rests.
-const useFrameRateWatch = ({ onFrameRate, onSlow }: FrameRateWatchInput) => {
+type FrameRateWatch = { watchFrame: (frame: WatchedFrame) => void; endWatchRun: () => void };
+
+// Spec 007b FR-017, FR-018, FR-021, plan.md "The frame-rate watch": `watchFrame` feeds the watch each frame drawn for a
+// move, calls `onSlow` once, when the watch first finds the room slow, and reports its frame rate to `onFrameRate`, when
+// given, at most once in FRAME_RATE_REPORT_MS. Only drawn frames reach it, so nothing is counted or reported while the
+// room rests. `endWatchRun` ends the watch's run, so the time up to the next frame is not counted: the room calls it
+// after its one-off work, and it is called whenever the page is hidden or shown, since the browser draws no frame for a
+// hidden page (edge case "The page is hidden…"). Kept from render to render.
+const useFrameRateWatch = ({ onFrameRate, onSlow }: FrameRateWatchInput): FrameRateWatch => {
   const watch = useRef(newFrameWatch());
   const reportedAt = useRef<number | null>(null);
+  const endWatchRun = useCallback(() => {
+    watch.current = endRun(watch.current);
+  }, []);
 
-  return (frame: WatchedFrame) => {
+  useEffect(() => {
+    document.addEventListener("visibilitychange", endWatchRun);
+    return () => document.removeEventListener("visibilitychange", endWatchRun);
+  }, [endWatchRun]);
+
+  const watchFrame = (frame: WatchedFrame) => {
     const wasSlow = watch.current.isSlow;
     watch.current = watchFrames(watch.current, frame);
     if (watch.current.isSlow && !wasSlow) onSlow();
@@ -121,6 +133,7 @@ const useFrameRateWatch = ({ onFrameRate, onSlow }: FrameRateWatchInput) => {
     reportedAt.current = frame.now;
     onFrameRate(watch.current.framesPerSecond);
   };
+  return { watchFrame, endWatchRun };
 };
 
 type SurfaceProps = { center: Point3; normal: Point3; width: number; height: number; colour: string };
@@ -314,8 +327,10 @@ const CameraRig = ({
 // again, for the view's shape then, as soon as it is no longer paused. Spec 007b FR-021, plan.md "Engine props": a
 // realistic room is drawn in `fixedLook` when given, and reports its look to `onLookChange` and, when given, its frame
 // rate to `onFrameRate`; for minimal@1 `fixedLook` is ignored, no callback is called and no watch runs. FR-015–FR-018:
-// without `fixedLook` the room starts in the full look and switches once to the lighter look when its frame rate is
-// slow, inside the mounted canvas, so the camera, its move and the artworks' textures stay as they are.
+// without `fixedLook` the room starts in `initialLook`, read when the canvas mounts (the page gives the full look at a
+// visit's start and the look the room last reported when the view is shown again), and switches once to the lighter
+// look when its frame rate is slow, inside the mounted canvas, so the camera, its move and the artworks' textures stay
+// as they are.
 type GalleryCanvasProps = {
   template: GalleryTemplate;
   artworks: readonly GalleryArtwork[];
@@ -323,6 +338,7 @@ type GalleryCanvasProps = {
   isReducedMotion: boolean;
   isPaused: boolean;
   fixedLook: RoomLook | null;
+  initialLook: RoomLook;
   onSelect: (artworkId: string) => void;
   onMovingChange: (isMoving: boolean) => void;
   onStatusChange: (status: GalleryStatus) => void;
@@ -340,6 +356,7 @@ const GalleryScene = ({
   isReducedMotion,
   isPaused,
   fixedLook,
+  initialLook,
   onSelect,
   onMovingChange,
   onStatusChange,
@@ -347,9 +364,13 @@ const GalleryScene = ({
   onFrameRate,
 }: GalleryCanvasProps) => {
   const textures = useGalleryTextures(template, artworks, onStatusChange);
-  // Spec 007b FR-015, FR-018: the full look until the room is found slow, then the lighter look for the rest of the visit.
-  const [measuredLook, setMeasuredLook] = useState(RoomLook.Full);
-  const handleMoveFrame = useFrameRateWatch({ onFrameRate, onSlow: () => setMeasuredLook(RoomLook.Lighter) });
+  // Spec 007b FR-015, FR-018: the look the room starts in until it is found slow, then the lighter look for the rest of
+  // the visit.
+  const [measuredLook, setMeasuredLook] = useState(initialLook);
+  const { watchFrame, endWatchRun } = useFrameRateWatch({
+    onFrameRate,
+    onSlow: () => setMeasuredLook(RoomLook.Lighter),
+  });
   const isRealistic = textures !== null && textures.room !== null;
   // A look fixed by the page wins over the measured one, so the switch does not apply (FR-021).
   const look = fixedLook ?? measuredLook;
@@ -382,12 +403,19 @@ const GalleryScene = ({
         isReducedMotion={isReducedMotion}
         onMovingChange={onMovingChange}
         onShown={handleShown}
-        onMoveFrame={isRealistic ? handleMoveFrame : undefined}
+        onMoveFrame={isRealistic ? watchFrame : undefined}
       />
       {textures.room === null ? (
         <Room template={template} />
       ) : (
-        <RealisticRoom template={template} artworks={artworks} roomLook={look} isShown={isShown} {...textures.room} />
+        <RealisticRoom
+          template={template}
+          artworks={artworks}
+          roomLook={look}
+          isShown={isShown}
+          onOneOffWork={endWatchRun}
+          {...textures.room}
+        />
       )}
       {artworks.map((artwork) => (
         <Artwork
