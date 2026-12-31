@@ -8,6 +8,7 @@ import {
 } from "../../packages/contracts/src/index.js";
 import { environmentWith, runTsx } from "../support/processes.js";
 import type { ImageMemoryMeasurement } from "./measure-image-memory.js";
+import { BYTES_PER_MB, inMegabytes, measurementOf, PEAK_LIMIT_BYTES } from "./media-support.js";
 
 // Spec 011 T003: the memory of processing the largest image a creator may upload (FR-015, SC-001, SC-002). A child
 // process, so nothing else of the test run counts in its memory, builds a JPEG of `WIDTH` × `HEIGHT` (the pixel limit)
@@ -18,12 +19,10 @@ import type { ImageMemoryMeasurement } from "./measure-image-memory.js";
 
 const SCRIPT_FILE = "tests/integration/measure-image-memory.ts";
 
-const BYTES_PER_MB = 1024 * 1024;
 const WIDTH = 10_000;
 const HEIGHT = IMAGE_MAX_PIXELS / WIDTH;
 // The JPEG is a real upload's size: at least 15 MB, and within the upload limit.
 const ORIGINAL_MIN_BYTES = 15 * BYTES_PER_MB;
-const PEAK_LIMIT_BYTES = 350 * BYTES_PER_MB;
 // The child may build its JPEG for up to two minutes, and then processes it within the 10 minutes of an attempt.
 const BUILD_LIMIT_MS = 120_000;
 const CHILD_LIMIT_MS = BUILD_LIMIT_MS + PROCESSING_TIMEOUT_MS;
@@ -39,14 +38,7 @@ beforeAll(async () => {
   });
 }, SETUP_LIMIT_MS);
 
-// The child's measurement, once it ended by itself with exit code 0 and nothing on stderr.
-const measured = () => {
-  const { exitCode, hasTimedOut, stderr, stdout } = run;
-  expect({ exitCode, hasTimedOut, stderr }).toEqual({ exitCode: 0, hasTimedOut: false, stderr: "" });
-  return JSON.parse(stdout) as ImageMemoryMeasurement;
-};
-
-const inMegabytes = (bytes: number) => `${(bytes / BYTES_PER_MB).toFixed(1)} MB`;
+const measured = () => measurementOf<ImageMemoryMeasurement>(run);
 
 describe("the memory measurement of a 50-megapixel image", () => {
   test("should process a JPEG of 15 to 20 MB", () => {

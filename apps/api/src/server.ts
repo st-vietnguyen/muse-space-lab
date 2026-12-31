@@ -27,7 +27,7 @@ export type ServerOptions = {
   webOrigin: string;
   /** The exhibitions of each creator (spec 010); required, as `authenticate` is. */
   exhibitions: ExhibitionStore;
-  /** The images of each creator, their storage, the queue that processes them and the clock (spec 011); required. */
+  /** Each creator's images and narration, their storage, the one queue that processes them, the clock; required. */
   media: MediaOptions;
   healthTimeoutMs?: number;
   shouldLog?: boolean;

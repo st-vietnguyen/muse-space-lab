@@ -127,7 +127,7 @@ The API does not apply the change files itself. After pulling a commit that adds
 
 Five more settings, all required, concern the images (spec 011), stored in Supabase Storage through its S3 API: `STORAGE_S3_URL`, `STORAGE_S3_REGION`, `STORAGE_S3_ACCESS_KEY_ID` and `STORAGE_S3_SECRET_ACCESS_KEY` (the S3 address and keys, which stay on the server), and `MEDIA_PUBLIC_URL` (where pages read the copies in the public bucket). `api:dev` takes the local ones from `supabase status` (`--with-storage` of `scripts/with-local-supabase.ts`); no other script gets the S3 keys.
 
-The images use two buckets of `supabase/config.toml`, `media-original` (private) and `media-public`. `supabase start` creates them; a local Supabase started before they were added to the file gets them with `pnpm exec supabase seed buckets` (the integration tests stop with that command when either is missing).
+The images and audio use two buckets of `supabase/config.toml`, `media-original` (private) and `media-public`. `supabase start` creates them; a local Supabase started before they were added to the file, or before `media-original` took audio (spec 012), gets them with `pnpm exec supabase seed buckets` (the integration tests stop with that command when either is missing or `media-original` does not take audio).
 
 A missing or refused setting stops the API with the line `Setting <name>: missing` or `Setting <name>: invalid`, never its value.
 

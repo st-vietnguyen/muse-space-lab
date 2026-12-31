@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import type { Session } from "../auth/session.js";
 import { CreatorStep, StudioView } from "../enums/index.js";
 import { SIGN_IN_PATH } from "../page.js";
+import { AudioPage } from "./AudioPage.js";
 import { Dashboard } from "./Dashboard.js";
 import { ExhibitionEditor } from "./ExhibitionEditor.js";
 import { ImagesPage } from "./ImagesPage.js";
@@ -67,7 +68,7 @@ type StudioPageProps = {
   isSignedIn: boolean;
 };
 
-// Specs 010 and 011: the page of each view of the creator area.
+// Specs 010 to 012: the page of each view of the creator area.
 const StudioPage = ({ session, address, isSignedIn }: StudioPageProps) => {
   switch (address.view) {
     case StudioView.Dashboard:
@@ -78,6 +79,8 @@ const StudioPage = ({ session, address, isSignedIn }: StudioPageProps) => {
       return <ExhibitionEditor session={session} exhibitionId={address.exhibitionId} isSignedIn={isSignedIn} />;
     case StudioView.Images:
       return <ImagesPage session={session} />;
+    case StudioView.Audio:
+      return <AudioPage session={session} />;
   }
 };
 
