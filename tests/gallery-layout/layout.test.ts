@@ -7,7 +7,7 @@ import {
   type Placement,
 } from "../../packages/gallery-layout/src/index.js";
 import { deepFreeze } from "../deep-freeze.js";
-import { hung, hungOne, minimal, slotOf } from "./rooms.js";
+import { dark, hung, hungOne, minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-004–FR-006, FR-010, SC-001, SC-002: artworks are hung in the room's slots, keeping their proportions,
 // at the largest size the slot allows, at the slot's centre and facing its way; a list that names a slot twice,
@@ -392,6 +392,57 @@ describe("hangArtworks: the inputs", () => {
     expect(hangArtworks(deepFreeze(testRoom()), deepFreeze(placements()))).toEqual({
       ok: true,
       artworks: hung(testRoom(), placements()),
+    });
+  });
+});
+
+// Spec 007b FR-001, FR-009: the hanging rules of 006 hold in the realistic room dark@1 (AC-17).
+describe("hangArtworks in dark@1", () => {
+  const placements = [
+    placement("wide", "left-2", { width: 1600, height: 1000 }),
+    placement("tall", "back-3", { width: 1000, height: 1400 }),
+    placement("square", "right-2", { width: 1200, height: 1200 }),
+  ];
+
+  test("should hang a wide, a tall and a square artwork at their slots' centres, facing their slots' way", () => {
+    const template = dark();
+    expect(
+      hung(template, placements).map(({ artworkId, slotId, center, normal }) => ({
+        artworkId,
+        center,
+        normal,
+        slotId,
+      })),
+    ).toEqual(
+      placements.map(({ artworkId, slotId }) => ({
+        artworkId,
+        center: slotOf(template, slotId).center,
+        normal: slotOf(template, slotId).normal,
+        slotId,
+      })),
+    );
+  });
+
+  test.each(placements)(
+    "should hang $artworkId within its slot's limits, reaching one of them, at its image's proportions",
+    (given) => {
+      const slot = slotOf(dark(), given.slotId);
+      const artwork = hungOne(dark(), given);
+      expect(artwork.width).toBeLessThanOrEqual(slot.maxWidth + TOLERANCE);
+      expect(artwork.height).toBeLessThanOrEqual(slot.maxHeight + TOLERANCE);
+      expect([
+        Math.abs(artwork.width - slot.maxWidth) <= TOLERANCE,
+        Math.abs(artwork.height - slot.maxHeight) <= TOLERANCE,
+      ]).toContain(true);
+      expect(artwork.width / artwork.height).toBeCloseTo(given.image.width / given.image.height, DIGITS);
+    },
+  );
+
+  test("should refuse a slot dark@1 does not have (left-3) with UnknownSlot", () => {
+    expect(hangArtworks(dark(), [...placements, placement("fourth", "left-3")])).toEqual({
+      ok: false,
+      fault: LayoutFault.UnknownSlot,
+      artworkId: "fourth",
     });
   });
 });

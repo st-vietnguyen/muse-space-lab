@@ -19,6 +19,20 @@
     "wholeRoom": "Whole room",
     "gridView": "Grid view"
   },
+  "measurement": {
+    "regionLabel": "Measurement",
+    "timeToFirstView": "Time to first view",
+    "download": "Download before first view",
+    "look": "Look",
+    "roomFrameRate": "Room frame rate",
+    "pageFrameRate": "Page frame rate",
+    "lookFull": "full",
+    "lookLighter": "lighter",
+    "notYet": "—",
+    "milliseconds": "{{milliseconds}} ms",
+    "kilobytes": "{{kilobytes}} kB",
+    "framesPerSecond": "{{framesPerSecond}} frames per second"
+  },
   "grid": {
     "regionLabel": "Artworks",
     "roomView": "3D room",

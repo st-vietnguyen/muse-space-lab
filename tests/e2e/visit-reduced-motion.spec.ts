@@ -114,12 +114,12 @@ test.describe("Reduced Motion on the page, the system's setting on", () => {
 
     // Each change starts from another artwork, or from the overview whose middle shows the back wall's artwork, so the
     // middle of the canvas shows the goal's colour only once the camera has the goal's pose.
-    await expectCutTo(page, () => clickInOverview(page, hungOf(THIRD_ARTWORK).center), THIRD_ARTWORK);
-    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
-    await expectCutTo(page, () => controlOf(page, PREVIOUS_ARTWORK).click(), THIRD_ARTWORK);
+    await expectCutTo(page, () => clickInOverview(page, hungOf(THIRD_ARTWORK).center), { artworkId: THIRD_ARTWORK });
+    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), { artworkId: FIRST_ARTWORK });
+    await expectCutTo(page, () => controlOf(page, PREVIOUS_ARTWORK).click(), { artworkId: THIRD_ARTWORK });
     await galleryOf(page).focus();
-    await expectCutTo(page, () => page.keyboard.press("ArrowLeft"), SECOND_ARTWORK);
-    await expectCutTo(page, () => page.keyboard.press("ArrowRight"), THIRD_ARTWORK);
+    await expectCutTo(page, () => page.keyboard.press("ArrowLeft"), { artworkId: SECOND_ARTWORK });
+    await expectCutTo(page, () => page.keyboard.press("ArrowRight"), { artworkId: THIRD_ARTWORK });
     await expectCutToWholeRoom(page, () => controlOf(page, WHOLE_ROOM_CONTROL).click(), overview);
 
     expect(await busyChanges(page)).toEqual([]);
@@ -167,7 +167,7 @@ test.describe("The page's Reduced motion control", () => {
     await openRoomWith(page, "no-preference");
 
     await switchPressed(reducedMotionOf(page), true);
-    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
+    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), { artworkId: FIRST_ARTWORK });
 
     await switchPressed(reducedMotionOf(page), false);
     await expectMoveTo(page, () => controlOf(page, NEXT_ARTWORK).click(), SECOND_ARTWORK);
@@ -199,7 +199,7 @@ test.describe("The page's Reduced motion control", () => {
     );
     await expectPressed(reducedMotionOf(page), true);
 
-    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), SECOND_ARTWORK);
+    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), { artworkId: SECOND_ARTWORK });
   });
 
   test("should cut to a new view chosen during a move once the system setting is switched on, and end the move then", async ({
@@ -271,7 +271,7 @@ test.describe("The page's Reduced motion control", () => {
     const overview = await openRoomWith(page, "no-preference");
 
     await switchPressed(reducedMotionOf(page), true);
-    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
+    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), { artworkId: FIRST_ARTWORK });
     await expectCutToWholeRoom(page, () => controlOf(page, WHOLE_ROOM_CONTROL).click(), overview);
     await page.waitForLoadState("networkidle");
 

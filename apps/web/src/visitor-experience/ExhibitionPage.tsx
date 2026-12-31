@@ -1,3 +1,4 @@
+import type { RoomLook } from "@musespace/gallery-engine";
 import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 
@@ -7,6 +8,7 @@ import { ArtworkGrid } from "./ArtworkGrid.js";
 import { DesktopNotice } from "./DesktopNotice.js";
 import { ExhibitionIntro } from "./ExhibitionIntro.js";
 import { GalleryView } from "./GalleryView.js";
+import { measurementOf } from "./measurement.js";
 import { slugFromPath } from "./route.js";
 import { useExhibitionVisit } from "./useExhibitionVisit.js";
 import { useSnapshot } from "./useSnapshot.js";
@@ -35,6 +37,11 @@ type ExhibitionViewProps = {
 const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
   const { t } = useTranslation();
   const snapshotLoad = useSnapshot(slug);
+  // Spec 007b FR-021: the measurement switch, read once from the page's address.
+  const [measurement] = useState(() => measurementOf(location.search));
+  // Spec 007b FR-018: the look the room last reported, kept for the visit while the grid is shown and the room is not;
+  // `null` until it reports one.
+  const [roomLook, setRoomLook] = useState<RoomLook | null>(null);
   const {
     isReducedMotion,
     reducedMotionChoice,
@@ -93,8 +100,11 @@ const ExhibitionView = ({ slug }: ExhibitionViewProps) => {
           isReducedMotion={isReducedMotion}
           isPaused={isRoomPaused}
           shouldTakeFocus={shouldFocusView}
+          measurement={measurement}
+          look={roomLook}
           onUnavailable={handleRoomUnavailable}
           onStartStory={handleStartStory}
+          onLookChange={setRoomLook}
         >
           <button type="button" autoFocus={hasSwitchedView} onClick={handleShowGrid}>
             {t("gallery.gridView")}

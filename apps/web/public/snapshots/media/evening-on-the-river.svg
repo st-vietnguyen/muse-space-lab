@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1800 1000" width="1800" height="1000">
+  <title>A river at evening under an orange sky, with a low sun and a dark far bank</title>
+  <rect width="1800" height="1000" fill="#e8743b"/>
+  <circle cx="1240" cy="470" r="110" fill="#f5f56a"/>
+  <rect y="520" width="1800" height="60" fill="#0b4f4a"/>
+  <rect y="580" width="1800" height="420" fill="#0f7a73"/>
+  <g fill="#f5f56a" opacity="0.7">
+    <rect x="1150" y="620" width="180" height="10"/>
+    <rect x="1180" y="680" width="120" height="10"/>
+    <rect x="1205" y="740" width="70" height="10"/>
+  </g>
+</svg>

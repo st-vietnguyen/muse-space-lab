@@ -1,0 +1,12 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1200 1200" width="1200" height="1200">
+  <title>A blue vase with green stems on a table against a plum wall</title>
+  <rect width="1200" height="1200" fill="#7a1f4d"/>
+  <rect y="900" width="1200" height="300" fill="#5a1639"/>
+  <g stroke="#b8e04a" stroke-width="14" fill="none">
+    <path d="M600 520 C580 380 500 300 430 230"/>
+    <path d="M600 520 C610 370 620 280 640 190"/>
+    <path d="M600 520 C640 400 720 330 790 280"/>
+  </g>
+  <path d="M520 520 h160 c0 50 60 100 60 210 c0 90 -50 160 -140 160 c-90 0 -140 -70 -140 -160 c0 -110 60 -160 60 -210 z" fill="#5fa8e8"/>
+  <ellipse cx="555" cy="690" rx="20" ry="75" fill="#a9d2f5" opacity="0.6"/>
+</svg>
