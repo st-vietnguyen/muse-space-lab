@@ -21,6 +21,7 @@ import {
   moveBy,
   NEXT_ARTWORK,
   openRoom,
+  openSettledRoom,
   recordBusy,
   REFLECTION_RATIO,
   type RoomSample,
@@ -120,7 +121,7 @@ test.describe("3D gallery, the dark room's looks", () => {
     page,
   }) => {
     test.setTimeout(90_000);
-    await openRoom(page, `${DARK_PATH}?measure&look=lighter`);
+    await openSettledRoom(page, { path: `${DARK_PATH}?measure&look=lighter`, hasSharpSurfaces: false });
     await expect(galleryOf(page)).toHaveAttribute("data-look", "lighter");
 
     await expectDarkRoomDrawn(page, DARK);
@@ -153,7 +154,7 @@ test.describe("3D gallery, the dark room's looks", () => {
   }) => {
     test.setTimeout(60_000);
     await slowFrames(page, SLOW_FRAME_MS);
-    await openRoom(page, DARK_PATH);
+    await openSettledRoom(page, { path: DARK_PATH, hasSharpSurfaces: true });
     await expect(galleryOf(page)).toHaveAttribute("data-look", "full");
     await recordBusy(page);
     await recordFallbacks(page);
@@ -180,7 +181,7 @@ test.describe("3D gallery, the dark room's looks", () => {
     await countDrawCalls(page);
     await countFrames(page);
     await slowFrames(page, SLOW_FRAME_MS);
-    await openRoom(page, DARK_PATH);
+    await openSettledRoom(page, { path: DARK_PATH, hasSharpSurfaces: true });
     await recordBusy(page);
 
     const drawsInFullLook = await drawsPerFrameOfNextMove(page, 0);
@@ -197,7 +198,7 @@ test.describe("3D gallery, the dark room's looks", () => {
   test("should stay in the full look after the same slow moves when the full look is fixed", async ({ page }) => {
     test.setTimeout(60_000);
     await slowFrames(page, SLOW_FRAME_MS);
-    await openRoom(page, `${DARK_PATH}?measure&look=full`);
+    await openSettledRoom(page, { path: `${DARK_PATH}?measure&look=full`, hasSharpSurfaces: true });
     await recordBusy(page);
 
     await moveNext(page, { moves: MOVES_TO_SWITCH + 1, of: DARK });

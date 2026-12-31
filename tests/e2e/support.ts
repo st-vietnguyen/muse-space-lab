@@ -149,7 +149,8 @@ export async function expectNoFramesFor(page: Page, milliseconds: number): Promi
   expect(await frameCalls(page)).toBe(calls);
 }
 
-type DrawCounter = { __drawCalls: number };
+/** The count `countDrawCalls` keeps in the page, for an init script of a test that reads it there. */
+export type DrawCounter = { __drawCalls: number };
 
 /** The drawing functions of WebGL 2, each of which draws once per call. */
 const DRAW_FUNCTIONS = [
@@ -180,6 +181,25 @@ export async function countDrawCalls(page: Page): Promise<void> {
 /** How many WebGL draw calls the page has made since `countDrawCalls`. */
 export async function drawCalls(page: Page): Promise<number> {
   return page.evaluate(() => (window as unknown as DrawCounter).__drawCalls);
+}
+
+/**
+ * The bytes of the bodies of the responses to every request the page started before `time` on its clock
+ * (`performance.now()`), whether or not it had finished by then: the page itself and every file it loaded, its code
+ * included, as the browser's resource timing counts them (`decodedBodySize`, the body as it is after any compression is
+ * undone). Read it once those responses have ended. A file the page makes itself (a data or blob address) is not a
+ * response, so what it holds counts once, in the file it came from (spec 007b FR-014).
+ */
+export async function bytesBefore(page: Page, time: number): Promise<number> {
+  return page.evaluate((time) => {
+    const entries = [
+      ...performance.getEntriesByType("navigation"),
+      ...performance.getEntriesByType("resource"),
+    ] as PerformanceResourceTiming[];
+    return entries
+      .filter(({ startTime }) => startTime < time)
+      .reduce((bytes, { decodedBodySize }) => bytes + decodedBodySize, 0);
+  }, time);
 }
 
 type FrameSlowing = { __slowFrames: { delayMs: number; isOn: boolean } };

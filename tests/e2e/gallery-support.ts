@@ -18,7 +18,19 @@ import {
   type ScreenRect,
 } from "../gallery-layout/projection.js";
 import { hung, minimal } from "../gallery-layout/rooms.js";
-import { boxOf, dialogOf, gridOf, openPage, openStory, progressOf, sample, showGrid, START, TITLE } from "./support.js";
+import {
+  boxOf,
+  dialogOf,
+  gridOf,
+  nextFrames,
+  openPage,
+  openStory,
+  progressOf,
+  sample,
+  showGrid,
+  START,
+  TITLE,
+} from "./support.js";
 
 // The room of spec 006 and the grid view that replaces the list below it (spec 007), for every browser test that looks
 // at them.
@@ -926,4 +938,84 @@ export async function lensSurroundsOf(page: Page, of: RoomSample): Promise<LensS
     nearLens: luminances[2 * index] ?? Number.NaN,
     awayFromLens: luminances[2 * index + 1] ?? Number.NaN,
   }));
+}
+
+// Spec 007b FR-012: what a realistic room loads after its first view, for the tests that wait for it.
+
+// The sharp surfaces: each picture of each surface at 2048 px (plan.md "File sizes"), by surface and picture.
+export const SHARP_FILES = ["wall", "floor", "ceiling"]
+  .flatMap((surface) => ["detail", "normal", "roughness"].map((map) => `${surface}-${map}`))
+  .toSorted();
+// The address of a sharp surface as the build names it, with the surface and picture it holds.
+export const SHARP_NAME = /\/([a-z]+-[a-z]+)-2048-[^/]*\.webp$/;
+// Shader code Three.js writes for a material that uses an environment map, and for the GGX filtering with which its
+// PMREMGenerator makes one from a scene, with or without a blur (plan.md "Surfaces": `RoomEnvironment` through
+// `PMREMGenerator`; its materials `PMREMGGXConvolution` and `PMREMGGXIntegration` in Three.js 0.187.0).
+export const ENVIRONMENT_USED = "#define USE_ENVMAP";
+export const ENVIRONMENT_MADE = "#define SHADER_NAME PMREMGGX";
+export const ENVIRONMENT_MARKERS = [ENVIRONMENT_USED, ENVIRONMENT_MADE];
+// How long a wait on what a realistic room makes or loads after its first view may take (ms): the test browser's
+// software drawing makes the environment map in more than a second, and longer while other work shares the computer.
+export const ROOM_SETTLING_TIMEOUT_MS = 20_000;
+
+type ShaderLog = { __shadersAt: Record<string, number> };
+
+/** From the page's start on, notes the time of the page's clock when a WebGL shader first holds each of `markers`. */
+export async function recordShaders(page: Page, markers: readonly string[]): Promise<void> {
+  await page.addInitScript((markers) => {
+    const times: Record<string, number> = {};
+    (window as unknown as ShaderLog).__shadersAt = times;
+    const original = WebGL2RenderingContext.prototype.shaderSource;
+    WebGL2RenderingContext.prototype.shaderSource = function (this: WebGL2RenderingContext, shader, source) {
+      for (const marker of markers.filter((marker) => times[marker] === undefined && source.includes(marker))) {
+        times[marker] = performance.now();
+      }
+      original.call(this, shader, source);
+    };
+  }, markers);
+}
+
+/** The times noted by `recordShaders`, by marker; a marker no shader has held yet is missing. */
+async function shadersAt(page: Page): Promise<Record<string, number>> {
+  return page.evaluate(() => (window as unknown as ShaderLog).__shadersAt);
+}
+
+/** The time noted by `recordShaders` for a marker, once a shader has held it, waiting at most `timeout` ms. */
+export async function shaderTimeOf(page: Page, marker: string, timeout?: number): Promise<number> {
+  await expect.poll(async () => (await shadersAt(page))[marker], { message: marker, timeout }).toBeGreaterThan(0);
+  return (await shadersAt(page))[marker] ?? Number.NaN;
+}
+
+/** Each sharp surface the page has received, answered or failed, with the time of the page's clock its request started. */
+export async function sharpLoadsOf(page: Page): Promise<Array<{ file: string; startedAt: number }>> {
+  const entries = await page.evaluate(() =>
+    performance.getEntriesByType("resource").map(({ name, startTime }) => ({ name, startTime })),
+  );
+  return entries.flatMap(({ name, startTime }) => {
+    const file = SHARP_NAME.exec(new URL(name).pathname)?.[1];
+    return file === undefined ? [] : [{ file, startedAt: startTime }];
+  });
+}
+
+/**
+ * Opens a page of the dark sample and waits until the room has settled after its first view (spec 007b FR-012): its
+ * environment map made and drawn, and, when `hasSharpSurfaces` (the room was opened in the full look), every sharp
+ * surface answered, loaded or let go. For the tests of how the room looks and moves, not of how it loads.
+ */
+export async function openSettledRoom(
+  page: Page,
+  { path, hasSharpSurfaces }: { path: string; hasSharpSurfaces: boolean },
+): Promise<void> {
+  await recordShaders(page, ENVIRONMENT_MARKERS);
+  await openRoom(page, path);
+  await shaderTimeOf(page, ENVIRONMENT_MADE, ROOM_SETTLING_TIMEOUT_MS);
+  if (hasSharpSurfaces) {
+    await expect
+      .poll(async () => (await sharpLoadsOf(page)).length, { timeout: ROOM_SETTLING_TIMEOUT_MS })
+      .toBe(SHARP_FILES.length);
+  }
+  // A surface that has arrived is drawn once the page has decoded it and drawn a frame.
+  await nextFrames(page);
+  await page.waitForTimeout(NOTHING_HAPPENS_MS);
+  await nextFrames(page);
 }

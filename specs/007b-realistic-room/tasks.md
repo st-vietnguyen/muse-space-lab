@@ -72,7 +72,7 @@ No older code that this feature changes is listed under "Process backlog" in `do
 
 ## US2 — Loading
 
-- [ ] **T007** `logic` Sharper surfaces after the first view, and the download budget.
+- [x] **T007** `logic` Sharper surfaces after the first view, and the download budget.
   Tests (`tests/e2e/dark-room-loading.spec.ts`):
   - The bytes of every response before the room reports `Ready` add up to at most 3 MB (`bytesBefore`), page code included (FR-014).
   - No sharp file is requested before `Ready`; in the full look (fixed) each is requested after it; in the lighter look (fixed) none is.
@@ -80,7 +80,7 @@ No older code that this feature changes is listed under "Process backlog" in `do
   - A sharp file answered with 404 leaves the room shown, with no failure text and no grid.
   - The environment map (sheen, FR-005) is built after the first view, in both looks (the lighter look drops only what FR-016 lists); its intensity is settled against FR-005's darkening, which an even light washes out; with it, `expectDarkRoomDrawn` still passes (the darkening where walls meet floor and ceiling stays), and its arrival keeps the edges and the wall's mean luminance as the sharp files do.
   Test helpers that exist: `holdBack`, `collectRequests` (`tests/e2e/support.ts`); `openRoom`, `edgesOnScreen`, `expectEdgesNear`, `coloursAt`, `statusOf` (`tests/e2e/gallery-support.ts`); `bytesBefore` is new in `support.ts`.
-  Files: `packages/gallery-engine/src/GalleryCanvas.tsx`, `packages/gallery-engine/src/realistic-room.tsx`, `tests/e2e/dark-room-loading.spec.ts` (new), `tests/e2e/support.ts`
+  Files: `packages/gallery-engine/src/GalleryCanvas.tsx`, `packages/gallery-engine/src/realistic-room.tsx`, `packages/gallery-engine/src/kept-textures.ts` (new; the keep-or-dispose texture loading of both loaders), `packages/gallery-layout/src/templates/dark-1.ts` (the environment's intensity), `tests/e2e/dark-room-loading.spec.ts` (new), `tests/e2e/support.ts`, `tests/e2e/gallery-support.ts` (`openSettledRoom` and the helpers it uses, moved from `dark-room-loading.spec.ts`), `tests/e2e/gallery-dark.spec.ts`, `tests/e2e/dark-room-look.spec.ts`, `tests/e2e/measurement.spec.ts` (they wait for the room to settle), `tests/gallery-engine/kept-textures.test.ts` (new; added after the code)
   FR-011, FR-012, FR-013, FR-014 · AC-17
 
 ## US1, US4, US6 — The whole room
@@ -94,6 +94,6 @@ No older code that this feature changes is listed under "Process backlog" in `do
   Files: `packages/gallery-layout/src/templates/dark-1.ts`, `scripts/room-files/*` and `packages/gallery-engine/src/rooms/dark-1/*` (if the detail changes), `apps/web/public/snapshots/exhibitions/sample-dark.json`, two new SVG drawings in `apps/web/public/snapshots/media/`, `tests/gallery-layout/template.test.ts`, `tests/gallery-engine/dark-1-files.test.ts` (new), `tests/e2e/gallery-dark.spec.ts`
   FR-001, FR-002, FR-009, FR-024 · AC-17
 
-- [ ] **T009** `config/docs` The finished room measured on the reference laptop (FR-022): hand-over as in T005; `notes.md` records the time to the first view, the download before it, and the frame rates while browsing and while a story plays, against HLD §12.1.
+- [ ] **T009** `config/docs` The finished room measured on the reference laptop (FR-022): hand-over as in T005; `notes.md` records the time to the first view, the main thread's longest task after it (the environment map's making, FR-012), the download before it, and the frame rates while browsing and while a story plays, against HLD §12.1.
   Files: `specs/007b-realistic-room/notes.md`
   FR-022 · AC-17

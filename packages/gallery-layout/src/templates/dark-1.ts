@@ -52,7 +52,7 @@ export const DARK_1: GalleryTemplate = {
     spotlights: SLOTS.map(spotlightOf),
     roomBrightness: 0.12,
     edgeDarkening: { width: 0.6, strength: 0.45 },
-    environmentIntensity: 0.25,
+    environmentIntensity: 0.05,
     frame: { border: 0.05, depth: 0.04, colour: "#1a1816", shadow: { spread: 0.08, drop: 0.05, strength: 0.7 } },
     reflection: { strength: 0.25 },
     glow: { strength: 0.6, radius: 0.4, threshold: 0.85 },

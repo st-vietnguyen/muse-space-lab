@@ -1,6 +1,6 @@
 import type { GalleryTemplate, HungArtwork, Point3, RealisticLook, SurfaceLook } from "@musespace/gallery-layout";
 import { useFrame, useThree } from "@react-three/fiber";
-import { useEffect, useMemo } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   BoxGeometry,
   Color,
@@ -8,6 +8,8 @@ import {
   CustomBlending,
   Float32BufferAttribute,
   HalfFloatType,
+  LinearMipmapLinearFilter,
+  LinearSRGBColorSpace,
   Mesh,
   MeshBasicMaterial,
   NotEqualStencilFunc,
@@ -15,18 +17,23 @@ import {
   OneMinusConstantAlphaFactor,
   OrthographicCamera,
   PlaneGeometry,
+  PMREMGenerator,
   Scene,
   type Texture,
   Vector2,
+  WebGLCubeRenderTarget,
+  type WebGLRenderer,
   WebGLRenderTarget,
 } from "three";
+import { RoomEnvironment } from "three/examples/jsm/environments/RoomEnvironment.js";
 import { Reflector } from "three/examples/jsm/objects/Reflector.js";
 import { EffectComposer } from "three/examples/jsm/postprocessing/EffectComposer.js";
 import { RenderPass } from "three/examples/jsm/postprocessing/RenderPass.js";
 import { UnrealBloomPass } from "three/examples/jsm/postprocessing/UnrealBloomPass.js";
 
 import { RoomLook } from "./enums/index.js";
-import type { RoomFiles, SurfaceFiles } from "./rooms/index.js";
+import { newKeptTextures } from "./kept-textures.js";
+import { type RoomFiles, roomFilesOf, type SurfaceFiles } from "./rooms/index.js";
 import { turnedToFace } from "./turned-to-face.js";
 
 /** One surface's pictures, loaded. */
@@ -54,6 +61,15 @@ const FITTING = { radius: 0.07, height: 0.16, lensRadius: 0.05, housing: "#1c1b1
 const GLOW_LAYER = 1;
 // The glow and the floor's mirror are drawn at half the canvas's size (plan.md, "Glow", "Floor reflection").
 const HALF = 0.5;
+// The blur of the environment map made from Three.js's `RoomEnvironment`, as its own example uses it.
+const ENVIRONMENT_BLUR = 0.04;
+// The shape of the environment map that `PMREMGenerator.fromScene` makes in Three.js 0.187.0 (its `_allocateTarget`,
+// which no public method fills a given target with): a cube of 256 px, its smallest size, with its prefiltered levels
+// down to 8 px (its `LOD_MIN` of 3), in half floats. A surface's shader depends on this shape, not on the pixels.
+const PMREM_CUBE_PX = 256;
+const PMREM_SMALLEST_LEVEL_PX = 8;
+// No sharp surface has arrived, or none is wanted.
+const NO_SHARP_TEXTURES: ReadonlyMap<string, Texture> = new Map();
 
 type CanvasSize = { width: number; height: number };
 
@@ -73,6 +89,129 @@ const loadSurface = async (
     load(roughness),
   ]);
   return { detail: detailTexture, normal: normalTexture, roughness: roughnessTexture };
+};
+
+// Spec 007b FR-012: each map's sharp texture once it has arrived, its base texture until then.
+const sharpestOf = (
+  base: SurfaceTextures,
+  files: SurfaceFiles,
+  sharp: ReadonlyMap<string, Texture>,
+): SurfaceTextures => ({
+  detail: sharp.get(files.detail) ?? base.detail,
+  normal: sharp.get(files.normal) ?? base.normal,
+  roughness: sharp.get(files.roughness) ?? base.roughness,
+});
+
+// The base textures of a room with each sharp one that has arrived in its place.
+const withSharpTextures = (
+  { surfaces, lightmaps }: RoomTextures,
+  files: RoomFiles["surfaces"],
+  sharp: ReadonlyMap<string, Texture>,
+): RoomTextures => ({
+  surfaces: {
+    wall: sharpestOf(surfaces.wall, files.wall.sharp, sharp),
+    floor: sharpestOf(surfaces.floor, files.floor.sharp, sharp),
+    ceiling: sharpestOf(surfaces.ceiling, files.ceiling.sharp, sharp),
+  },
+  lightmaps,
+});
+
+type SharpTexturesInput = { files: RoomFiles["surfaces"]; isWanted: boolean };
+
+// Spec 007b FR-012, FR-013, FR-016, plan.md "Loading": while `isWanted` (the full look, after the first view), loads the
+// sharp picture of each surface's map and gives each one that has arrived, by its address. A sharp file that fails is
+// let go: its base texture stays. The loaded ones are disposed when they are no longer wanted or the room goes.
+const useSharpTextures = ({ files, isWanted }: SharpTexturesInput): ReadonlyMap<string, Texture> => {
+  const [loaded, setLoaded] = useState(NO_SHARP_TEXTURES);
+
+  useEffect(() => {
+    if (!isWanted) return;
+    const { load, release, isReleased } = newKeptTextures();
+    Object.values(files)
+      .flatMap(({ sharp }) => Object.values(sharp))
+      .forEach((url) => {
+        load(url).then(
+          (texture) => {
+            if (!isReleased()) setLoaded((arrived) => new Map(arrived).set(url, texture));
+          },
+          () => {},
+        );
+      });
+    return () => {
+      release();
+      setLoaded(NO_SHARP_TEXTURES);
+    };
+  }, [files, isWanted]);
+
+  return isWanted ? loaded : NO_SHARP_TEXTURES;
+};
+
+// The environment map that gives the room's surfaces their sheen (FR-005), made from Three.js's `RoomEnvironment`.
+const makeEnvironment = (renderer: WebGLRenderer): WebGLCubeRenderTarget => {
+  const generator = new PMREMGenerator(renderer);
+  const room = new RoomEnvironment();
+  const environment = generator.fromScene(room, ENVIRONMENT_BLUR);
+  room.dispose();
+  generator.dispose();
+  return environment;
+};
+
+// A black environment map of the shape `makeEnvironment` gives, allocated and never drawn into (WebGL starts a
+// texture at zero), so it adds no light.
+const makeBlackEnvironment = (renderer: WebGLRenderer): WebGLCubeRenderTarget => {
+  const target = new WebGLCubeRenderTarget(PMREM_CUBE_PX, {
+    minFilter: LinearMipmapLinearFilter,
+    generateMipmaps: false,
+    type: HalfFloatType,
+    colorSpace: LinearSRGBColorSpace,
+    depthBuffer: false,
+  });
+  const levels = Math.log2(PMREM_CUBE_PX / PMREM_SMALLEST_LEVEL_PX) + 1;
+  // Each level by its size alone, as Three.js lists a drawn target's levels; its types know only levels with pixels.
+  Object.assign(target.texture, {
+    mipmaps: Array.from({ length: levels }, (_, level) => ({
+      width: PMREM_CUBE_PX >> level,
+      height: PMREM_CUBE_PX >> level,
+    })),
+    isPMREMTexture: true,
+  });
+  renderer.initRenderTarget(target);
+  return target;
+};
+
+// Spec 007b FR-011, FR-012, plan.md "Surfaces": the environment map, made once the room has been shown and has drawn a
+// frame, in either look (it costs too much before the first view). Until then the surfaces have a black map of the
+// same shape, so they are drawn from the first frame with the shader the real map needs, and its arrival changes only
+// a texture, with no shader to compile. Both are disposed with the room.
+const useRoomEnvironment = (isShown: boolean): Texture | null => {
+  const gl = useThree((state) => state.gl);
+  const invalidate = useThree((state) => state.invalidate);
+  const [black, setBlack] = useState<WebGLCubeRenderTarget | null>(null);
+  const [environment, setEnvironment] = useState<WebGLCubeRenderTarget | null>(null);
+  const hasDrawnShown = useRef(false);
+  const isMade = useRef(false);
+
+  // A layout effect runs before the first frame is drawn, so that frame already has the black map.
+  useLayoutEffect(() => {
+    const target = makeBlackEnvironment(gl);
+    setBlack(target);
+    return () => target.dispose();
+  }, [gl]);
+
+  useFrame(() => {
+    if (!isShown || isMade.current) return;
+    if (!hasDrawnShown.current) {
+      hasDrawnShown.current = true;
+      invalidate();
+      return;
+    }
+    isMade.current = true;
+    setEnvironment(makeEnvironment(gl));
+  });
+
+  useEffect(() => () => environment?.dispose(), [environment]);
+
+  return (environment ?? black)?.texture ?? null;
 };
 
 /** Loads a realistic room's base pictures and lightmaps with `load`; fails when one of them fails. */
@@ -105,10 +244,14 @@ type PlaneProps = {
   surface: SurfaceLook;
   textures: SurfaceTextures;
   lightmap: Texture;
+  environment: RoomEnvironmentMap;
 };
 
+// The environment map of a room's surfaces (`null` only before the black one is made) and how strongly it shows.
+type RoomEnvironmentMap = { texture: Texture | null; intensity: number };
+
 // A wall, the floor or the ceiling: the room's data gives its colour and material, the lightmap its light (FR-008).
-const RoomPlane = ({ center, normal, width, height, colour, surface, textures, lightmap }: PlaneProps) => (
+const RoomPlane = ({ center, normal, width, height, colour, surface, textures, lightmap, environment }: PlaneProps) => (
   <mesh position={[center.x, center.y, center.z]} quaternion={turnedToFace(normal)}>
     <planeGeometry args={[width, height]} />
     <meshStandardMaterial
@@ -120,6 +263,8 @@ const RoomPlane = ({ center, normal, width, height, colour, surface, textures, l
       metalness={surface.metalness}
       lightMap={lightmap}
       lightMapIntensity={LIGHTMAP_GAIN}
+      envMap={environment.texture}
+      envMapIntensity={environment.intensity}
     />
   </mesh>
 );
@@ -159,12 +304,18 @@ const FloorMirror = ({ width, depth, strength }: MirrorProps) => {
   return <primitive object={mirror} position={[0, MIRROR_HEIGHT, 0]} quaternion={turnedToFace({ x: 0, y: 1, z: 0 })} />;
 };
 
-type SurfacesProps = { template: GalleryTemplate; look: RealisticLook; textures: RoomTextures; isReflecting: boolean };
+type SurfacesProps = {
+  template: GalleryTemplate;
+  look: RealisticLook;
+  textures: RoomTextures;
+  environment: RoomEnvironmentMap;
+  isReflecting: boolean;
+};
 
 // The three walls, the floor and the ceiling; the front stays open. The floor reflects only when `isReflecting`.
-const Surfaces = ({ template: { room, surfaces }, look, textures, isReflecting }: SurfacesProps) => {
+const Surfaces = ({ template: { room, surfaces }, look, textures, environment, isReflecting }: SurfacesProps) => {
   const { width, depth, height } = room;
-  const wall = { colour: surfaces.wall, surface: look.surfaces.wall, textures: textures.surfaces.wall };
+  const wall = { colour: surfaces.wall, surface: look.surfaces.wall, textures: textures.surfaces.wall, environment };
   return (
     <>
       <RoomPlane
@@ -200,6 +351,7 @@ const Surfaces = ({ template: { room, surfaces }, look, textures, isReflecting }
         surface={look.surfaces.floor}
         textures={textures.surfaces.floor}
         lightmap={textures.lightmaps.floor}
+        environment={environment}
       />
       {isReflecting && <FloorMirror width={width} depth={depth} strength={look.reflection.strength} />}
       <RoomPlane
@@ -211,6 +363,7 @@ const Surfaces = ({ template: { room, surfaces }, look, textures, isReflecting }
         surface={look.surfaces.ceiling}
         textures={textures.surfaces.ceiling}
         lightmap={textures.lightmaps.ceiling}
+        environment={environment}
       />
     </>
   );
@@ -406,17 +559,29 @@ type RealisticRoomProps = {
   roomLook: RoomLook;
   artworks: readonly HungArtwork[];
   textures: RoomTextures;
+  isShown: boolean;
 };
 
 // Spec 007b FR-005, FR-006, FR-010: a realistic room: its surfaces with their light, a frame and its shadow around each
 // artwork, a fitting above each place; in the full look also the floor's reflection and the fittings' glow, which the
-// lighter look drops (FR-016; without the glow the canvas draws the scene itself). It decides nothing about the
+// lighter look drops (FR-016; without the glow the canvas draws the scene itself). FR-011, FR-012: once the room is
+// shown (`isShown`), its environment map follows, and in the full look its sharp surfaces. It decides nothing about the
 // exhibition; the artworks themselves are drawn by the canvas.
-export const RealisticRoom = ({ template, look, roomLook, artworks, textures }: RealisticRoomProps) => {
+export const RealisticRoom = ({ template, look, roomLook, artworks, textures, isShown }: RealisticRoomProps) => {
   const isFull = roomLook === RoomLook.Full;
+  const { surfaces } = roomFilesOf(template);
+  const sharp = useSharpTextures({ files: surfaces, isWanted: isShown && isFull });
+  const environmentMap = useRoomEnvironment(isShown);
+  const environment = { texture: environmentMap, intensity: look.environmentIntensity };
   return (
     <>
-      <Surfaces template={template} look={look} textures={textures} isReflecting={isFull} />
+      <Surfaces
+        template={template}
+        look={look}
+        textures={withSharpTextures(textures, surfaces, sharp)}
+        environment={environment}
+        isReflecting={isFull}
+      />
       {artworks.map((artwork) => (
         <Frame key={artwork.artworkId} artwork={artwork} frame={look.frame} light={template.light} />
       ))}

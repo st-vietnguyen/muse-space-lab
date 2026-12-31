@@ -9,6 +9,7 @@ import {
   moveBy,
   NEXT_ARTWORK,
   openRoom,
+  openSettledRoom,
   recordBusy,
   type RoomSample,
   startInRoom,
@@ -86,7 +87,8 @@ async function browse(page: Page): Promise<void> {
 test.describe("Measurement switch", () => {
   test("should show no panel and request no frame while the room rests without the switch", async ({ page }) => {
     await countFrames(page);
-    await openRoom(page, DARK_PATH);
+    // What arrives after the first view draws a frame each (spec 007b FR-012); the room rests once it has.
+    await openSettledRoom(page, { path: DARK_PATH, hasSharpSurfaces: true });
     await expect(canvasOf(page)).toBeVisible();
 
     await expectNoFramesFor(page, 1000);

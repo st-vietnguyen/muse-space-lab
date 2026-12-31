@@ -8,12 +8,13 @@ import {
   type RealisticLook,
 } from "@musespace/gallery-layout";
 import { Canvas, useFrame, useThree } from "@react-three/fiber";
-import { memo, useEffect, useRef, useState } from "react";
-import { AlwaysStencilFunc, type Camera, ReplaceStencilOp, type Texture, TextureLoader } from "three";
+import { memo, useCallback, useEffect, useRef, useState } from "react";
+import { AlwaysStencilFunc, type Camera, ReplaceStencilOp, type Texture } from "three";
 
 import { directionOf, MOVE_MS, poseDuring } from "./camera-move.js";
 import { GalleryStatus, RoomLook } from "./enums/index.js";
 import { newFrameWatch, type WatchedFrame, watchFrames } from "./frame-rate-watch.js";
+import { newKeptTextures } from "./kept-textures.js";
 import { ARTWORK_STENCIL, loadRoomTextures, RealisticRoom, type RoomTextures } from "./realistic-room.js";
 import { roomFilesOf } from "./rooms/index.js";
 import { turnedToFace } from "./turned-to-face.js";
@@ -62,9 +63,10 @@ const placeCamera = (camera: Camera, pose: Pose): Pose => {
 };
 
 // Spec 006 FR-015: every gallery image is loaded before the room is shown; one failure fails the room. Spec 007b
-// FR-011, FR-013: a realistic room's base pictures and lightmaps load with them, on the same terms. `Ready` is reported
-// by the camera rig, once the room is in the canvas. The textures are disposed when the artworks or the room change or
-// the view leaves the page: React Three Fiber does not dispose them.
+// FR-011, FR-013: a realistic room's base pictures and lightmaps load with them, on the same terms; its sharp pictures
+// load after the first view, in the room itself. `Ready` is reported by the camera rig, once the room is in the canvas.
+// The textures are disposed when the artworks or the room change or the view leaves the page: React Three Fiber does
+// not dispose them.
 const useGalleryTextures = (
   template: GalleryTemplate,
   artworks: readonly GalleryArtwork[],
@@ -73,20 +75,8 @@ const useGalleryTextures = (
   const [loaded, setLoaded] = useState<LoadedTextures | null>(null);
 
   useEffect(() => {
-    const loader = new TextureLoader();
-    const textures: Texture[] = [];
-    let isActive = true;
-    const release = () => {
-      isActive = false;
-      textures.splice(0).forEach((texture) => texture.dispose());
-    };
-    const load = async (url: string): Promise<Texture> => {
-      const texture = await loader.loadAsync(url);
-      // A texture that arrives after a failure or a clean-up is not kept.
-      if (isActive) textures.push(texture);
-      else texture.dispose();
-      return texture;
-    };
+    // A texture that arrives after a failure or a clean-up is not kept.
+    const { load, release, isReleased } = newKeptTextures();
     const loadArtwork = async ({ artworkId, imageUrl }: GalleryArtwork): Promise<[string, Texture]> => [
       artworkId,
       await load(imageUrl),
@@ -96,11 +86,11 @@ const useGalleryTextures = (
     onStatusChange(GalleryStatus.Loading);
     Promise.all([Promise.all(artworks.map(loadArtwork)), loadRoom(template.realism)]).then(
       ([entries, room]) => {
-        if (!isActive) return;
+        if (isReleased()) return;
         setLoaded({ artworks, template, byArtworkId: new Map(entries), room });
       },
       () => {
-        if (!isActive) return;
+        if (isReleased()) return;
         release();
         onStatusChange(GalleryStatus.Failed);
       },
@@ -232,7 +222,7 @@ type CameraRigProps = {
   viewedArtworkId: string | null;
   isReducedMotion: boolean;
   onMovingChange: (isMoving: boolean) => void;
-  onStatusChange: (status: GalleryStatus) => void;
+  onShown: () => void;
   onMoveFrame: ((frame: WatchedFrame) => void) | undefined;
 };
 
@@ -248,7 +238,7 @@ const CameraRig = ({
   viewedArtworkId,
   isReducedMotion,
   onMovingChange,
-  onStatusChange,
+  onShown,
   onMoveFrame,
 }: CameraRigProps) => {
   const camera = useThree((state) => state.camera);
@@ -312,8 +302,8 @@ const CameraRig = ({
   // The room is shown once the camera has its first pose: React Three Fiber mounts the canvas's contents only after the
   // canvas has measured itself.
   useEffect(() => {
-    onStatusChange(GalleryStatus.Ready);
-  }, [onStatusChange]);
+    onShown();
+  }, [onShown]);
 
   return null;
 };
@@ -363,6 +353,14 @@ const GalleryScene = ({
   const isRealistic = textures !== null && textures.room !== null;
   // A look fixed by the page wins over the measured one, so the switch does not apply (FR-021).
   const look = fixedLook ?? measuredLook;
+  // Spec 007b FR-011, FR-012: the textures the room was shown with; what may follow the first view waits for it.
+  const [shownTextures, setShownTextures] = useState<GalleryTextures | null>(null);
+  const isShown = textures !== null && shownTextures === textures;
+  // Kept from render to render: the camera rig reports `Ready` again whenever this changes.
+  const handleShown = useCallback(() => {
+    setShownTextures(textures);
+    onStatusChange(GalleryStatus.Ready);
+  }, [textures, onStatusChange]);
 
   useEffect(() => {
     if (isRealistic) onLookChange(look);
@@ -383,13 +381,13 @@ const GalleryScene = ({
         viewedArtworkId={viewedArtworkId}
         isReducedMotion={isReducedMotion}
         onMovingChange={onMovingChange}
-        onStatusChange={onStatusChange}
+        onShown={handleShown}
         onMoveFrame={isRealistic ? handleMoveFrame : undefined}
       />
       {textures.room === null ? (
         <Room template={template} />
       ) : (
-        <RealisticRoom template={template} artworks={artworks} roomLook={look} {...textures.room} />
+        <RealisticRoom template={template} artworks={artworks} roomLook={look} isShown={isShown} {...textures.room} />
       )}
       {artworks.map((artwork) => (
         <Artwork

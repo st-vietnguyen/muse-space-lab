@@ -25,6 +25,7 @@ import {
   nearestColour,
   NEXT_ARTWORK,
   openRoom,
+  openSettledRoom,
   overviewOf,
   pointBeside,
   PREVIOUS_ARTWORK,
@@ -105,9 +106,12 @@ async function expectFailureWithout(page: Page, url: string): Promise<void> {
   expect(answered).toBeGreaterThan(0);
 }
 
-/** Opens the dark sample and waits until its overview shows each artwork's colour. */
+/**
+ * Opens the dark sample, waits until what it loads after its first view has arrived (T007), and then until its overview
+ * shows each artwork's colour.
+ */
 async function openDarkRoom(page: Page): Promise<void> {
-  await openRoom(page, DARK_PAGE);
+  await openSettledRoom(page, { path: DARK_PAGE, hasSharpSurfaces: true });
   await expectOverviewColours(page);
 }
 
