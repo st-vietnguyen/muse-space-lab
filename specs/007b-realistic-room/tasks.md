@@ -85,13 +85,13 @@ No older code that this feature changes is listed under "Process backlog" in `do
 
 ## US1, US4, US6 — The whole room
 
-- [ ] **T008** `logic` The room's detail as the measurement allows, the whole dark sample, and the room frozen.
+- [x] **T008** `logic` The room's detail as the measurement allows, the whole dark sample, and the room frozen.
   Tests:
   - `tests/gallery-layout/template.test.ts`: `findTemplate("dark", 1)` equals every value written out in the test; the overview and the pose facing an artwork of the largest size in each place, for a 16:9 view, equal written values (as 006 FR-003 does for `minimal@1`).
   - `tests/gallery-engine/dark-1-files.test.ts`: the SHA-256 of each file of `rooms/dark-1/` equals the value written in the test.
   - `tests/e2e/gallery-dark.spec.ts`: the dark sample has at least three artworks of different shapes, each with its own colours on screen; from an artwork with a story, Start Story opens it, it plays, and closing it returns to the room as in `minimal@1`; with Reduced Motion on, Next is a cut (as in `visit-reduced-motion.spec.ts`); the request check.
   Test helpers that exist: those of T001 and T003; `startInRoom`, `expectStoryPlays`, `expectCutTo` (`tests/e2e/gallery-support.ts`); `reducedMotionOf`, `switchPressed`, `closeWithButton` (`tests/e2e/support.ts`).
-  Files: `packages/gallery-layout/src/templates/dark-1.ts`, `scripts/room-files/*` and `packages/gallery-engine/src/rooms/dark-1/*` (if the detail changes), `apps/web/public/snapshots/exhibitions/sample-dark.json`, two new SVG drawings in `apps/web/public/snapshots/media/`, `tests/gallery-layout/template.test.ts`, `tests/gallery-engine/dark-1-files.test.ts` (new), `tests/e2e/gallery-dark.spec.ts`
+  Files: `packages/gallery-layout/src/templates/dark-1.ts`, `scripts/room-files/*` and `packages/gallery-engine/src/rooms/dark-1/*` (if the detail changes), `apps/web/public/snapshots/exhibitions/sample-dark.json`, two new SVG drawings in `apps/web/public/snapshots/media/`, `tests/gallery-layout/template.test.ts`, `tests/gallery-engine/dark-1-files.test.ts` (new), `tests/e2e/gallery-dark.spec.ts`, `tests/e2e/gallery-support.ts` (`expectCutTo` takes the sample; the new drawings' colours in `DRAWING_COLOURS`), `tests/e2e/visit.spec.ts` and `tests/e2e/visit-reduced-motion.spec.ts` (their calls to `expectCutTo` in its new shape)
   FR-001, FR-002, FR-009, FR-024 · AC-17
 
 - [ ] **T009** `config/docs` The finished room measured on the reference laptop (FR-022): hand-over as in T005; `notes.md` records the time to the first view, the main thread's longest task after it (the environment map's making, FR-012), the download before it, and the frame rates while browsing and while a story plays, against HLD §12.1.

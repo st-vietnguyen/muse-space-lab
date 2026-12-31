@@ -157,8 +157,8 @@ test.describe("the whole visit", () => {
 
     // Artworks reached by a cut. Each change starts from another artwork, or from the overview whose middle shows the
     // back wall's artwork, so the middle of the canvas shows the goal's colour only once the camera has the goal's pose.
-    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), FIRST_ARTWORK);
-    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), CHAIR);
+    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), { artworkId: FIRST_ARTWORK });
+    await expectCutTo(page, () => controlOf(page, NEXT_ARTWORK).click(), { artworkId: CHAIR });
 
     // Its story opens without a move.
     const madeBeforeLastStart = await animationsMade(page);

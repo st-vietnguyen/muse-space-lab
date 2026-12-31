@@ -3,7 +3,7 @@
   "exhibition": {
     "title": "Sample Exhibition in the Dark Room",
     "lang": "en",
-    "description": "Two paintings in a dark gallery, each in the light of its own spotlight: a harbour at dawn and a chair by a window. Look at each one, and open the story of the chair."
+    "description": "Four paintings in a dark gallery, each in the light of its own spotlight: a harbour at dawn, a chair by a window, a river at evening and a blue vase. Look at each one, and open the story of the chair."
   },
   "template": { "id": "dark", "version": 1 },
   "artworks": [
@@ -49,6 +49,20 @@
       "slotId": "left-2",
       "image": { "url": "/snapshots/media/harbour-at-dawn.svg", "width": 1000, "height": 1400 },
       "galleryImage": { "url": "/snapshots/media/harbour-at-dawn-gallery.svg", "width": 500, "height": 700 }
+    },
+    {
+      "id": "evening-on-the-river",
+      "title": "Evening on the River",
+      "slotId": "back-2",
+      "image": { "url": "/snapshots/media/evening-on-the-river.svg", "width": 1800, "height": 1000 },
+      "galleryImage": { "url": "/snapshots/media/evening-on-the-river-gallery.svg", "width": 900, "height": 500 }
+    },
+    {
+      "id": "the-blue-vase",
+      "title": "The Blue Vase",
+      "slotId": "right-2",
+      "image": { "url": "/snapshots/media/the-blue-vase.svg", "width": 1200, "height": 1200 },
+      "galleryImage": { "url": "/snapshots/media/the-blue-vase-gallery.svg", "width": 600, "height": 600 }
     }
   ],
   "assets": {

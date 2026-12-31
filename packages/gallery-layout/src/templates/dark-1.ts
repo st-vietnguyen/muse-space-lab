@@ -34,7 +34,8 @@ const spotlightOf = ({ id, center, normal }: Slot): Spotlight => ({
 });
 
 // Spec 007b FR-001: 14 m × 9 m × 4.2 m, open at the front, seven places at 1.6 m, dark walls lit by a spotlight per
-// place. First draft (plan.md); the numbers are frozen in T008.
+// place. Frozen (FR-002, T008): tests write out every value, the views and each file's fingerprint; a change to any
+// of them becomes dark@2.
 export const DARK_1: GalleryTemplate = {
   id: "dark",
   version: 1,

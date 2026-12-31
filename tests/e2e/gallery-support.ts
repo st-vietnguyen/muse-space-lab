@@ -84,6 +84,9 @@ const DRAWING_COLOURS: Record<string, DrawingColours> = {
   "the-chair-by-the-window": { border: rgbOf("#6b3f2a"), middle: rgbOf("#c0392b"), mark: rgbOf("#20c997") },
   "harbour-at-dawn": { border: rgbOf("#1f3a5f"), middle: rgbOf("#f2a541"), mark: rgbOf("#9b59b6") },
   "three-pears": { border: rgbOf("#2e5e3a"), middle: rgbOf("#e3c84b"), mark: rgbOf("#3b5bdb") },
+  // The dark sample's own two (spec 007b T008, FR-024): a wide drawing and a tall one.
+  "evening-on-the-river": { border: rgbOf("#0f7a73"), middle: rgbOf("#e8743b"), mark: rgbOf("#f5f56a") },
+  "the-blue-vase": { border: rgbOf("#7a1f4d"), middle: rgbOf("#5fa8e8"), mark: rgbOf("#b8e04a") },
 };
 
 export const ALL_DRAWING_COLOURS: Rgb[] = Object.values(DRAWING_COLOURS).flatMap(({ border, middle, mark }) => [
@@ -590,20 +593,21 @@ export async function expectOverviewDrawn(page: Page): Promise<void> {
 }
 
 /**
- * Does `action` and checks that it was a cut to a sample's artwork: the status names it and the first reading of the
- * canvas's middle after that shows its colour, with no change of the 3D view's busy state (after `recordBusy`).
+ * Does `action` and checks that it was a cut to an artwork of a sample (the first unless given): the status names it and
+ * the first reading of the canvas's middle after that shows its colour, with no change of the 3D view's busy state
+ * (after `recordBusy`).
  */
 export async function expectCutTo(
   page: Page,
   action: () => Promise<void>,
-  artworkId: (typeof VISIT_ORDER)[number],
+  { artworkId, of = FIRST_SAMPLE }: { artworkId: string; of?: RoomSample },
 ): Promise<void> {
   const middle = middleOf(await canvasBoxOf(page));
   const earlier = (await busyChanges(page)).length;
 
   await action();
 
-  await expect(statusOf(page)).toHaveText(viewingInSample(artworkId));
+  await expect(statusOf(page)).toHaveText(viewingInSample(artworkId, of));
   expect(await coloursAt(page, [middle])).toEqual([colourOf(artworkId).middle]);
   expect((await busyChanges(page)).slice(earlier)).toEqual([]);
 }

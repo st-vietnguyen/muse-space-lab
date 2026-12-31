@@ -4,16 +4,19 @@ import darkJson from "../../apps/web/public/snapshots/exhibitions/sample-dark.js
 import { dark } from "../gallery-layout/rooms.js";
 import {
   artworkDrawnAtRest,
+  busyChanges,
   canvasOf,
   clickInOverview,
   colourOf,
   coloursAt,
   controlOf,
   everyColour,
+  expectCutTo,
   expectDarkRoomDrawn,
   expectGalleryFailedAboveGrid,
   expectNothingChanges,
   expectOwnColours,
+  expectStoryPlays,
   floorReflectionsOf,
   galleryOf,
   GLOW_RATIO,
@@ -33,6 +36,7 @@ import {
   REFLECTION_RATIO,
   type RoomSample,
   screenPointOf,
+  startInRoom,
   statusOf,
   viewingInSample,
   viewOf,
@@ -40,13 +44,15 @@ import {
   WHOLE_ROOM,
   WHOLE_ROOM_CONTROL,
 } from "./gallery-support.js";
-import { collectRequests, expectOnlyOwnGets, openPage, type sample } from "./support.js";
+import { closeWithButton, collectRequests, dialogOf, expectOnlyOwnGets, openPage, sample, START } from "./support.js";
 
 // Spec 007b T003: the dark sample in dark@1, base look (FR-005–FR-007, FR-009–FR-011, FR-013, FR-024's first part).
 // The full look is fixed (`?measure&look=full`, T004), so the test browser's slow software drawing never switches it.
 
 const DARK_PAGE = "/e/sample-dark?measure&look=full";
 const DARK: RoomSample = { snapshot: darkJson as typeof sample, room: dark() };
+// The dark sample's artworks that have a story, by id: read from the file, since the sample's type gives each one.
+const STORIED_ARTWORKS = darkJson.artworks.filter((artwork) => "story" in artwork).map(({ id }) => id);
 // A base file of the room, which the first view needs (FR-011, FR-013); large enough that the build keeps it a file of
 // its own, with a hashed address.
 const BASE_FILE_URL = "**/wall-normal-512*.webp";
@@ -307,5 +313,71 @@ test.describe("3D gallery, the dark room", () => {
       baseURL,
       DARK.snapshot.artworks.map(({ image }) => image.url),
     );
+  });
+
+  // Spec 007b T008, FR-024: the whole dark sample. Each of its artworks showing its own colours on screen is checked by
+  // "should rest facing each artwork after a click on it", which faces every artwork of the sample.
+  test("should hang at least as many artworks in the dark sample as in the first, a wide, a tall and a square one among them, and at least one with a story", () => {
+    const shapes = DARK.snapshot.artworks.map(({ galleryImage: { width, height } }) => ({
+      isWide: width > height,
+      isTall: width < height,
+      isSquare: width === height,
+    }));
+
+    expect(DARK.snapshot.artworks.length).toBeGreaterThanOrEqual(sample.artworks.length);
+    expect({
+      hasWide: shapes.some(({ isWide }) => isWide),
+      hasTall: shapes.some(({ isTall }) => isTall),
+      hasSquare: shapes.some(({ isSquare }) => isSquare),
+      hasStory: STORIED_ARTWORKS.length > 0,
+    }).toEqual({ hasWide: true, hasTall: true, hasSquare: true, hasStory: true });
+  });
+
+  // Spec 007b FR-009 (spec 007 FR-006, FR-010): a story started in the dark room plays, and closing it shows the room as
+  // before, facing the artwork, at rest; with only GET requests to the page's own site, and none for the story-size
+  // image of an artwork whose story was not opened.
+  test("should open the story of an artwork with one with Start Story, play it, and after Close show the room facing that artwork at rest, with only GET requests to the page's own site", async ({
+    page,
+    baseURL,
+  }) => {
+    test.setTimeout(60_000);
+    const [storied] = STORIED_ARTWORKS;
+    if (storied === undefined) throw new Error("No artwork of the dark sample has a story");
+    const requests = collectRequests(page);
+    await openDarkRoom(page);
+    await recordBusy(page);
+    await viewBy(page, () => clickInOverview(page, hungOf(storied, DARK).center, DARK), storied);
+
+    await expectStoryPlays(page, startInRoom);
+    await closeWithButton(page);
+
+    await expect(dialogOf(page)).toHaveCount(0);
+    await expect(statusOf(page)).toHaveText(viewingInSample(storied, DARK));
+    await expect(controlOf(page, START.name)).toBeFocused();
+    await artworkDrawnAtRest(page, storied, DARK);
+    await expect(galleryOf(page)).not.toHaveAttribute("aria-busy", "true");
+    expectOnlyOwnGets(
+      requests,
+      baseURL,
+      DARK.snapshot.artworks.filter(({ id }) => id !== storied).map(({ image }) => image.url),
+    );
+  });
+
+  // Spec 007b FR-009 (spec 007 FR-017, FR-018): with Reduced Motion on, a change of view in the dark room is a cut, as in
+  // minimal@1 (visit-reduced-motion.spec.ts). The second Next starts from the first artwork, whose colour fills the
+  // canvas's middle, so only a cut shows the second artwork's there at the first reading.
+  test("should cut to the next artwork on Next with Reduced Motion on, never be busy", async ({ page }) => {
+    test.setTimeout(60_000);
+    const [first, second] = visitOrderOf(DARK);
+    if (first === undefined || second === undefined) throw new Error("The dark sample has fewer than two artworks");
+    await page.emulateMedia({ reducedMotion: "reduce" });
+    await openDarkRoom(page);
+    await recordBusy(page);
+    const next = () => controlOf(page, NEXT_ARTWORK).click();
+
+    await expectCutTo(page, next, { artworkId: first, of: DARK });
+    await expectCutTo(page, next, { artworkId: second, of: DARK });
+
+    expect(await busyChanges(page)).toEqual([]);
   });
 });

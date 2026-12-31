@@ -1,13 +1,16 @@
 import { describe, expect, test } from "vitest";
 
 import {
+  artworkPose,
   DARK_1,
   findTemplate,
   type GalleryTemplate,
+  overviewPose,
+  type Point3,
   type RealisticLook,
   type Slot,
 } from "../../packages/gallery-layout/src/index.js";
-import { dark, minimal, slotOf } from "./rooms.js";
+import { dark, hungOne, minimal, slotOf } from "./rooms.js";
 
 // Spec 006 FR-001–FR-003, FR-010: the room `minimal` version 1 is fixed data, found by its id and version (AC-13).
 // Spec 007b FR-001, FR-003, FR-004, FR-008: the realistic room `dark` version 1 is fixed data beside it, with its
@@ -55,8 +58,66 @@ function wallOf(template: GalleryTemplate, slot: Slot): Wall {
   return walls[0] as Wall;
 }
 
-// The values of dark@1 as the module gives them before any test runs; they are written out in T008 (FR-002).
-const DARK_1_AT_LOAD: unknown = structuredClone(DARK_1);
+// Spec 007b FR-002: the whole room dark@1 written out, with the detail the corner's measurement on the reference
+// laptop allowed (T005, notes.md "Measurements"); a change to the data fails here and has to become dark@2.
+const DARK_1_SLOT_SIZE = { maxWidth: 2.2, maxHeight: 1.7 };
+const DARK_1_SPOTLIGHT_BEAM = { coneDegrees: 32, softness: 0.35, brightness: 1 };
+const WRITTEN_DARK_1 = {
+  id: "dark",
+  version: 1,
+  room: { width: 14, depth: 9, height: 4.2 },
+  surfaces: { wall: "#2b2a2e", floor: "#3a3836", ceiling: "#1e1d20" },
+  light: { sky: "#d8d4cc", ground: "#2a2826", intensity: 0.6 },
+  camera: { verticalFovDegrees: 50, fill: 0.7, wallMargin: 0.5 },
+  slots: [
+    { id: "left-1", center: { x: -7, y: 1.6, z: 1.5 }, normal: { x: 1, y: 0, z: 0 }, ...DARK_1_SLOT_SIZE },
+    { id: "left-2", center: { x: -7, y: 1.6, z: -1.5 }, normal: { x: 1, y: 0, z: 0 }, ...DARK_1_SLOT_SIZE },
+    { id: "back-1", center: { x: -4.5, y: 1.6, z: -4.5 }, normal: { x: 0, y: 0, z: 1 }, ...DARK_1_SLOT_SIZE },
+    { id: "back-2", center: { x: 0, y: 1.6, z: -4.5 }, normal: { x: 0, y: 0, z: 1 }, ...DARK_1_SLOT_SIZE },
+    { id: "back-3", center: { x: 4.5, y: 1.6, z: -4.5 }, normal: { x: 0, y: 0, z: 1 }, ...DARK_1_SLOT_SIZE },
+    { id: "right-1", center: { x: 7, y: 1.6, z: -1.5 }, normal: { x: -1, y: 0, z: 0 }, ...DARK_1_SLOT_SIZE },
+    { id: "right-2", center: { x: 7, y: 1.6, z: 1.5 }, normal: { x: -1, y: 0, z: 0 }, ...DARK_1_SLOT_SIZE },
+  ],
+  realism: {
+    surfaces: {
+      wall: { colour: "#2b2a2e", roughness: 0.9, metalness: 0 },
+      floor: { colour: "#3a3836", roughness: 0.35, metalness: 0 },
+      ceiling: { colour: "#1e1d20", roughness: 0.95, metalness: 0 },
+    },
+    spotlights: [
+      { slotId: "left-1", position: { x: -5.8, y: 4.1, z: 1.5 }, target: { x: -7, y: 1.6, z: 1.5 } },
+      { slotId: "left-2", position: { x: -5.8, y: 4.1, z: -1.5 }, target: { x: -7, y: 1.6, z: -1.5 } },
+      { slotId: "back-1", position: { x: -4.5, y: 4.1, z: -3.3 }, target: { x: -4.5, y: 1.6, z: -4.5 } },
+      { slotId: "back-2", position: { x: 0, y: 4.1, z: -3.3 }, target: { x: 0, y: 1.6, z: -4.5 } },
+      { slotId: "back-3", position: { x: 4.5, y: 4.1, z: -3.3 }, target: { x: 4.5, y: 1.6, z: -4.5 } },
+      { slotId: "right-1", position: { x: 5.8, y: 4.1, z: -1.5 }, target: { x: 7, y: 1.6, z: -1.5 } },
+      { slotId: "right-2", position: { x: 5.8, y: 4.1, z: 1.5 }, target: { x: 7, y: 1.6, z: 1.5 } },
+    ].map((spotlight) => ({ ...spotlight, ...DARK_1_SPOTLIGHT_BEAM })),
+    roomBrightness: 0.12,
+    edgeDarkening: { width: 0.6, strength: 0.45 },
+    environmentIntensity: 0.05,
+    frame: { border: 0.05, depth: 0.04, colour: "#1a1816", shadow: { spread: 0.08, drop: 0.05, strength: 0.7 } },
+    reflection: { strength: 0.25 },
+    glow: { strength: 0.6, radius: 0.4, threshold: 0.85 },
+  },
+};
+
+// Spec 007b FR-002: the camera views of dark@1 at 16:9, worked out once from the rules of 006 (plan.md) with the room
+// above: the overview, and for each place the pose facing an artwork of the place's largest size, 2.2 × 1.7, at which
+// an image of 2200 × 1700 hangs. A change to the room's data or to the camera rules fails here.
+const LARGEST_IMAGE = { width: 2200, height: 1700 };
+const DARK_1_OVERVIEW = { position: { x: 0, y: 2.1, z: 12.943995999506388 }, target: { x: 0, y: 2.1, z: -4.5 } };
+const DARK_1_POSES: Array<[string, Point3, Point3]> = [
+  ["left-1", { x: -4.395955882238393, y: 1.6, z: 1.5 }, { x: -7, y: 1.6, z: 1.5 }],
+  ["left-2", { x: -4.395955882238393, y: 1.6, z: -1.5 }, { x: -7, y: 1.6, z: -1.5 }],
+  ["back-1", { x: -4.5, y: 1.6, z: -1.8959558822383928 }, { x: -4.5, y: 1.6, z: -4.5 }],
+  ["back-2", { x: 0, y: 1.6, z: -1.8959558822383928 }, { x: 0, y: 1.6, z: -4.5 }],
+  ["back-3", { x: 4.5, y: 1.6, z: -1.8959558822383928 }, { x: 4.5, y: 1.6, z: -4.5 }],
+  ["right-1", { x: 4.395955882238393, y: 1.6, z: -1.5 }, { x: 7, y: 1.6, z: -1.5 }],
+  ["right-2", { x: 4.395955882238393, y: 1.6, z: 1.5 }, { x: 7, y: 1.6, z: 1.5 }],
+];
+// How many decimal places a written view must match: the views are worked out with a tangent.
+const VIEW_DIGITS = 9;
 
 // The realistic look of dark@1, for tests that need it to exist.
 function realismOfDark(): RealisticLook {
@@ -70,6 +131,11 @@ function numbersIn(value: unknown, path = ""): { path: string; value: number }[]
   if (typeof value === "number") return [{ path, value }];
   if (typeof value !== "object" || value === null) return [];
   return Object.entries(value).flatMap(([key, inner]) => numbersIn(inner, `${path}.${key}`));
+}
+
+// Every number inside a value with the path that leads to it, each to be matched within VIEW_DIGITS, for `toEqual`.
+function nearNumbersOf(value: unknown) {
+  return numbersIn(value).map(({ path, value: number }) => ({ path, value: expect.closeTo(number, VIEW_DIGITS) }));
 }
 
 describe("findTemplate for minimal@1", () => {
@@ -88,11 +154,30 @@ describe("findTemplate for dark@1", () => {
     expect(template).toBe(DARK_1);
     expect([template?.id, template?.version]).toEqual(["dark", 1]);
   });
+
+  test("should return the room dark@1 with every value written out here", () => {
+    expect(findTemplate("dark", 1)).toEqual(WRITTEN_DARK_1);
+  });
+});
+
+describe("the views of dark@1 are fixed (FR-002)", () => {
+  test("should give the overview at 16:9 at the numbers written here", () => {
+    expect(numbersIn(overviewPose(dark(), 16 / 9))).toEqual(nearNumbersOf(DARK_1_OVERVIEW));
+  });
+
+  test.each(DARK_1_POSES)(
+    "should face an artwork of 2.2 × 1.7 in %s at 16:9 from the numbers written here",
+    (slotId, position, target) => {
+      const template = dark();
+      const artwork = hungOne(template, { artworkId: `artwork-in-${slotId}`, slotId, image: LARGEST_IMAGE });
+      expect(numbersIn(artworkPose(template, artwork, 16 / 9))).toEqual(nearNumbersOf({ position, target }));
+    },
+  );
 });
 
 describe.each([
   { name: "minimal@1", id: "minimal", room: minimal, written: MINIMAL_1 },
-  { name: "dark@1", id: "dark", room: dark, written: DARK_1_AT_LOAD },
+  { name: "dark@1", id: "dark", room: dark, written: WRITTEN_DARK_1 },
 ])("the data of $name cannot be changed by a caller", ({ id, room, written }) => {
   test.each([
     ["the room's data", (template: GalleryTemplate) => template],
