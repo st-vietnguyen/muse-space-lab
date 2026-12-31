@@ -173,6 +173,9 @@ const READY_AUDIO_RESULT = {
   variantsSize: 1_240,
 };
 
+// The narration result as processing makes it: the copy is the original byte for byte, so its size is the original's.
+const READY_AUDIO_RESULT_WITH_EXACT_COPY = { ...READY_AUDIO_RESULT, variantsSize: READY_AUDIO_RESULT.size };
+
 // The states a narration file can be in at `NOW`, as `STATES` sets them for an image; ready with its length and its
 // copy, and rejected too long in place of too small.
 const AUDIO_STATE_NAMES = [
@@ -1384,6 +1387,105 @@ describe("finish of a narration file", () => {
     expect(confirmed).toStrictEqual({ fault: MediaFault.AlreadyProcessed });
     expect(retried).toStrictEqual({ fault: MediaFault.AlreadyProcessed });
     expect(await storedRow(id)).toStrictEqual(ready);
+  });
+});
+
+// Spec 012 FR-009 (a ready narration file never takes the count over the quota) and spec 011 FR-008: the quota is
+// checked again when a ready result is stored, under the lock on the creator, with the others' bytes of that moment;
+// a file that no longer fits is rejected over-quota and keeps the size its confirm stored. An image counts its
+// original, as its check does (its copies stay 011's known limit); a narration file its original and its copy.
+describe("finish within the quota", () => {
+  // A creator's file of the kind, confirmed at `NOW` with 1,000 bytes; then their ready image, by SQL, of `othersBytes`:
+  // the others' bytes grew after the attempt began.
+  async function confirmedBeside({ kind, othersBytes }: { kind: MediaKind; othersBytes: number }) {
+    const creatorId = await newCreator();
+    const { id } = await REQUEST_OF[kind](database(), { creatorId, now: NOW });
+    await store().beginProcessing(creatorId, kind, id, { isRetry: false, now: NOW, size: 1_000 });
+    const other = await requestImage(database(), { creatorId, now: NOW });
+    await markReady(database(), { id: other.id, size: othersBytes, variantsSize: 0 });
+    return { creatorId, id };
+  }
+
+  test("should store a ready narration result whose original and copy of 1,234 bytes take the count to exactly 200 MB", async () => {
+    const { creatorId, id } = await confirmedBeside({ kind: MediaKind.Audio, othersBytes: QUOTA_BYTES - 2_468 });
+
+    await store().finish({ id, attempt: 1, result: READY_AUDIO_RESULT_WITH_EXACT_COPY, now: atOffset(1_000) });
+
+    expect((await storedRow(id)).status).toBe("ready");
+    expect((await store().list(creatorId, MediaKind.Audio, atOffset(1_000))).usedBytes).toBe(QUOTA_BYTES);
+  });
+
+  test("should reject over-quota a ready narration result whose original and copy take the count one byte over 200 MB, keeping the confirmed size", async () => {
+    const { creatorId, id } = await confirmedBeside({ kind: MediaKind.Audio, othersBytes: QUOTA_BYTES - 2_467 });
+    const before = await storedRow(id);
+
+    await store().finish({ id, attempt: 1, result: READY_AUDIO_RESULT_WITH_EXACT_COPY, now: atOffset(1_000) });
+
+    expect(await storedRow(id)).toStrictEqual({ ...before, status: "failed", failure: "over-quota" });
+    expect((await store().list(creatorId, MediaKind.Audio, atOffset(1_000))).usedBytes).toBe(
+      QUOTA_BYTES - 2_467 + 1_000,
+    );
+  });
+
+  test("should store a ready image result whose original of 1,234 bytes takes the count to exactly 200 MB, its copies counted after", async () => {
+    const { creatorId, id } = await confirmedBeside({ kind: MediaKind.Image, othersBytes: QUOTA_BYTES - 1_234 });
+
+    await store().finish({ id, attempt: 1, result: READY_RESULT, now: atOffset(1_000) });
+
+    expect((await storedRow(id)).status).toBe("ready");
+    expect((await store().list(creatorId, MediaKind.Image, atOffset(1_000))).usedBytes).toBe(QUOTA_BYTES + 700);
+  });
+
+  test("should reject over-quota a ready image result whose original takes the count one byte over 200 MB", async () => {
+    const { id } = await confirmedBeside({ kind: MediaKind.Image, othersBytes: QUOTA_BYTES - 1_233 });
+    const before = await storedRow(id);
+
+    await store().finish({ id, attempt: 1, result: READY_RESULT, now: atOffset(1_000) });
+
+    expect(await storedRow(id)).toStrictEqual({ ...before, status: "failed", failure: "over-quota" });
+  });
+
+  test("should store the failure of a result that is not ready as it is, even over the quota", async () => {
+    const { id } = await confirmedBeside({ kind: MediaKind.Audio, othersBytes: QUOTA_BYTES });
+
+    await store().finish({ id, attempt: 1, result: { failure: MediaFailure.TooLong }, now: atOffset(1_000) });
+
+    expect((await storedRow(id)).failure).toBe("too-long");
+  });
+
+  test("should change nothing for an older attempt's ready result over the quota", async () => {
+    const { id } = await confirmedBeside({ kind: MediaKind.Audio, othersBytes: QUOTA_BYTES });
+    await markProcessing(database(), { id, startedAt: NOW, attempt: 2, size: 1_000 });
+    const before = await storedRow(id);
+
+    await store().finish({ id, attempt: 1, result: READY_AUDIO_RESULT, now: atOffset(1_000) });
+
+    expect(await storedRow(id)).toStrictEqual(before);
+  });
+
+  test("should store one of three ready narration results finished at once that each fit alone but no two together, and reject the others over-quota", async () => {
+    const creatorId = await newCreator();
+    const other = await requestImage(database(), { creatorId, now: NOW });
+    await markReady(database(), { id: other.id, size: QUOTA_BYTES - 4_000, variantsSize: 0 });
+    // Each request needs room for 1,000 bytes and its copy beside the pending ones: 2,000, 1,000 and 0 bytes are left.
+    const ids = [];
+    for (let count = 0; count < 3; count += 1) ids.push((await requestAudio(database(), { creatorId, now: NOW })).id);
+    await Promise.all(
+      ids.map((id) =>
+        store().beginProcessing(creatorId, MediaKind.Audio, id, { isRetry: false, now: NOW, size: 1_000 }),
+      ),
+    );
+    const result = { ...READY_AUDIO_RESULT, size: 1_000, variantsSize: 1_000 };
+
+    await Promise.all(ids.map((id) => store().finish({ id, attempt: 1, result, now: atOffset(1_000) })));
+    const rows = await Promise.all(ids.map(storedRow));
+
+    expect(sorted(rows.map((row) => `${row.status} ${row.failure}`))).toStrictEqual([
+      "failed over-quota",
+      "failed over-quota",
+      "ready null",
+    ]);
+    expect((await store().list(creatorId, MediaKind.Audio, atOffset(1_000))).usedBytes).toBe(QUOTA_BYTES);
   });
 });
 

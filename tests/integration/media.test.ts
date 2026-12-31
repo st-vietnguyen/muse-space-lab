@@ -666,3 +666,31 @@ describe("an image and two narration files confirmed at once", () => {
     },
   );
 });
+
+// Spec 012 FR-009: a ready narration file never takes the count over the quota, also when confirms are sent at once.
+describe("three narration files confirmed at once at the quota's edge", () => {
+  test(
+    "should make one ready and reject the other two over-quota, the storage used ending at exactly 200 MB",
+    { timeout: PROCESSING_TEST_LIMIT_MS },
+    async () => {
+      const creator = await mediaCreator("audio-quota-edge");
+      const size = MIXED_MP3.length;
+      // A ready image leaves room for four narration files' bytes: each request needs room for its original and its
+      // copy beside the files waiting, which count once, so all three are accepted; ready, they would take six.
+      const imageId = await uploadedImage(creator, await imageOf({ type: ImageType.Jpeg, width: 1200, height: 800 }));
+      await markReady(connection.database, { id: imageId, size: QUOTA_BYTES - 4 * size, variantsSize: 0 });
+      const audioIds = [];
+      for (let count = 0; count < 3; count += 1) audioIds.push(await uploadedAudio(creator, MIXED_MP3));
+
+      const answers = await Promise.all(audioIds.map((id) => confirmAudio(creator.authorization, id)));
+      const library = await send({ method: "GET", url: "/media/audio", authorization: creator.authorization });
+
+      expect(
+        answers
+          .map(({ statusCode, body }) => `${statusCode} ${(body as MediaAudio).status} ${(body as MediaAudio).failure}`)
+          .sort(),
+      ).toStrictEqual(["200 failed over-quota", "200 failed over-quota", "200 ready null"]);
+      expect((library.body as { usedBytes: number }).usedBytes).toBe(QUOTA_BYTES);
+    },
+  );
+});

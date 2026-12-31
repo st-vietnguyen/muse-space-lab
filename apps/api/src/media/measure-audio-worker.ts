@@ -28,8 +28,11 @@ type Matches = { count: number; box?: Box };
 
 type MediaHeader = { timescale: number; durationTicks: bigint };
 
-/** What the sound track's sample table says: every sample but the last is one frame of `frameTicks`. */
-type SampleTable = { sampleRate: number; samples: number; frameTicks: number; lastTicks: number };
+/**
+ * What the sound track's sample table says: every sample but the last is one frame of `frameTicks`, which no delta
+ * gives when there is one sample only.
+ */
+type SampleTable = { sampleRate: number; samples: number; frameTicks: number | undefined; lastTicks: number };
 
 /** Where an `mdhd` keeps its timescale and duration, and how many body bytes it needs, by its version. */
 type MediaHeaderLayout = {
@@ -227,7 +230,7 @@ const sampleCountOf = (view: DataView, sampleTable: Box) => {
 /**
  * The samples of `stts`, read in place: their number, the one delta every sample but the last has (a frame), and the
  * last sample's delta; `undefined` when an entry runs past the box, when the deltas before the last differ, or when
- * there is no frame (no samples, or one).
+ * there are no samples. With one sample, no delta is a frame.
  */
 const framesOf = (view: DataView, sampleTable: Box) => {
   const timeToSample = onlyChildOf(view, sampleTable, "stts");
@@ -254,7 +257,7 @@ const framesOf = (view: DataView, sampleTable: Box) => {
     samples += count;
     lastTicks = delta;
   }
-  return frameTicks === undefined || lastTicks === undefined ? undefined : { samples, frameTicks, lastTicks };
+  return lastTicks === undefined ? undefined : { samples, frameTicks, lastTicks };
 };
 
 /** The sample table of the sound track's `mdia`, whose `stsz` counts as many samples as its `stts`. */
@@ -271,7 +274,7 @@ const sampleTableOf = (view: DataView, media: Box): SampleTable | undefined => {
  * The length in seconds of the samples of an M4A's one sound track, or `undefined` when the file is not one this reader
  * can read: not exactly one `moov` and one sound track, a fragmented movie, no `mp4a` entry, a timescale or sample rate
  * of 0, samples that are not AAC frames of one size (only the last may be shorter), or a header more than one frame off
- * the samples.
+ * the samples. One sample is one frame at most: its frame is the shorter of the AAC frames that holds it.
  */
 export const m4aSampleSecondsOf = (bytes: Uint8Array): number | undefined => {
   const view = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -282,10 +285,19 @@ export const m4aSampleSecondsOf = (bytes: Uint8Array): number | undefined => {
   if (!header?.timescale || sampleTable === undefined) return undefined;
   const { timescale, durationTicks } = header;
   const { sampleRate, samples, frameTicks, lastTicks } = sampleTable;
-  const isAacFrame = AAC_FRAME_SAMPLES.some((frameSamples) => frameTicks * sampleRate === frameSamples * timescale);
-  const sampleTicks = BigInt(samples - 1) * BigInt(frameTicks) + BigInt(lastTicks);
+  // Ticks at the timescale against a frame's audio samples at the sample rate, as whole numbers: no frame is rounded.
+  const isWithinFrame = (ticks: bigint, frameSamples: number) =>
+    ticks * BigInt(sampleRate) <= BigInt(frameSamples) * BigInt(timescale);
+  const frameSamples =
+    frameTicks === undefined
+      ? AAC_FRAME_SAMPLES.find((candidate) => isWithinFrame(BigInt(lastTicks), candidate))
+      : AAC_FRAME_SAMPLES.find((candidate) => frameTicks * sampleRate === candidate * timescale);
+  const sampleTicks = BigInt(samples - 1) * BigInt(frameTicks ?? 0) + BigInt(lastTicks);
   const headerOffTicks = durationTicks > sampleTicks ? durationTicks - sampleTicks : sampleTicks - durationTicks;
-  const isReadable = isAacFrame && lastTicks <= frameTicks && headerOffTicks <= BigInt(frameTicks);
+  const isReadable =
+    frameSamples !== undefined &&
+    isWithinFrame(BigInt(lastTicks), frameSamples) &&
+    isWithinFrame(headerOffTicks, frameSamples);
   return isReadable ? Number(sampleTicks) / timescale : undefined;
 };
 

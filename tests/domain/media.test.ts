@@ -19,6 +19,7 @@ import {
   decideUploadRequest,
   decideUse,
   durationMsOf,
+  isOverQuota,
   isUploadOver,
   statusAt,
   type StoredMedia,
@@ -970,6 +971,24 @@ describe("usedBytesOf", () => {
     ];
     expect(usedBytesOf(deepFreeze(files))).toBe(411_600);
   });
+});
+
+// Spec 011 FR-008 and spec 012 FR-009: the one quota rule an upload request, the check of a stored original and the
+// store's finish share. An image counts its original (its copies are not known before processing); an audio file its
+// original and its copy of the same size.
+describe("isOverQuota", () => {
+  test.each([
+    { kind: MediaKind.Image, usedBytesOthers: QUOTA_BYTES - 1_000, isOver: false },
+    { kind: MediaKind.Image, usedBytesOthers: QUOTA_BYTES - 1_000 + 1, isOver: true },
+    { kind: MediaKind.Audio, usedBytesOthers: QUOTA_BYTES - 2_000, isOver: false },
+    { kind: MediaKind.Audio, usedBytesOthers: QUOTA_BYTES - 2_000 + 1, isOver: true },
+    { kind: MediaKind.Audio, usedBytesOthers: QUOTA_BYTES - 1_000, isOver: true },
+  ])(
+    "should answer $isOver for 1,000 bytes of $kind beside $usedBytesOthers bytes of other files",
+    ({ kind, usedBytesOthers, isOver }) => {
+      expect(isOverQuota({ kind, size: 1_000, usedBytesOthers })).toBe(isOver);
+    },
+  );
 });
 
 describe("isUploadOver", () => {

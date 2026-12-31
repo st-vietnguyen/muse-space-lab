@@ -16,6 +16,7 @@ import {
   decideMediaRead,
   decideProcessing,
   decideUploadRequest,
+  isOverQuota,
   isUploadOver,
   statusAt,
   type StoredMedia,
@@ -187,9 +188,9 @@ const usedBytesOfRows = (rows: MediaRow[]) => usedBytesOf(rows.map(storedMediaOf
  * but `finish` takes the signed-in creator's id first, and a read, a list or the start of processing the kind asked
  * for: a file of the other kind is not found. The quota counts every kind. The values come checked by the route
  * schemas, the ids as UUIDs. Every time written or compared is the `now` given, the server's clock, never the
- * database's. An upload request and the start of processing lock the creator's record, so the quota is counted by one
- * of them at a time; the start of processing, a settle and a finish change a row only in the state the rules allowed,
- * so a late or replaced attempt and a ready file are never changed.
+ * database's. An upload request, the start of processing and a finish lock the creator's record, so the quota is counted
+ * by one of them at a time; the start of processing, a settle and a finish change a row only in the state the rules
+ * allowed, so a late or replaced attempt and a ready file are never changed.
  */
 export const mediaStore = (database: Database) =>
   ({
@@ -283,33 +284,37 @@ export const mediaStore = (database: Database) =>
 
     /**
      * Stores the attempt's result only while it is the current attempt and within its 10 minutes at `now` (FR-006): a
-     * late, replaced or repeated result changes nothing. A narration file's result stores its length too.
+     * late, replaced or repeated result changes nothing. A narration file's result stores its length too. A ready
+     * result is counted again under the lock on the creator, beside their other files as they are now: the attempt's
+     * check counted them when it began, and attempts confirmed at once each counted the others as waiting, so one that
+     * no longer fits is rejected over-quota (FR-008; spec 012 FR-009).
      */
-    finish: async ({
-      id,
-      attempt,
-      result,
-      now,
-    }: {
-      id: string;
-      attempt: number;
-      result: FinishedOf[MediaKind];
-      now: Date;
-    }) => {
-      const changes =
-        "failure" in result
-          ? { status: MediaStatus.Failed, failure: result.failure }
-          : { status: MediaStatus.Ready, ...result };
-      await database
-        .update(mediaAssets)
-        .set(changes)
-        .where(
-          and(
-            eq(mediaAssets.id, id),
-            eq(mediaAssets.attempt, attempt),
-            eq(mediaAssets.status, MediaStatus.Processing),
-            gte(mediaAssets.processingStartedAt, new Date(now.getTime() - PROCESSING_TIMEOUT_MS)),
-          ),
-        );
-    },
+    finish: ({ id, attempt, result, now }: { id: string; attempt: number; result: FinishedOf[MediaKind]; now: Date }) =>
+      database.transaction(async (transaction) => {
+        // The attempt began on this file, and no file is ever deleted.
+        const [begun] = await transaction.select().from(mediaAssets).where(eq(mediaAssets.id, id));
+        const file = foundRow(begun);
+        await lockCreator(transaction, file.ownerId);
+        const others = (await rowsOfOwner(transaction, file.ownerId)).filter((other) => other.id !== id);
+        const counted: FinishedOf[MediaKind] =
+          "failure" in result ||
+          !isOverQuota({ kind: file.kind, size: result.size, usedBytesOthers: usedBytesOfRows(others) })
+            ? result
+            : { failure: MediaFailure.OverQuota };
+        const changes =
+          "failure" in counted
+            ? { status: MediaStatus.Failed, failure: counted.failure }
+            : { status: MediaStatus.Ready, ...counted };
+        await transaction
+          .update(mediaAssets)
+          .set(changes)
+          .where(
+            and(
+              eq(mediaAssets.id, id),
+              eq(mediaAssets.attempt, attempt),
+              eq(mediaAssets.status, MediaStatus.Processing),
+              gte(mediaAssets.processingStartedAt, new Date(now.getTime() - PROCESSING_TIMEOUT_MS)),
+            ),
+          );
+      }),
   }) satisfies MediaStore;

@@ -290,7 +290,6 @@ describe("m4aSampleSecondsOf, the sample table", () => {
   test.each([
     ["no entries", []],
     ["entries of 0 samples each", [runOf(0, FRAME_TICKS), runOf(0, FRAME_TICKS)]],
-    ["one sample", [runOf(1, FRAME_TICKS)]],
   ])("should give no length for an stts with %s", (_, sampleDeltas) => {
     expect(m4aSampleSecondsOf(m4aOf({ seconds: 0, sampleDeltas }))).toBeUndefined();
   });
@@ -312,6 +311,60 @@ describe("m4aSampleSecondsOf, the sample table", () => {
   ])("should give no length when stsz counts %s samples than stts", (_, difference) => {
     // 42.5 s is 1,830 full frames and a shorter one.
     expect(m4aSampleSecondsOf(m4aOf({ seconds: 42.5, stszSampleCount: 1831 + difference }))).toBeUndefined();
+  });
+});
+
+// Spec 012 edge case "A very short file (one frame): accepted with its length". With one sample no other delta gives the
+// frame, so the frames the plan allows (1,024 or 2,048 audio samples) are taken from the timescale and the sample rate:
+// the one delta is at most the larger of them, and the header within the shorter one that holds the delta.
+describe("m4aSampleSecondsOf, one sample", () => {
+  /** An M4A of one sample of `ticks`, whose header states `headerTicks`, at the default timescale. */
+  const oneSampleOf = (ticks: number, headerTicks = ticks) =>
+    m4aOf({ seconds: secondsOf(ticks), headerSeconds: secondsOf(headerTicks), sampleDeltas: [runOf(1, ticks)] });
+
+  test("should give 1,024 / 44,100 s for one sample of one frame of 1,024 ticks", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(FRAME_TICKS))).toBe(1024 / 44_100);
+  });
+
+  test("should give 2,048 / 44,100 s for one sample of one frame of 2,048 ticks", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(2048))).toBe(2048 / 44_100);
+  });
+
+  test("should give 500 / 44,100 s for one sample shorter than a frame", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(500))).toBe(500 / 44_100);
+  });
+
+  test("should give no length for one sample of 2,049 ticks, longer than the largest frame", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(2049))).toBeUndefined();
+  });
+
+  // At 48 kHz and a timescale of 90,000, the frames are 1,920 and 3,840 ticks.
+  const ninetyKilohertzSampleOf = (ticks: number) =>
+    m4aOf({ seconds: ticks / 90_000, timescale: 90_000, sampleRate: 48_000, sampleDeltas: [runOf(1, ticks)] });
+
+  test("should give 3,840 / 90,000 s for one sample of the largest frame at a timescale other than the sample rate", () => {
+    expect(m4aSampleSecondsOf(ninetyKilohertzSampleOf(3840))).toBe(3840 / 90_000);
+  });
+
+  test("should give no length for one sample of 3,841 ticks at a timescale of 90,000 and 48 kHz", () => {
+    expect(m4aSampleSecondsOf(ninetyKilohertzSampleOf(3841))).toBeUndefined();
+  });
+
+  test("should give the sample's length when the header states 1,024 ticks more than a sample of 1,024", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(FRAME_TICKS, 2 * FRAME_TICKS))).toBe(1024 / 44_100);
+  });
+
+  test("should give no length when the header states 1,025 ticks more than a sample of 1,024", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(FRAME_TICKS, 2 * FRAME_TICKS + 1))).toBeUndefined();
+  });
+
+  test("should give the sample's length when the header states 2,048 ticks more than a sample of 1,500", () => {
+    // 1,500 ticks are more than the frame of 1,024: the shorter frame that holds the sample is the one of 2,048.
+    expect(m4aSampleSecondsOf(oneSampleOf(1500, 1500 + 2048))).toBe(1500 / 44_100);
+  });
+
+  test("should give no length when the header states 2,049 ticks more than a sample of 1,500", () => {
+    expect(m4aSampleSecondsOf(oneSampleOf(1500, 1500 + 2049))).toBeUndefined();
   });
 });
 

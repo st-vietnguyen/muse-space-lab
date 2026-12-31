@@ -88,6 +88,21 @@ const UPLOAD_LIMITS = {
   { types: readonly string[]; maxBytes: number; copiesBytesOf: (size: number) => number }
 >;
 
+/**
+ * Whether a file of the kind and `size` takes the storage over the quota beside `usedBytesOthers`, the creator's other
+ * files (FR-008; spec 012 FR-009): with room for the copies the kind needs. The upload request, the check of a stored
+ * original and the storing of a ready result all ask this.
+ */
+export const isOverQuota = ({
+  kind,
+  size,
+  usedBytesOthers,
+}: {
+  kind: MediaKind;
+  size: number;
+  usedBytesOthers: number;
+}) => usedBytesOthers + size + UPLOAD_LIMITS[kind].copiesBytesOf(size) > STORAGE_QUOTA_BYTES;
+
 /** The owner's file, of the kind asked for: anything else is not found, before any other rule (spec 012 FR-012). */
 const decideForKind = (
   { kind, ...request }: MediaRequest,
@@ -124,11 +139,11 @@ export const decideUploadRequest = ({
   request: { type: string; size: number };
   usedBytes: number;
 }): MediaDecision => {
-  const { types, maxBytes, copiesBytesOf } = UPLOAD_LIMITS[kind];
+  const { types, maxBytes } = UPLOAD_LIMITS[kind];
   if (!types.includes(type)) return { fault: MediaFault.UnsupportedType };
   if (!Number.isInteger(size) || size < 1) return { fault: MediaFault.Invalid };
   if (size > maxBytes) return { fault: MediaFault.TooLarge };
-  if (usedBytes + size + copiesBytesOf(size) > STORAGE_QUOTA_BYTES) return { fault: MediaFault.OverQuota };
+  if (isOverQuota({ kind, size, usedBytesOthers: usedBytes })) return { fault: MediaFault.OverQuota };
   return { isAllowed: true };
 };
 
@@ -176,7 +191,7 @@ export const checkOriginal = ({
   if (format !== declaredType) return { failure: MediaFailure.TypeMismatch };
   if (width * height > IMAGE_MAX_PIXELS) return { failure: MediaFailure.TooManyPixels };
   if (longEdge < IMAGE_MIN_LONG_EDGE) return { failure: MediaFailure.TooSmall };
-  if (usedBytesOthers + size > STORAGE_QUOTA_BYTES) return { failure: MediaFailure.OverQuota };
+  if (isOverQuota({ kind: MediaKind.Image, size, usedBytesOthers })) return { failure: MediaFailure.OverQuota };
   return { isAllowed: true, isSoft: longEdge < IMAGE_SHARP_LONG_EDGE };
 };
 
@@ -194,7 +209,7 @@ export const checkAudio = ({ declaredType, size, format, durationMs, usedBytesOt
     return { failure: MediaFailure.Unreadable };
   }
   if (durationMs > AUDIO_MAX_DURATION_MS) return { failure: MediaFailure.TooLong };
-  if (usedBytesOthers + 2 * size > STORAGE_QUOTA_BYTES) return { failure: MediaFailure.OverQuota };
+  if (isOverQuota({ kind: MediaKind.Audio, size, usedBytesOthers })) return { failure: MediaFailure.OverQuota };
   return { isAllowed: true };
 };
 
