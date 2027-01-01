@@ -17,7 +17,7 @@
     "lefthook": "^2.3.2",
     "prettier": "~3.9.10",
     "sharp": "0.35.5",
-    "supabase": "^3.2.0",
+    "supabase": "^3.6.0",
     "tsx": "4.23.15",
     "typescript": "~6.0.3",
     "typescript-eslint": "^8.75.0",
